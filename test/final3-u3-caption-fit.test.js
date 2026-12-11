@@ -131,3 +131,25 @@ describe('a caption made into a Fancy title widens to 75% of its panel', () => {
     expect(onChange).toHaveBeenLastCalledWith({ fancy: { look: 'hero', colours: 'red', curve: 1, pop: false } });
   });
 });
+
+describe('the fancy panel stops saying a button\'s words twice', () => {
+  /** The words written above each row of buttons. */
+  const headings = (el) => [...el.querySelectorAll('.captions-style-label')].map((label) => label.textContent);
+
+  it('puts Make it pop and Make my cover title on one row, with no heading', () => {
+    const el = document.createElement('div');
+    mountFancyPanel(el, { object: caption(), onChange() {}, onCover() {} });
+    const pop = [...el.querySelectorAll('button')].find((b) => b.textContent === '💥 Make it pop');
+    const cover = [...el.querySelectorAll('button')].find((b) => b.textContent === '📖 Make my cover title');
+    expect(cover.parentElement).toBe(pop.parentElement);
+    // Fable 10: a heading that only repeats the button under it is noise.
+    expect(headings(el)).toEqual(['Look', 'Colours', 'Curve']);
+  });
+
+  it('keeps no empty heading when there is no cover button', () => {
+    const el = document.createElement('div');
+    mountFancyPanel(el, { object: caption(), onChange() {} });
+    expect(headings(el)).toEqual(['Look', 'Colours', 'Curve']);
+    expect([...el.querySelectorAll('button')].some((b) => /cover title/.test(b.textContent))).toBe(false);
+  });
+});

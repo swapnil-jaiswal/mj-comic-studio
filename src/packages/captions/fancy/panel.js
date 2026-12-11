@@ -44,15 +44,21 @@ export function mountFancyPanel(container, { object, onChange, onCover, frame })
   /** @type {Array<{ el: HTMLElement, on: (fancy: object) => boolean }>} */
   const marks = [];
 
+  // A group with no label draws no heading: a heading over a single button that
+  // already says what it does only makes the child read the same words twice
+  // (final check, Fable 10).
   const group = (label, wide) => {
     const cell = document.createElement('div');
     cell.className = wide ? 'captions-style-group captions-style-wide' : 'captions-style-group';
-    const name = document.createElement('div');
-    name.className = 'captions-style-label';
-    name.textContent = label;
+    if (label) {
+      const name = document.createElement('div');
+      name.className = 'captions-style-label';
+      name.textContent = label;
+      cell.append(name);
+    }
     const row = document.createElement('div');
     row.className = 'captions-style-row';
-    cell.append(name, row);
+    cell.append(row);
     root.append(cell);
     return row;
   };
@@ -108,11 +114,13 @@ export function mountFancyPanel(container, { object, onChange, onCover, frame })
     button(curves, label, label, { curve: step }, (f) => f.curve === step);
   });
 
-  const pop = group('Pop', true);
-  const popBtn = button(pop, '💥 Make it pop', 'Make it pop', () => ({ pop: !fancyOf(current).pop }), (f) => f.pop === true);
+  // "💥 Make it pop" and "📖 Make my cover title" sit on one row: they are the
+  // two ways to finish a title, and neither needs a heading of its own (the
+  // ready-made rows of the caption style panel are laid out the same way).
+  const makes = group(null, true);
+  const popBtn = button(makes, '💥 Make it pop', 'Make it pop', () => ({ pop: !fancyOf(current).pop }), (f) => f.pop === true);
 
   if (typeof onCover === 'function') {
-    const cover = group('Cover', true);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'captions-style-btn';
@@ -120,7 +128,7 @@ export function mountFancyPanel(container, { object, onChange, onCover, frame })
     b.setAttribute('aria-label', 'Make my cover title');
     b.title = 'Make my cover title';
     b.addEventListener('click', () => onCover());
-    cover.append(b);
+    makes.append(b);
   }
 
   const refresh = () => {
