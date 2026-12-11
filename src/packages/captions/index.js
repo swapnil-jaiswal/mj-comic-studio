@@ -37,6 +37,9 @@ import { buildFancyParts, fancyFontReady } from './fancy/render.js';
 import { mountFancyPanel } from './fancy/panel.js';
 import { coverTitleObjects } from './fancy/cover.js';
 import { currentDock } from '../../ui/dock.js';
+// The two-column rows of the style panel (Fable 9): layout only, in its own
+// file so this package's own CSS string stays as it was.
+import '../../ui/final3-U2.css';
 
 /** The bundled body font, used for the narration and dialogue layer. */
 const STORY_FONT = 'core/comic-body';
@@ -428,7 +431,27 @@ registry.register({
   order: 20,
   oneShot: true,
   activate(editor) {
-    addAndSelect(editor, createObject('caption', { text: 'Meanwhile...', w: 500, h: 130, x: 60, y: 60 }));
+    // A new caption starts where the child is looking: centred in the panel of
+    // the selected thing (else the page's first panel), below any caption that
+    // panel already holds, at a size the words can be read at. The old start -
+    // 500 x 130 at 60, 60 - landed on the page's top-left corner, where the
+    // title bar and an existing title already are, and read as a small box
+    // hidden behind them (Fable 3, Astra 3).
+    const frame = startFrame(editor);
+    const w = Math.max(1, Math.round(frame.w * 0.8));
+    const h = Math.max(130, Math.min(240, Math.round(frame.h * 0.25)));
+    const used = (editor.currentPage.objects || [])
+      .filter((o) => o && o.type === 'caption' && frame.id && o.panelId === frame.id)
+      .reduce((low, o) => Math.max(low, (Number(o.y) || 0) + (Number(o.h) || 0)), frame.y);
+    const below = used > frame.y && used + 16 + h <= frame.y + frame.h;
+    addAndSelect(editor, createObject('caption', {
+      text: 'Meanwhile...',
+      w,
+      h,
+      x: Math.round(frame.x + (frame.w - w) / 2),
+      y: Math.round(below ? used + 16 : frame.y + (frame.h - h) / 2),
+      panelId: frame.id,
+    }));
   },
 });
 
@@ -742,6 +765,28 @@ function snapFrame(editor, object) {
   return marginFrame(editor);
 }
 
+/**
+ * The frame a new caption starts in: the panel of the one selected thing, else
+ * the page's first panel in reading order, else the page inside its margin.
+ *
+ * The frames are effectivePanels' - the ones the child can see and the editor
+ * lays objects out in - so a new caption is born inside a panel and not on the
+ * page's corner, where the title bar and an existing title sit.
+ * @param {import('../../core/editor.js').Editor} editor
+ * @returns {{ id: string | null, x: number, y: number, w: number, h: number }}
+ */
+function startFrame(editor) {
+  const frames = snapFrames(editor);
+  if (frames.length === 0) return { id: null, ...marginFrame(editor) };
+  const selection = Array.isArray(editor.selection) ? editor.selection : [];
+  const one = selection.length === 1
+    ? (editor.currentPage.objects || []).find((o) => o && o.id === selection[0])
+    : null;
+  let at = one && one.panelId ? frames.findIndex((frame) => frame.id === one.panelId) : -1;
+  if (at < 0) at = readingOrder(frames)[0];
+  return frames[at >= 0 ? at : 0];
+}
+
 /** Is the page on screen the comic's first page (the only one with a cover)? */
 function onCoverPage(editor) {
   const first = editor.comic.pages[0];
@@ -1014,12 +1059,18 @@ function setupStylePopover(editor) {
   const group = (label, wide = false) => {
     const cell = document.createElement('div');
     cell.className = wide ? 'captions-style-group captions-style-wide' : 'captions-style-group';
-    const name = document.createElement('span');
-    name.className = 'captions-style-label';
-    name.textContent = label;
     const row = document.createElement('div');
     row.className = 'captions-style-row';
-    cell.append(name, row);
+    // A heading that only repeats the one button under it is left out (Fable
+    // 10): the button says its own name, so "🌟 Fancy title" above a single
+    // "🌟 Fancy title" button was a heading a child read twice.
+    if (label) {
+      const name = document.createElement('span');
+      name.className = 'captions-style-label';
+      name.textContent = label;
+      cell.append(name);
+    }
+    cell.append(row);
     grid.append(cell);
     return row;
   };
@@ -1179,16 +1230,27 @@ function setupStylePopover(editor) {
   // place main gives it - which is what makes the laptop's caption-dock picture
   // pixel-identical to main (e2e-mobile/laptop-same.spec.js).
   const noBoxRow = group('No box');
+  // Two buttons, two columns (Fable 9): the pair is read across, not down.
+  noBoxRow.classList.add('final3-u2-pair');
   // "No box" is written straight onto the caption, because a caption without
   // paper also takes the thin letter outline and the ink that reads on the
   // picture - one tap, one Undo step (src/packages/captions/noBox.js).
   button(noBoxRow, '🚫 No box', 'Box shape none', (object) => applyNoBox(editor, object),
     (object) => isNoBox(object));
   // The spoken name avoids the word "letter": a spec (and a screen reader)
-  // looking for the PDF's "Letter" paper must not land on this button.
-  button(noBoxRow, '🎯 Pick for me', 'Colours that read on the picture',
+  // looking for the PDF's "Letter" paper must not land on this button. The
+  // words say what is picked now - the colours, not the sentence (Fable 10,
+  // Astra 9) - and the hint under the pair says what they are picked for.
+  const best = button(noBoxRow, '🎯 Best colour for me', 'Best colour for me',
     (object) => applyPick(editor, object),
     () => false);
+  best.title = 'Light or dark letters so your words show up.';
+  if (noBoxRow.parentElement) {
+    const hint = document.createElement('p');
+    hint.className = 'captions-note';
+    hint.textContent = 'Light or dark letters so your words show up.';
+    noBoxRow.parentElement.append(hint);
+  }
 
   const looksRow = group('💥 Story words', true);
   looksRow.classList.add('captions-style-presets');
@@ -1200,7 +1262,11 @@ function setupStylePopover(editor) {
     b.classList.add('captions-style-preset');
   }
 
-  const snapRow = group('📌 Snap');
+  // "Put it at", not "Snap": the 🧲 Snap button in "This thing" is a different
+  // thing, and this heading now says what the three buttons do (Fable 10).
+  const snapRow = group('📌 Put it at');
+  // Top, Bottom and Corner are one choice across three columns (Fable 9).
+  snapRow.classList.add('final3-u2-trio');
   for (const place of SNAP_PLACES) {
     button(snapRow, place.label, `Snap to the ${place.text.toLowerCase()}`,
       (object) => applySnap(editor, object, place.id),
@@ -1209,8 +1275,9 @@ function setupStylePopover(editor) {
 
   // 🌟 Fancy title: the panel of src/packages/captions/fancy/panel.js (piece
   // D3) is mounted inside this popover, and every change it makes is one
-  // command (onChange -> applyFields), so one Undo step per change.
-  const fancyRow = group('🌟 Fancy title', true);
+  // command (onChange -> applyFields), so one Undo step per change. No heading
+  // above it: the one button under it already says "🌟 Fancy title" (Fable 10).
+  const fancyRow = group(null, true);
   /** @type {HTMLElement | null} */
   const fancyHost = fancyRow.parentElement;
   /** @type {{ update: (object: object) => void, destroy: () => void } | null} */

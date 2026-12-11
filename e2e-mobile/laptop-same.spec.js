@@ -318,11 +318,21 @@ const STATES = [
     name: 'caption-dock',
     why: 'a caption chosen, with its dock beside the page',
     async act(page) {
-      await page.locator('.page-add').click();
-      await expect(page.locator('.page-thumb')).toHaveCount(4);
-      await page.locator('#tools button[data-tool="caption"]').click();
+      // The sample's own caption at the foot of page 1 is picked on the page,
+      // and its style dock opens beside it. A new caption is deliberately NOT
+      // added here: where a new caption starts is a change of its own in this
+      // round (final3 U2 puts it inside the panel instead of at 60, 60), and
+      // this picture is about the dock, not about where a caption lands.
+      // Selecting an object that both builds already draw keeps every pixel of
+      // this state comparable: the caption sits at page units x 133..1073,
+      // y 1446..1626 on both builds (the sample is unchanged), the page is
+      // fitted to the canvas, and the two block figures' own boxes stop at
+      // y 1459, so this point of the page is the caption in both pictures.
+      const canvas = page.locator('#stage canvas.upper-canvas');
+      const box = await canvas.boundingBox();
+      if (!box) throw new Error('the page canvas is not on screen');
+      await page.mouse.click(box.x + box.width * (600 / 1240), box.y + box.height * (1530 / 1754));
       await expect(page.locator('.captions-style')).toBeVisible();
-      // The caption that was just added is the selection, so the dock holds it.
       await expect(page.locator('.dock')).toBeVisible();
     },
   },
