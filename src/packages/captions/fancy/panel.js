@@ -5,6 +5,7 @@
  */
 import { FANCY_LOOKS, FANCY_COLOURS, defaultFancy } from './looks.js';
 import { fancyWidthPatch } from '../noBox.js';
+import '../../../ui/final3-U3.css';
 
 /** The three curve steps, in words (no numbers for a child). */
 const CURVE_LABELS = ['Flat', 'Arch', 'Big arch'];
@@ -118,6 +119,7 @@ export function mountFancyPanel(container, { object, onChange, onCover, frame })
   // two ways to finish a title, and neither needs a heading of its own (the
   // ready-made rows of the caption style panel are laid out the same way).
   const makes = group(null, true);
+  makes.classList.add('final3-u3-pair');
   const popBtn = button(makes, '💥 Make it pop', 'Make it pop', () => ({ pop: !fancyOf(current).pop }), (f) => f.pop === true);
 
   if (typeof onCover === 'function') {

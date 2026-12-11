@@ -1,0 +1,23 @@
+/*
+ * Final check, piece U3.
+ *
+ * "💥 Make it pop" and "📖 Make my cover title" are the two ways to finish a
+ * Fancy title, so they share one row instead of one row each. The row is given
+ * the dock's whole width and split in two equal columns; a long label wraps
+ * inside its own button rather than pushing the other button onto a second
+ * line. Colours, borders and the letter size are the panel's own.
+ */
+.captions-style-row.final3-u3-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
+}
+
+.captions-style-row.final3-u3-pair > .captions-style-btn {
+  min-width: 0;
+  padding: 4px 6px;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: break-word;
+}

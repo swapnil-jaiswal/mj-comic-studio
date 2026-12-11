@@ -164,3 +164,27 @@ test('Story title widens a No box caption until every letter is inside it', asyn
 
   expect(errors).toEqual([]);
 });
+
+test('the fancy panel puts Make it pop and Make my cover title on one row, with no heading', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#tools button[data-tool="caption"]').click();
+  await expect(page.locator('.captions-style')).toBeVisible();
+
+  const fancy = page.locator('.captions-style').getByRole('button', { name: 'Fancy title' });
+  await expect(fancy).toBeVisible();
+  await fancy.click();
+
+  const pop = page.getByRole('button', { name: 'Make it pop' });
+  const cover = page.getByRole('button', { name: 'Make my cover title' });
+  await expect(pop).toBeVisible();
+  await expect(cover).toBeVisible();
+  const a = await pop.boundingBox();
+  const b = await cover.boundingBox();
+  // Side by side on one row: the same top (within a pixel), left to right.
+  expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+  expect(b.x).toBeGreaterThan(a.x + a.width - 1);
+  // Fable 10: no heading repeats the words of the single button under it.
+  const headings = await page.locator('.captions-style').locator('.captions-style-label').allTextContents();
+  expect(headings).not.toContain('Pop');
+  expect(headings).not.toContain('Cover');
+});
