@@ -116,12 +116,14 @@ describe('the two ready-made looks', () => {
 
   it('gives the story title big letters across the top', () => {
     expect(look('story-title').patch).toMatchObject({ fontSize: 80, bold: true, align: 'center' });
-    expect(look('story-title').place).toBe('top');
+    // The look snaps to the top and asks to be fitted at its own letter size
+    // (snapPatch reads both, so the box grows to hold the big letters).
+    expect(look('story-title').place).toEqual({ at: 'top', fit: { fontSize: 80, bold: true } });
   });
 
   it('gives the place and time small letters in the corner, and no words', () => {
     expect(look('place-time').patch).toMatchObject({ fontSize: 28, align: 'left' });
-    expect(look('place-time').place).toBe('corner');
+    expect(look('place-time').place).toEqual({ at: 'corner', fit: { fontSize: 28, bold: false } });
     // The example is a placeholder in the panel, never typed into the caption.
     for (const entry of NO_BOX_LOOKS) expect(entry.patch.text).toBeUndefined();
     expect(look('place-time').hint).toContain('Later that night');

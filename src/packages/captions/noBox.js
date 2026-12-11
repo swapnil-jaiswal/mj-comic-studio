@@ -11,12 +11,25 @@
  * the PNG, the PDF and print alike: a function turns the child's tap into the
  * smallest patch one updateObject() command carries.
  */
+import { fontFamily } from '../../core/fonts.js';
+import { canvasMeasure, wrapLines } from '../../core/textFit.js';
+import { CAPTION_LINE_HEIGHT, CAPTION_MIN_FONT, CAPTION_PAD } from './words.js';
 
 /** The `box` value that draws no paper at all. */
 export const NO_BOX = 'none';
 
 /** Space kept between a snapped caption and its panel's edge, in page units. */
 export const SNAP_MARGIN = 24;
+
+/**
+ * The share of its panel a caption is widened to when it becomes a Fancy title:
+ * big cover lettering needs room, and a caption narrower than this reads as a
+ * small box with tiny letters in it (final check, Fable 3).
+ */
+export const FANCY_WIDTH_SHARE = 0.75;
+
+/** How many letter sizes the fit may try before it keeps the smallest one. */
+const FIT_PASSES = 4;
 
 /**
  * The thin letter outline a "No box" caption is given automatically: the same
@@ -40,6 +53,12 @@ export const SNAP_PLACES = Object.freeze([
  * "Story title" writes no words at all: the title of a comic is the child's.
  * "Place and time" writes no words either - its example ("Later that night…")
  * is a placeholder in the panel, never typed into the caption.
+ *
+ * `place` says where the look puts the caption and, when the look's letters are
+ * a fixed size, that the box must be measured again to hold them: `at` is the
+ * edge or corner a snap button would use, `fit` is the letter size to fit.
+ * snapPatch() reads both, so one tap widens the caption as far as its panel
+ * allows *and* moves it, in the same command.
  */
 export const NO_BOX_LOOKS = Object.freeze([
   Object.freeze({
@@ -48,7 +67,7 @@ export const NO_BOX_LOOKS = Object.freeze([
     emoji: '💥',
     hint: 'Big letters across the top of the panel. Type the title.',
     patch: Object.freeze({ box: NO_BOX, fontSize: 80, bold: true, align: 'center' }),
-    place: 'top',
+    place: Object.freeze({ at: 'top', fit: Object.freeze({ fontSize: 80, bold: true }) }),
   }),
   Object.freeze({
     id: 'place-time',
@@ -56,7 +75,7 @@ export const NO_BOX_LOOKS = Object.freeze([
     emoji: '🕰',
     hint: 'Small letters in the corner. Type the place and time, like "Later that night…".',
     patch: Object.freeze({ box: NO_BOX, fontSize: 28, align: 'left' }),
-    place: 'corner',
+    place: Object.freeze({ at: 'corner', fit: Object.freeze({ fontSize: 28, bold: false }) }),
   }),
 ]);
 
@@ -164,19 +183,130 @@ function round(value) {
   return Object.is(r, -0) ? 0 : r;
 }
 
+/** The space a caption keeps from its panel's edge, never more than a quarter of it. */
+function marginOf(frame) {
+  return Math.max(0, Math.min(SNAP_MARGIN, frame.w / 4, frame.h / 4));
+}
+
+/** A frame with a usable size, or null. */
+function usable(frame) {
+  if (!frame || typeof frame !== 'object') return null;
+  const x = Number(frame.x);
+  const y = Number(frame.y);
+  const w = Number(frame.w);
+  const h = Number(frame.h);
+  if (![x, y, w, h].every((value) => Number.isFinite(value)) || w <= 0 || h <= 0) return null;
+  return { x, y, w, h };
+}
+
+/**
+ * A measure of the caption's own letters, taken from the browser's canvas the
+ * same way the renderer takes it (src/core/textFit.js), so the box is measured
+ * with the letters that will be drawn in it. Null in a build with no DOM (a unit
+ * test measures with its own function instead) - then nothing is fitted.
+ * @param {object} object
+ * @param {boolean} bold
+ * @returns {((s: string, fontSize: number) => number) | null}
+ */
+function measureFor(object, bold) {
+  if (typeof document === 'undefined') return null;
+  try {
+    const measure = canvasMeasure(fontFamily(object && object.font), bold ? 'bold' : 'normal');
+    // A canvas that cannot measure (a stand-in DOM) answers 0 for everything;
+    // a fit made of those numbers would shrink a caption to nothing.
+    return measure('M', 100) > 0 ? measure : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The box a caption's words need inside a panel at a fixed letter size, the
+ * shape the "Story title" and "Place and time" looks are written in.
+ *
+ * The order is the one a child expects: widen first so the words fit on one
+ * line, then grow taller so they fit on more lines, and only shrink the letters
+ * when the panel itself is too small for them at that size. The box never
+ * leaves the panel: it keeps SNAP_MARGIN from its edges.
+ *
+ * @param {object} object the caption as it is now (its words, its box)
+ * @param {{ x: number, y: number, w: number, h: number }} frame the panel
+ * @param {{ fontSize: number, bold?: boolean }} spec the look's letter size
+ * @param {(s: string, fontSize: number) => number} [measure] page units per string
+ * @returns {{ w: number, h: number, fontSize: number } | null} null when there is
+ *   nothing to fit (no box, no words, no measure)
+ */
+export function wordsFit(object, frame, spec, measure) {
+  const panel = usable(frame);
+  const size0 = Number(spec && spec.fontSize);
+  if (!panel || !(Number.isFinite(size0) && size0 > 0)) return null;
+  const text = typeof object?.text === 'string' ? object.text : '';
+  if (text.trim().length === 0) return null;
+  const m = typeof measure === 'function' ? measure : measureFor(object, spec.bold === true || object.bold === true);
+  if (!m) return null;
+  const margin = marginOf(panel);
+  // The panel's own inner box: the caption may grow this far and no further.
+  const maxW = Math.max(1, panel.w - margin * 2);
+  const maxH = Math.max(1, panel.h - margin * 2);
+  const haveW = Math.max(1, Number(object.w) || 1);
+  const haveH = Math.max(1, Number(object.h) || 1);
+  let size = size0;
+  /** @type {{ w: number, h: number, fontSize: number } | null} */
+  let kept = null;
+  for (let pass = 0; pass < FIT_PASSES; pass += 1) {
+    // One line's worth of letters, plus the padding the renderer keeps.
+    const oneLine = Math.ceil(m(text, size) + CAPTION_PAD * 2);
+    const w = Math.max(1, Math.min(maxW, Math.max(haveW, oneLine)));
+    const lines = wrapLines(text, Math.max(1, w - CAPTION_PAD * 2), size, m);
+    const needH = Math.ceil(lines.length * size * CAPTION_LINE_HEIGHT + CAPTION_PAD * 2);
+    kept = { w, h: Math.min(maxH, Math.max(haveH, needH)), fontSize: size };
+    if (needH <= maxH) return kept;
+    // Even the tallest box the panel allows cannot hold these lines at this
+    // size: smaller letters, and measure them again.
+    const next = Math.max(CAPTION_MIN_FONT, Math.floor(size * (maxH / needH)) - 1);
+    if (!(next < size)) return kept;
+    size = next;
+  }
+  return kept;
+}
+
+/**
+ * Where a snap puts a caption: the place itself, and the letter size a look has
+ * to fit. A snap button passes 'top' | 'bottom' | 'corner'; a look passes
+ * `{ at, fit }`, so the same call both moves and widens it.
+ * @param {string | { at?: string, fit?: { fontSize: number, bold?: boolean } }} place
+ * @returns {{ at: string, fit: ({ fontSize: number, bold?: boolean } | null) }}
+ */
+function snapPlace(place) {
+  if (place && typeof place === 'object') {
+    return { at: typeof place.at === 'string' ? place.at : 'top', fit: place.fit || null };
+  }
+  return { at: typeof place === 'string' ? place : 'top', fit: null };
+}
+
 /**
  * The patch that moves a caption to an edge or corner of a panel, keeping its
  * size: "⬆ Top" centres it across the panel's top edge, "⬇ Bottom" across its
  * foot, "↖ Corner" puts it in the top-left corner. Every position keeps
  * SNAP_MARGIN from the panel's edge and never leaves the panel.
+ *
+ * A look whose letters are a fixed size also asks to be fitted (`fit`): the
+ * caption is then widened - and, if it must be, grown taller - so its words sit
+ * inside the box, and the letters shrink only when the panel is too small to
+ * hold them. Without `fit` the size is never touched, so a snap button is still
+ * only a move.
  * @param {object} object
  * @param {{ x: number, y: number, w: number, h: number }} frame
- * @param {'top' | 'bottom' | 'corner'} place
- * @returns {{ x: number, y: number }} a patch for one updateObject() command
+ * @param {string | { at?: string, fit?: { fontSize: number, bold?: boolean } }} place
+ * @param {(s: string, fontSize: number) => number} [measure] for a unit test
+ * @returns {{ x: number, y: number, w?: number, h?: number, fontSize?: number }}
+ *   a patch for one updateObject() command
  */
-export function snapPatch(object, frame, place) {
-  const w = Math.max(1, Number(object.w) || 1);
-  const h = Math.max(1, Number(object.h) || 1);
+export function snapPatch(object, frame, place, measure) {
+  const { at, fit: spec } = snapPlace(place);
+  const fit = spec ? wordsFit(object, frame, spec, measure) : null;
+  const w = Math.max(1, Number(fit ? fit.w : object.w) || 1);
+  const h = Math.max(1, Number(fit ? fit.h : object.h) || 1);
   const margin = Math.max(0, Math.min(SNAP_MARGIN, frame.w / 4, frame.h / 4));
   const left = frame.x + margin;
   const right = frame.x + frame.w - margin - w;
@@ -186,10 +316,46 @@ export function snapPatch(object, frame, place) {
    * A caption wider or taller than its panel keeps the panel's top-left corner:
    * the far edge is then behind the near one, and the near edge always wins.
    */
-  const fit = (value, near, far) => Math.max(near, Math.min(value, Math.max(near, far)));
-  if (place === 'bottom') {
-    return { x: round(fit(left + (frame.w - margin * 2 - w) / 2, left, right)), y: round(fit(bottom, top, bottom)) };
+  const fitIn = (value, near, far) => Math.max(near, Math.min(value, Math.max(near, far)));
+  /** @type {{ x: number, y: number, w?: number, h?: number, fontSize?: number }} */
+  let patch;
+  if (at === 'bottom') {
+    patch = { x: round(fitIn(left + (frame.w - margin * 2 - w) / 2, left, right)), y: round(fitIn(bottom, top, bottom)) };
+  } else if (at === 'corner') {
+    patch = { x: round(fitIn(left, left, right)), y: round(fitIn(top, top, bottom)) };
+  } else {
+    patch = { x: round(fitIn(left + (frame.w - margin * 2 - w) / 2, left, right)), y: round(fitIn(top, top, bottom)) };
   }
-  if (place === 'corner') return { x: round(fit(left, left, right)), y: round(fit(top, top, bottom)) };
-  return { x: round(fit(left + (frame.w - margin * 2 - w) / 2, left, right)), y: round(fit(top, top, bottom)) };
+  if (fit) {
+    patch.w = round(w);
+    patch.h = round(h);
+    // Only a size the panel forced smaller is written: the look's own size is
+    // already in the same command, and the same value twice is noise.
+    if (fit.fontSize !== Number(spec.fontSize)) patch.fontSize = fit.fontSize;
+  }
+  return patch;
+}
+
+/**
+ * The patch that widens a caption to about FANCY_WIDTH_SHARE of its panel and
+ * centres it left to right, for the moment it becomes a Fancy title: cover
+ * lettering drawn in a narrow box is cover lettering nobody can read.
+ *
+ * A caption already that wide is left alone (null), so the same tap on a second
+ * look changes the look only. The height, the place down the panel and the
+ * child's own sizing are kept.
+ * @param {object} object
+ * @param {{ x: number, y: number, w: number, h: number }} frame the panel (or page)
+ * @returns {{ w: number, x: number } | null}
+ */
+export function fancyWidthPatch(object, frame) {
+  const panel = usable(frame);
+  if (!panel) return null;
+  const margin = marginOf(panel);
+  const have = Math.max(1, Number(object && object.w) || 1);
+  const target = Math.min(Math.max(1, panel.w - margin * 2), Math.round(panel.w * FANCY_WIDTH_SHARE));
+  if (!(target > have + 0.5)) return null;
+  const centred = panel.x + (panel.w - target) / 2;
+  const x = Math.max(panel.x + margin, Math.min(centred, panel.x + panel.w - margin - target));
+  return { w: round(target), x: round(x) };
 }

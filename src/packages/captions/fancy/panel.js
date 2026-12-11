@@ -4,6 +4,7 @@
  * makes a cover title. Plain buttons with the existing caption style classes.
  */
 import { FANCY_LOOKS, FANCY_COLOURS, defaultFancy } from './looks.js';
+import { fancyWidthPatch } from '../noBox.js';
 
 /** The three curve steps, in words (no numbers for a child). */
 const CURVE_LABELS = ['Flat', 'Arch', 'Big arch'];
@@ -26,13 +27,17 @@ function fancyOf(object) {
 /**
  * Show the fancy title controls inside `container`.
  * `onCover` is only passed on page 1; without it there is no cover button.
+ * `frame` is the panel (or page) the caption sits in: with it, the first look
+ * picked on a caption narrower than FANCY_WIDTH_SHARE of that frame also widens
+ * the caption and centres it left to right, in the same undo step as the look.
  * Each tap calls onChange once with the changed part only: `{ fancy }` with
  * the whole new fancy object, so one tap is one undo step.
  * @param {HTMLElement} container
- * @param {{ object: object, onChange: (patch: object) => void, onCover?: () => void }} opts
+ * @param {{ object: object, onChange: (patch: object) => void, onCover?: () => void,
+ *   frame?: { x: number, y: number, w: number, h: number } | null }} opts
  * @returns {{ update: (object: object) => void, destroy: () => void }}
  */
-export function mountFancyPanel(container, { object, onChange, onCover }) {
+export function mountFancyPanel(container, { object, onChange, onCover, frame }) {
   let current = object;
   const root = document.createElement('div');
   root.className = 'captions-style-grid';
@@ -58,7 +63,12 @@ export function mountFancyPanel(container, { object, onChange, onCover }) {
     const plain = !(current && current.fancy && typeof current.fancy === 'object');
     const base = plain && part.look ? defaultFancy(part.look) : fancyOf(current);
     const next = { ...base, ...part };
-    onChange({ fancy: next });
+    // Cover lettering drawn in a narrow box is cover lettering nobody can read:
+    // a look picked on a caption narrower than FANCY_WIDTH_SHARE of its panel
+    // widens it and centres it, in the same command as the look
+    // (fancyWidthPatch, src/packages/captions/noBox.js).
+    const wider = part.look ? fancyWidthPatch(current, frame) : null;
+    onChange(wider ? { fancy: next, ...wider } : { fancy: next });
   };
 
   const button = (row, text, aria, part, on) => {
