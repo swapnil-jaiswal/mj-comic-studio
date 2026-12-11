@@ -57,13 +57,38 @@ export function revealPlan(comic, page) {
   const copy = { ...page };
   const stops = readingStops(comic, copy);
   const { width, height } = pageSizeOf(comic);
-  const rects = (Array.isArray(stops) ? stops : []).map((stop) => ({
-    x: stop.x * width,
-    y: stop.y * height,
-    w: stop.w * width,
-    h: stop.h * height,
-    kind: stop.kind,
-  }));
+  // The covers are painted from these rectangles, so a picture's cover is its
+  // own frame — not the reading stop, which is that frame grown to hold what is
+  // drawn in it (a bubble's tail, a figure's whole box). Grown, the cover
+  // reaches into the stop before it: the title bar's bottom disappears under
+  // panel 1's cover, and panel 1's bottom stays under panel 2's. The growth is
+  // still what publish/panelOrder.js checks coverage with, so the page is read
+  // whole or panel by panel exactly as before.
+  const frames = effectivePanels(comic, copy) || [];
+  const order = frames.length ? readingOrder(frames) : [];
+  let panelAt = 0;
+  let panelStops = 0;
+  for (const stop of Array.isArray(stops) ? stops : []) if (stop.kind === 'panel') panelStops += 1;
+  const fromFrames = order.length > 0 && panelStops === order.length;
+  // A splash page is one picture edge to edge, drawn by readingStops() as the
+  // whole page; its frame is inset by the page margin, so it keeps that stop.
+  const paintFrames = fromFrames && copy.layout !== 'splash';
+  const rects = (Array.isArray(stops) ? stops : []).map((stop) => {
+    if (paintFrames && stop.kind === 'panel') {
+      const frame = frames[order[panelAt]];
+      panelAt += 1;
+      return {
+        x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0, kind: stop.kind,
+      };
+    }
+    return {
+      x: stop.x * width,
+      y: stop.y * height,
+      w: stop.w * width,
+      h: stop.h * height,
+      kind: stop.kind,
+    };
+  });
   return { whole: copy.uncovered === true, rects };
 }
 
@@ -232,6 +257,24 @@ export function createReveal(opts = {}) {
   const covers = [];
   let visible = whole ? total : total > 0 ? 1 : 0;
 
+  /**
+   * The pictures on this page: how many the child can see now, and how many
+   * there are. The title bar is not a picture, so a page that has just opened
+   * on its title reads "panel 0 of 2" to a caller that counts at once; the
+   * reader says "panel 1 of 2" there, because that is the panel coming next.
+   * @returns {{ shown: number, total: number }}
+   */
+  function panelCount() {
+    let seen = 0;
+    let all = 0;
+    for (let i = 0; i < total; i++) {
+      if (!rects[i] || rects[i].kind !== 'panel') continue;
+      all += 1;
+      if (i < visible) seen += 1;
+    }
+    return { shown: seen, total: all };
+  }
+
   // The page picture is the host's child; the covers sit on top of it in one
   // wrapper that never takes a tap meant for the page.
   const wrap = doc.createElement('div');
@@ -317,6 +360,10 @@ export function createReveal(opts = {}) {
     /** How many stops the page has in all. */
     total() {
       return total;
+    },
+    /** How many of this page's pictures are on screen now, and how many there are. */
+    panels() {
+      return panelCount();
     },
     /** Take every cover away and leave the host as it was found. */
     destroy() {

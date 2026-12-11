@@ -322,7 +322,7 @@ function openReader(editor) {
   overlay.setAttribute('aria-label', 'Reading your comic');
 
   const top = el('div', 'export-reader-top');
-  const counter = el('span', 'export-reader-count', '1 / 1');
+  const counter = el('span', 'export-reader-count', 'Page 1 of 1');
   counter.setAttribute('aria-live', 'polite');
   const closeBtn = makeButton('✖ Close', 'export-pill');
   top.append(counter, closeBtn);
@@ -336,7 +336,7 @@ function openReader(editor) {
 
   const bar = el('div', 'export-reader-bar');
   const backBtn = makeButton('◀ Back', 'export-big');
-  const nextBtn = makeButton('Next ▶', 'export-big');
+  const nextBtn = makeButton('Next page ▶', 'export-big');
   // Only a page with something moving shows these two (the plan: Pause / Replay
   // in Read only). Hidden, they take no room, so a still page's bar is the same
   // as it always was.
@@ -345,9 +345,10 @@ function openReader(editor) {
   pauseBtn.hidden = true;
   replayBtn.hidden = true;
   // Panel by panel is the reader's own setting: it is never written into the
-  // comic, so a page is shown whole again the next time it is read.
-  const wholeBtn = makeButton('Whole page', 'export-pill');
-  wholeBtn.setAttribute('aria-pressed', 'true');
+  // comic, so a page is shown whole again the next time it is read. The button
+  // says what pressing it will do ("Panel by panel" while the page is whole,
+  // "Whole page" while the panels are being uncovered), never which one is on.
+  const wholeBtn = makeButton('Panel by panel', 'export-pill');
   const printBtn = makeButton('🖨️ Print', 'export-pill');
   const episodeBtn = makeButton('✨ Make another episode', 'export-pill');
   // A phone has no printer to send a comic to, so the button is left out
@@ -404,7 +405,8 @@ function openReader(editor) {
    * @type {{ stop: number, layer: object, live: boolean }[]}
    */
   let motions = [];
-  /** @type {null | { next(): boolean, showAll(): void, shown(): number, total(): number, destroy(): void }} */
+  /** @type {null | { next(): boolean, showAll(): void, shown(): number, total(): number,
+   *   panels(): { shown: number, total: number }, destroy(): void }} */
   let reveal = null;
   /** Stop a half-made layer landing after its page has gone. */
   let motionToken = 0;
@@ -469,10 +471,55 @@ function openReader(editor) {
     return reveal.shown() < reveal.total();
   }
 
-  /** The Next button waits for the last panel on the last page. */
+  /**
+   * Where the child is on this page, as pictures, while panel by panel is on.
+   * Null when the page is being read whole (or has no pictures to count),
+   * because then there is nothing to say about panels.
+   * @returns {null | { shown: number, total: number }}
+   */
+  function panelPlace() {
+    if (whole || !reveal || typeof reveal.panels !== 'function') return null;
+    const { shown, total } = reveal.panels();
+    if (!total) return null;
+    return { shown, total };
+  }
+
+  /**
+   * Is a picture still covered on this page? That is what decides whether Next
+   * uncovers one more picture ("Next panel") or leaves the page ("Next page").
+   */
+  function picturesLeft() {
+    const place = panelPlace();
+    return Boolean(place && place.shown < place.total);
+  }
+
+  /**
+   * Say where the child is, in words a 10-year-old reads without asking:
+   * "Page 2 of 3", and " · Panel 1 of 3" while panel by panel is on.
+   */
+  function updateCounter() {
+    const pages = editor.comic.pages.length;
+    const place = panelPlace();
+    // A page opens on its title bar, before any picture: say "panel 1" there,
+    // because that is the picture coming next, never "panel 0".
+    const at = place ? Math.max(1, Math.min(place.total, place.shown)) : 0;
+    counter.textContent = place
+      ? `Page ${index + 1} of ${pages} · Panel ${at} of ${place.total}`
+      : `Page ${index + 1} of ${pages}`;
+  }
+
+  /**
+   * The Next button says what it will do next — uncover the next panel, or turn
+   * the page — and the switch says what pressing it will do. It waits for the
+   * last panel on the last page.
+   */
   function updateNext() {
     const last = editor.comic.pages.length - 1;
     nextBtn.disabled = index === last && !panelsLeft();
+    nextBtn.textContent = picturesLeft() ? 'Next panel ▶' : 'Next page ▶';
+    wholeBtn.textContent = whole ? 'Panel by panel' : 'Whole page';
+    wholeBtn.setAttribute('data-reading', whole ? 'whole' : 'panels');
+    updateCounter();
   }
 
   /** Cover this page's panels again, from the top (or show it whole). */
@@ -801,7 +848,6 @@ function openReader(editor) {
     // A new page: nothing from the old one keeps running.
     stopMotion();
     stopReveal();
-    counter.textContent = `${at + 1} / ${comic.pages.length}`;
     backBtn.disabled = at === 0;
     nextBtn.disabled = at === last;
     buildPlayButtons(comic.pages[at]);
@@ -810,8 +856,9 @@ function openReader(editor) {
       // The switch starts as this page asks: panel by panel only when the page
       // was saved that way. It is the reader's setting, not the comic's.
       whole = comic.pages[at]?.reveal !== 'panels';
-      wholeBtn.setAttribute('aria-pressed', String(whole));
     }
+    // Where this page starts and what Next does, in words.
+    updateNext();
     img.classList.toggle('export-loading', !cache.has(at));
     try {
       const url = await pictureFor(at);
@@ -986,7 +1033,6 @@ function openReader(editor) {
   });
   wholeBtn.addEventListener('click', () => {
     whole = !whole;
-    wholeBtn.setAttribute('aria-pressed', String(whole));
     buildReveal(editor.comic.pages[index]);
     // Whole page: everything moves. Panel by panel: only the panels on screen.
     syncMotions();
