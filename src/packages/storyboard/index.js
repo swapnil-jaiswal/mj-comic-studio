@@ -43,6 +43,17 @@ import {
 } from './plan.js';
 
 const STYLE_ID = 'storyboard-style';
+/**
+ * The count line in the footer. With no beats yet "0 beats → 0 pages" says
+ * nothing a child can act on, so it says what to do first.
+ * "0 beats" counts beats with something typed in them, as summaryText does.
+ * @param {Parameters<typeof summaryText>[0]} board
+ * @returns {string}
+ */
+function summaryLine(board) {
+  return pageCount(board) === 0 ? 'Pick a hero and a place first.' : summaryText(board);
+}
+
 /** The draft of one comic, so two comics never share a storyboard. */
 const DRAFT_PREFIX = 'comic-studio:storyboard:';
 
@@ -914,7 +925,7 @@ function createUI(editor) {
   }
 
   function refresh() {
-    summary.textContent = summaryText(board);
+    summary.textContent = summaryLine(board);
     for (const toggle of toggles) {
       const on = Number(toggle.dataset.count) === board.panelsPerPage;
       toggle.setAttribute('aria-pressed', String(on));
@@ -980,7 +991,7 @@ function createUI(editor) {
     what.addEventListener('input', () => {
       beat.what = what.value;
       save();
-      summary.textContent = summaryText(board);
+      summary.textContent = summaryLine(board);
     });
 
     const linesId = `storyboard-lines-${beat.id}`;
@@ -999,7 +1010,7 @@ function createUI(editor) {
       beat.lines = parseLines(lines.value);
       tooMany.hidden = spokenLineCount(lines.value) <= MAX_LINES_PER_BEAT;
       save();
-      summary.textContent = summaryText(board);
+      summary.textContent = summaryLine(board);
     });
 
     card.append(headRow, whatLabel, what, linesLabel, lines, tooMany);

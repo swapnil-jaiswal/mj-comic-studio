@@ -40,7 +40,7 @@ import {
 } from './save.js';
 import { castDiffers, saveToCast, updateSaved, useFromCast } from './cast.js';
 import { renderCastTab } from './castTab.js';
-import { copyToNextPanel, copyToNewPage } from './nextPanel.js';
+import { copyToNextPanel, copyToNewPage, LAST_PANEL_LINE, ADD_PAGE_YES, ADD_PAGE_NO } from './nextPanel.js';
 import { openPoseSheet } from './poseSheetStep.js';
 import { promoteToCharacter } from './promote.js';
 import { openRecentTray } from './recentTray.js';
@@ -65,7 +65,7 @@ const MAKE_CHARACTER = '🧑 Make it a character';
 /** The same character again, one panel later (mychars/nextPanel.js). */
 const NEXT_PANEL = '➡️ Next panel';
 /** The last panel: ask before adding a page, never add one by itself. */
-const ADD_PAGE_ASK = '📄 Add a page?';
+const ADD_PAGE_ASK = LAST_PANEL_LINE;
 /** Bring back a picture this comic already has (mychars/recentTray.js). */
 const USE_AGAIN = '🕘 Use again';
 /** Split a 2x2 sheet into four poses of this character (mychars/poseSheetStep.js). */
@@ -2019,12 +2019,17 @@ export function setup(editor) {
       const line = document.createElement('span');
       line.className = 'mychars-note';
       line.textContent = ADD_PAGE_ASK;
-      const yes = button('✔️ Yes', () => addPageWithCopy(object));
-      const no = button('✖️ No', () => {
+      const yes = button(ADD_PAGE_YES, () => addPageWithCopy(object));
+      const no = button(ADD_PAGE_NO, () => {
         asking = false;
         refresh();
       });
-      row.append(line, yes, no);
+      // The two answers side by side under the line (the same two-column row
+      // the other dialogs use), not wrapped in after it.
+      const answers = document.createElement('div');
+      answers.className = 'mychars-pair';
+      answers.append(yes, no);
+      row.append(line, answers);
       return;
     }
     row.append(button(`${NEXT_PANEL}  ]`, () => nextPanel(object)));

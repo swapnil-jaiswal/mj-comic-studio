@@ -171,7 +171,7 @@ test('polish P1: the adventure hides the other make button and says what to pick
   await expect(dialog.getByText(/beats? →/)).toBeHidden();
   const make = dialog.getByRole('button', { name: '✅ Make my 4 pages' });
   await expect(make).toBeDisabled();
-  await expect(dialog.getByText('Pick a hero and a place first.')).toBeVisible();
+  await expect(dialog.getByText('Pick a hero and a place first.').locator('visible=true')).toBeVisible();
 
   // A picked chip looks picked (the existing blue), the others do not.
   const robo = dialog.getByRole('button', { name: /Robo/ }).first();
@@ -180,11 +180,11 @@ test('polish P1: the adventure hides the other make button and says what to pick
   await expect(robo).toHaveAttribute('aria-pressed', 'true');
   const pickedBg = await dialog.getByRole('button', { name: /Robo/ }).first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(pickedBg).not.toBe(plainBg);
-  await expect(dialog.getByText('Pick a hero and a place first.')).toBeVisible();
+  await expect(dialog.getByText('Pick a hero and a place first.').locator('visible=true')).toBeVisible();
 
   await dialog.getByRole('button', { name: /Hill/ }).first().click();
   await expect(make).toBeEnabled();
-  await expect(dialog.getByText('Pick a hero and a place first.')).toBeHidden();
+  await expect(dialog.getByText('Pick a hero and a place first.').locator('visible=true')).toBeHidden();
 
   // Closing the adventure brings the storyboard's own button back.
   await dialog.getByRole('button', { name: '📖 4-page adventure' }).click();
@@ -214,4 +214,26 @@ test('polish P1: every panel of a made page shows the hero', async ({ page }) =>
   const kitPages = made.pages.slice(-4);
   const counts = kitPages.map((p) => p.objects.filter((o) => o.type === 'character').length);
   expect(counts).toEqual([1, 3, 3, 2]);
+});
+
+// ------------------------------------------------------------ Final-check U7
+// With nothing typed the footer count line says what to do first, not
+// "0 beats → 0 pages"; once a beat has words it counts again.
+test('final3 U7: no beats says "Pick a hero and a place first." instead of 0 beats', async ({ page }) => {
+  const { file } = comicFile();
+  await page.goto('./');
+  await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible({ timeout: 20000 });
+  await page.locator('input[accept*=".comic"]').setInputFiles({ name: 'speed.comic', mimeType: 'application/zip', buffer: file });
+  await expect(page.locator('.page-thumb')).toHaveCount(1, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  await page.locator('#tools button[data-tool="storyboard"]').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const summary = dialog.locator('.storyboard-summary');
+  await expect(summary).toHaveText('Pick a hero and a place first.');
+  await expect(dialog.getByText(/beats? →/)).toHaveCount(0);
+  await dialog.locator('.storyboard-field').first().fill('Robo finds a map');
+  await expect(summary).toHaveText('1 beat → 1 page');
+  // The buttons are as they were: Make pages is there and the kit button too.
+  await expect(dialog.getByRole('button', { name: '📄 Make pages' })).toBeVisible();
 });

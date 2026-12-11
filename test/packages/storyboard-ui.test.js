@@ -86,6 +86,17 @@ describe('storyboard dialog', () => {
     expect(saved.beats[0].lines[0]).toEqual({ who: 'JJ', says: 'Look, a map!' });
   });
 
+  it('with no beats the count line says what to do first', () => {
+    const box = dialog();
+    const summary = box.querySelector('.storyboard-summary');
+    // Three empty cards are 0 beats: nothing typed yet.
+    expect(summary.textContent).toBe('Pick a hero and a place first.');
+    type(field(box, 0), 'Mikey finds a map');
+    expect(summary.textContent).toBe('1 beat → 1 page');
+    type(field(box, 0), '');
+    expect(summary.textContent).toBe('Pick a hero and a place first.');
+  });
+
   it('remembers the panel choice', () => {
     const box = dialog();
     [...box.querySelectorAll('.storyboard-toggle')][3].click();

@@ -58,17 +58,17 @@ afterEach(() => {
   document.body.textContent = '';
 });
 
-describe('📄 Add a page?', () => {
+describe('That was the last panel on this page.', () => {
   it('adds the page and the hero in its first panel, in one step, still selected', () => {
     const { comic, page, object, editor, off } = setUp();
     const pages = comic.pages.length;
 
     // The last (only) panel: ] asks, and nothing is added yet.
     press(']');
-    expect(document.body.textContent).toContain('📄 Add a page?');
+    expect(document.body.textContent).toContain('That was the last panel on this page.');
     expect(comic.pages).toHaveLength(pages);
 
-    inBar('✔️ Yes').click();
+    inBar('➕ Add a page').click();
 
     expect(comic.pages).toHaveLength(pages + 1);
     const made = comic.pages[comic.pages.findIndex((p) => p.id === page.id) + 1];
@@ -94,7 +94,7 @@ describe('📄 Add a page?', () => {
     const steps = editor.stack.done.length;
 
     press(']');
-    inBar('✔️ Yes').click();
+    inBar('➕ Add a page').click();
 
     expect(comic.pages).toHaveLength(LIMITS.maxPages);
     expect(page.objects).toHaveLength(1);
@@ -106,15 +106,28 @@ describe('📄 Add a page?', () => {
     off();
   });
 
+  it('Stay here answers No: the question goes, nothing is added', () => {
+    const { comic, object, editor, off } = setUp();
+    const pages = comic.pages.length;
+    press(']');
+    expect(inBar('➕ Add a page')).toBeTruthy();
+    inBar('Stay here').click();
+    expect(document.body.textContent).not.toContain('That was the last panel on this page.');
+    expect(inBar('Stay here')).toBeUndefined();
+    expect(comic.pages).toHaveLength(pages);
+    expect(editor.selection).toEqual([object.id]);
+    off();
+  });
+
   it('Esc answers No: the question goes, the hero stays selected', () => {
     const { comic, page, object, editor, off } = setUp();
     const pages = comic.pages.length;
     press(']');
-    expect(document.body.textContent).toContain('📄 Add a page?');
+    expect(document.body.textContent).toContain('That was the last panel on this page.');
 
     press('Escape');
 
-    expect(document.body.textContent).not.toContain('📄 Add a page?');
+    expect(document.body.textContent).not.toContain('That was the last panel on this page.');
     expect(document.body.textContent).toContain('➡️ Next panel');
     expect(editor.selection).toEqual([object.id]);
     expect(comic.pages).toHaveLength(pages);
