@@ -19,6 +19,31 @@ describe('renderChatCard', () => {
     expect(renderChatCard(model(), handlers())).toBeNull();
   });
 
+  it('asking: the whole question is one folded line until it is pressed', () => {
+    expect(ASK_TITLE).toBe('📌 Use the same chat for this comic (optional) ▸');
+    const root = renderChatCard(model({ asking: true, draft: 'https://chatgpt.com/c/x' }), handlers());
+    document.body.append(root);
+    const fold = root.querySelector('details');
+    expect(fold).toBeTruthy();
+    expect(fold.open, 'the form starts short: one line, not a box and a list').toBe(false);
+    expect(fold.querySelector('summary').textContent).toBe(ASK_TITLE);
+    // The parts are in there, behind the fold, under the one line.
+    expect(fold.querySelector('input[name=aipic-chat-link]')).toBeTruthy();
+    expect(fold.querySelectorAll('ol li')).toHaveLength(ASK_STEPS.length);
+    expect(buttonNamed(fold, KEEP_LABEL)).toBeTruthy();
+    expect(buttonNamed(fold, NOT_NOW_LABEL)).toBeTruthy();
+    expect(root.querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it('asking: a sentence to read is never hidden inside the fold', () => {
+    const msg = 'That is not a ChatGPT chat link.';
+    const root = renderChatCard(model({ asking: true, message: msg }), handlers());
+    document.body.append(root);
+    const fold = root.querySelector('details');
+    expect(fold.open).toBe(true);
+    expect(fold.querySelector('p.aipic-message').textContent).toBe(msg);
+  });
+
   it('asking: the friendly card', () => {
     const h = handlers();
     const root = renderChatCard(model({ asking: true, draft: 'https://chatgpt.com/c/x' }), h);

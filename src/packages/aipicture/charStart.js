@@ -1,7 +1,15 @@
 /**
- * CONTRACT (owner B4). The row above the character form: star Keep as my start,
- * Use star start, up to 3 recent chips (their "who" words), Start blank, and the
- * "Forget my saved character details" link. Existing aipic-* classes only.
+ * CONTRACT (owner B4). The row of the character form: star Remember this
+ * character, Use my remembered one, up to 3 recent chips (their "who" words)
+ * under "Ones I made before:", Empty the boxes, and the "Forget my saved
+ * character details" button. Existing aipic-* classes only.
+ *
+ * Where the row sits is not this file's to decide: ./index.js builds the form's
+ * nodes in its own order and lifts every .aipic-actions row into the fixed
+ * footer. So the row keeps a class of its own (it must not be lifted) and, once
+ * it is in the page, puts itself where a child needs it (placeSelf): directly
+ * under the "🧑 A character" heading, with Forget handed to the very bottom of
+ * the scrolling form so it is never next to the everyday buttons.
  *
  * The row is drawn once and then kept true by refresh(): pressing the star (or
  * forgetting) changes what the row offers, so the caller never has to rebuild it.
@@ -17,14 +25,16 @@
  * The pose and style lists come from ../mychars/prompt.js, so the row and the
  * request the child copies agree on the same words.
  */
+import '../../ui/final3-U6.css';
 import { POSES, STYLES } from '../mychars/prompt.js';
 import { HISTORY_KEY, MAX_PER_COMIC, MODES, readHistory } from './history.js';
 
 export const START_TEXT = Object.freeze({
-  keep: '⭐ Keep as my start',
-  use: 'Use ⭐ start',
-  blank: '🧹 Start blank',
+  keep: '⭐ Remember this character',
+  use: '⭐ Use my remembered one',
+  blank: '🧹 Empty the boxes',
   forget: 'Forget my saved character details',
+  recent: 'Ones I made before:',
   kept: 'Kept as your start.',
   noSave: 'This device cannot keep it, but the form still works.',
 });
@@ -308,10 +318,12 @@ function el(doc, tag, className, text) {
 }
 
 /**
- * setForm then onFilled run after every fill (Use star, a chip, Start blank); index.js
- * selects the "Who is it?" words in onFilled. "Use star start" is hidden with no star.
+ * setForm then onFilled run after every fill (Use my remembered one, a chip,
+ * Empty the boxes); index.js selects the "Who is it?" words in onFilled.
+ * "Use my remembered one" is hidden with no star.
  * When canStore is false: the star press shows START_TEXT.noSave and claims no saving.
- * Chip buttons carry data-chip and show the form's "who" words.
+ * Chip buttons carry data-chip and show the form's "who" words; the small
+ * heading above them ("Ones I made before:") goes away with them.
  * @param { doc: Document, storage: Storage | null, comicId: string,
  *   getForm: () => object, setForm: (form: object) => void, onFilled: () => void } opts
  * @returns { element: HTMLElement, refresh: () => void }
@@ -319,7 +331,7 @@ function el(doc, tag, className, text) {
 export function buildStartRow(opts) {
   const { doc, storage, comicId, getForm, setForm, onFilled } = opts;
 
-  const element = el(doc, 'div', 'aipic-actions');
+  const element = el(doc, 'div', 'aipic-start');
 
   const keepBtn = el(doc, 'button', 'aipic-btn', START_TEXT.keep);
   keepBtn.type = 'button';
@@ -336,10 +348,44 @@ export function buildStartRow(opts) {
   /** The outcome of the last star press: "Kept…" or why it could not be kept. */
   const message = el(doc, 'p', 'aipic-tip');
 
+  /** "Ones I made before:" and the recent chips, on a line of their own. */
+  const recents = el(doc, 'div', 'aipic-start-recents');
+  const recentsLabel = el(doc, 'p', 'aipic-tip', START_TEXT.recent);
   /** The recent chips, in their own wrapping row so they stay together. */
-  const chips = el(doc, 'span', 'aipic-actions');
+  const chips = el(doc, 'span', 'aipic-start-chips');
+  recents.append(recentsLabel, chips);
 
-  element.append(keepBtn, useBtn, blankBtn, chips, forgetBtn, message);
+  element.append(keepBtn, useBtn, blankBtn, recents, forgetBtn, message);
+
+  /**
+   * Put the row where a child looks for it, once it is in the page: directly
+   * under the "🧑 A character" heading, and Forget at the very bottom of the
+   * scrolling form. Both are the dialog's layout (./index.js appends this row
+   * before that heading and owns the footer), so they are arranged from here
+   * and only when the page is built the way it is today; anything else is left
+   * alone. A MutationObserver is the only way to learn that the row has been
+   * inserted: the row is built detached and handed over as an element.
+   */
+  function placeSelf() {
+    const parent = element.parentElement;
+    if (!parent) return;
+    const next = element.nextElementSibling;
+    if (next && next.classList.contains('aipic-question') && next.textContent.includes('A character')) {
+      next.after(element);
+    }
+    // Nothing else may sit below Forget: it is the one button that wipes what
+    // the child kept, so it goes last and never beside the everyday buttons.
+    if (parent.classList.contains('aipic-body')) parent.append(forgetBtn);
+  }
+
+  const watcher = typeof MutationObserver === 'function' && doc.documentElement
+    ? new MutationObserver(() => {
+      if (!element.isConnected) return;
+      watcher.disconnect();
+      placeSelf();
+    })
+    : null;
+  if (watcher) watcher.observe(doc, { childList: true, subtree: true });
 
   /** @param {object} form */
   function fill(form) {
@@ -361,6 +407,7 @@ export function buildStartRow(opts) {
       chips.append(chip);
     }
     chips.hidden = chips.childElementCount === 0;
+    recents.hidden = chips.childElementCount === 0;
   }
 
   function refresh() {
