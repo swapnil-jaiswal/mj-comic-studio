@@ -1,0 +1,90 @@
+/* U5 — the 🎬 Move block inside "This thing" (Fable 1, Astra 2).
+ *
+ * The block is built by moveBar.js, which imports this file. It is a block of
+ * its own: one column of rows, the move tiles three across with every label on
+ * one line, Speed and Slide each on a full line, and ▶ Try it under them.
+ *
+ * Only layout and sizes here: the object bar's own colours, borders, radius and
+ * the 18px font of its buttons are left exactly as they are, except where a
+ * tile's own words are made small enough to stay on one line at 1366x768.
+ * No new colour, border, shadow or font family appears below.
+ */
+
+/* The block is panel-wide, never one half of the dock's two columns: three
+   tiles across need the width, and a tile label must never be squeezed into
+   "Wi ggl e" again. U4 places the block in the panel (after Delete); this keeps
+   the block wide enough to lay out its own tiles inside that cell. */
+.dock-panel.objects-bar > .objects-move {
+  grid-column: 1 / -1;
+}
+
+.objects-move {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The panel itself: a column of rows, so each row can take the whole width
+   instead of wrapping around its neighbours. */
+.objects-move > .objects-turn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Nothing in this block is a paragraph: a tile's words are one line, always, so
+   a narrow cell can never break them one letter at a time. The size step down
+   (18px -> 16px) is what lets three of them stand in a row inside the dock. */
+.objects-move .objects-button {
+  padding: 0 4px;
+  font-size: 16px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* The moves: three to a row, so the eight tiles read as three short lines and
+   the last one has a place of its own. */
+.objects-move .objects-move-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-content: stretch;
+  gap: 6px;
+  width: 100%;
+}
+
+/* A row that holds only buttons (Speed 🐢 🐇, Slide in ⬅️➡️⬆️⬇️) wraps its
+   buttons rather than pushing them past the panel's edge. Its height is its
+   buttons' own: the Turn pad's rows stretch to fill their pad, and here that
+   would open a gap between "No move" and "Breathe" as tall as the panel. */
+.objects-move .objects-turn-row {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* The label of a full-width row starts the line, so Speed and Slide read as
+   headings of the row they own rather than as one more tile. */
+.objects-move .objects-turn-label {
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* ▶ Try it: the last line, under all the choices, and it may never be cut off
+   sideways -- the row and its button take the full width of the block. */
+.objects-move .objects-turn-row[data-row='try'] {
+  display: flex;
+  flex-wrap: nowrap;
+}
+.objects-move .objects-turn-row[data-row='try'] .objects-button {
+  flex: 1 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

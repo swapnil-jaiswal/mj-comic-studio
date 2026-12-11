@@ -11,6 +11,10 @@ import {
   MOVES, MOVE_SPEEDS, SLIDE_FROM, SLIDE_TYPES, CAMERA_TYPES, MOVE_TYPES,
 } from '../../format/motion.js';
 import { MOVE_TILES, firstMoveFor, prefersReducedMotion } from '../export/motion/presets.js';
+// The block's own layout (three tiles across, Speed and Slide on their own
+// lines): a new stylesheet of this piece's, imported here because this file
+// builds the block.
+import '../../ui/final3-U5.css';
 import { pageHasMotion, mountMotion } from '../export/motion/layer.js';
 
 export const MOVE_TEXT = Object.freeze({
@@ -115,6 +119,9 @@ export function buildMoveTiles(opts) {
   } = opts || {};
 
   const element = doc.createElement('div');
+  // The block's own class, so its layout (final3-U5.css) is a panel-wide block
+  // whatever cell the dock puts it in: three tiles across, each label on one line.
+  element.className = 'objects-move';
   element.setAttribute('role', 'group');
   element.setAttribute('aria-label', MOVE_TEXT.button);
 
@@ -131,10 +138,14 @@ export function buildMoveTiles(opts) {
     b.addEventListener('click', onClick);
     return b;
   };
-  /** A line of tiles, laid out like the Turn pad's rows. */
-  const row = (name) => {
+  /**
+   * A line of tiles. `key` names the row for the stylesheet and the tests, so a
+   * row can be told apart from the others without counting them.
+   */
+  const row = (name, key, className = '') => {
     const line = doc.createElement('div');
-    line.className = 'objects-turn-row';
+    line.className = className ? `objects-turn-row ${className}` : 'objects-turn-row';
+    if (key) line.dataset.row = key;
     if (name) {
       line.setAttribute('role', 'group');
       line.setAttribute('aria-label', name);
@@ -160,7 +171,7 @@ export function buildMoveTiles(opts) {
   toggle.setAttribute('aria-controls', 'objects-move-tiles');
 
   // 1. The moves, "No move" first so the way back is the first tile.
-  const moveRow = row('Moves');
+  const moveRow = row('Moves', 'moves', 'objects-move-grid');
   /** @type {Map<string, HTMLButtonElement>} */
   const moveButtons = new Map();
   for (const tile of MOVE_TILES) {
@@ -177,7 +188,7 @@ export function buildMoveTiles(opts) {
   panel.append(moveRow);
 
   // 2. Speed: 🐢 is the default (saved as absent), 🐇 is saved.
-  const speedRow = row('Speed');
+  const speedRow = row('Speed', 'speed');
   const speedLabel = doc.createElement('span');
   speedLabel.className = 'objects-turn-label';
   speedLabel.textContent = 'Speed';
@@ -201,7 +212,7 @@ export function buildMoveTiles(opts) {
   panel.append(speedRow);
 
   // 3. Slide in: four arrows; the pressed one again puts it back where it sat.
-  const slideRow = row(MOVE_TEXT.slide);
+  const slideRow = row(MOVE_TEXT.slide, 'slide');
   const slideLabel = doc.createElement('span');
   slideLabel.className = 'objects-turn-label';
   slideLabel.textContent = MOVE_TEXT.slide;
@@ -224,7 +235,7 @@ export function buildMoveTiles(opts) {
   panel.append(slideRow);
 
   // 4. Slow zoom: one gentle push on a background picture, then held.
-  const zoomRow = row('');
+  const zoomRow = row('', 'zoom');
   const zoomButton = button(MOVE_TEXT.zoom, () => {
     const on = !(selected() || []).some((o) => canMove(o) && o.camera === 'zoom');
     apply((o) => cameraPatch(o, on), 'zoom');
@@ -235,7 +246,7 @@ export function buildMoveTiles(opts) {
   panel.append(zoomRow);
 
   // 5. ▶ Try it: plays this page once, over the canvas, then puts it all back.
-  const tryRow = row('');
+  const tryRow = row('', 'try');
   const tryButton = button(MOVE_TEXT.tryIt, () => onTryIt());
   tryRow.append(tryButton);
   panel.append(tryRow);
