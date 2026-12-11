@@ -77,8 +77,8 @@ describe('Backward and the panel colours', () => {
     });
     const { editor, page } = make([fill, bubble]);
     editor.select([bubble.id]);
-    press('Backward');
-    press('Backward');
+    press('One layer down');
+    press('One layer down');
     // The colour keeps the back of the page: the bubble is still drawn over it.
     expect(page.objects.map((object) => object.id)).toEqual([fill.id, bubble.id]);
   });
@@ -89,7 +89,7 @@ describe('Backward and the panel colours', () => {
     const top = createObject('bubble', { x: 140, y: 140, w: 300, h: 160, text: 'Over' });
     const { editor, page } = make([fill, below, top]);
     editor.select([top.id]);
-    press('Backward');
+    press('One layer down');
     expect(page.objects.map((object) => object.id)).toEqual([fill.id, top.id, below.id]);
   });
 });

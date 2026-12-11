@@ -113,11 +113,18 @@ test('a placed character turns, tips, flips and lies down; one undo per press', 
   await expect.poll(async () => (await ch()).tipX, { timeout: 10000 }).toBe(15);
   await page.getByRole('button', { name: '↕️ Flip upside-down' }).click();
   await expect.poll(async () => (await ch()).flipY, { timeout: 10000 }).toBe(true);
-  await expect(page.getByText('Like tilting a paper cutout.')).toBeVisible();
+  await expect(page.getByText('Tilt the cutout')).toBeVisible();
+  // U4: the pad reads downwards — "Tilt the cutout" above the arrows, then the
+  // way to ask for a side or back view below them.
+  const hintBox = await page.getByText('Tilt the cutout').boundingBox();
+  const arrowBox = await page.locator('#objects-turn [data-turn="turnY"]').first().boundingBox();
+  const poseBox = await page.getByText('Want his side or back? ➕ Add a pose').boundingBox();
+  expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(arrowBox.y + 1);
+  expect(arrowBox.y + arrowBox.height).toBeLessThanOrEqual(poseBox.y + 1);
   await expect(page.getByText(/3D|see the other side/)).toHaveCount(0);
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await ch()).flipY, { timeout: 10000 }).toBe(false);
-  await page.getByRole('button', { name: /Flat again/ }).click();
+  await page.getByRole('button', { name: /Back to normal/ }).click();
   await expect.poll(async () => { const c = await ch(); return 'turnY' in c || 'tipX' in c; }, { timeout: 10000 }).toBe(false);
   const box = await ch();
   await page.getByRole('button', { name: /Lie down/ }).click();

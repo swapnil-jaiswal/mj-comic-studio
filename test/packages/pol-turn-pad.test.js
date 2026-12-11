@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createComic, createObject, createPage } from '../../src/format/comic.js';
 import { Editor } from '../../src/core/editor.js';
 import { setup } from '../../src/packages/objects/index.js';
+import { turnWords } from '../../src/packages/objects/turns.js';
 import { setup as setupCharacters } from '../../src/packages/characters/index.js';
 import { setupDock } from '../../src/ui/dock.js';
 import SHADED from '../../public/packs/shaded-stickers/pack.json';
@@ -71,7 +72,7 @@ function angle(key) {
 }
 
 describe('the Turn pad', () => {
-  it('is one labelled row per axis, then Flat again', () => {
+  it('is one labelled row per axis, then the way back to normal', () => {
     const obj = sticker();
     const { editor } = make([obj]);
     editor.select([obj.id]);
@@ -79,33 +80,36 @@ describe('the Turn pad', () => {
 
     const all = rows();
     expect(all).toHaveLength(3);
-    expect(all.map((row) => row.dataset.row || row.textContent.trim())).toEqual(['turnY', 'tipX', 'Flat again']);
+    expect(all.map((row) => row.dataset.row || row.textContent.trim())).toEqual(['turnY', 'tipX', '↩️ Back to normal']);
     // The words on the pad: a row says which way it moves the sticker.
-    expect(all[0].querySelector('.objects-turn-label').textContent).toBe('Turn');
-    expect(all[1].querySelector('.objects-turn-label').textContent).toBe('Tip');
-    expect(all[2].textContent.trim()).toBe('Flat again');
+    expect(all[0].querySelector('.objects-turn-label').textContent).toBe('Turn left / right');
+    expect(all[1].querySelector('.objects-turn-label').textContent).toBe('Tip up / down');
+    expect(all[2].textContent.trim()).toBe('↩️ Back to normal');
   });
 
-  it('shows the angle of each row, and moves it a step at a time', () => {
+  it('says how far each row is turned in words, and moves it a step at a time', () => {
     const obj = sticker();
     const { editor, page } = make([obj]);
     editor.select([obj.id]);
     button('🔄 Turn').click();
-    expect(angle('turnY')).toBe('0°');
-    expect(angle('tipX')).toBe('0°');
+    expect(angle('turnY')).toBe('straight');
+    expect(angle('tipX')).toBe('straight');
+    // The number of degrees is not lost: the angle keeps it in its title.
+    expect(document.querySelector('#objects-turn .objects-turn-angle[data-angle="turnY"]').title).toBe('0°');
 
     turnButton('turnY', 1).click();
     turnButton('turnY', 1).click();
     expect(page.objects[0].turnY).toBe(30);
-    expect(angle('turnY')).toBe('30°');
+    expect(angle('turnY')).toBe('a lot');
+    expect(document.querySelector('#objects-turn .objects-turn-angle[data-angle="turnY"]').title).toBe('30°');
 
     turnButton('tipX', -1).click();
     expect(page.objects[0].tipX).toBe(-15);
-    expect(angle('tipX')).toBe('-15°');
+    expect(angle('tipX')).toBe('a bit');
 
-    [...document.querySelectorAll('#objects-turn .objects-button')].find((b) => b.textContent === 'Flat again').click();
-    expect(angle('turnY')).toBe('0°');
-    expect(angle('tipX')).toBe('0°');
+    [...document.querySelectorAll('#objects-turn .objects-button')].find((b) => b.textContent === '↩️ Back to normal').click();
+    expect(angle('turnY')).toBe('straight');
+    expect(angle('tipX')).toBe('straight');
   });
 
   it('says "–" when the chosen stickers are turned differently', () => {
@@ -115,7 +119,40 @@ describe('the Turn pad', () => {
     editor.select([one.id, two.id]);
     button('🔄 Turn').click();
     expect(angle('turnY')).toBe('–');
-    expect(angle('tipX')).toBe('0°');
+    expect(angle('tipX')).toBe('straight');
+  });
+
+  it('has a word for every step, and a number behind it', () => {
+    // The pad's own words, at the steps a sticker and a character can reach.
+    expect([0, 15, 30, 45, 60].map(turnWords)).toEqual(['straight', 'a bit', 'a lot', 'a lot', 'side-on']);
+    expect([-15, -45, -60].map(turnWords)).toEqual(['a bit', 'a lot', 'side-on']);
+    const obj = sticker();
+    const { editor } = make([obj]);
+    editor.select([obj.id]);
+    button('🔄 Turn').click();
+    // The button says the number of degrees a press moves it.
+    expect(turnButton('turnY', 1).getAttribute('aria-label')).toBe('Turn it to the right, a 15° step');
+  });
+
+  it('opens directly under 🔄 Turn, and Delete is the last button before 🎬 Move', () => {
+    const obj = sticker();
+    const { editor } = make([obj]);
+    editor.select([obj.id]);
+    const bar = document.querySelector('.objects-bar');
+    const kids = [...bar.children];
+    const turn = button('🔄 Turn');
+    // The pad is the very next thing after the button that opens it.
+    expect(kids[kids.indexOf(turn) + 1]).toBe(document.getElementById('objects-turn'));
+    // Delete is the last button, on a row of its own, and 🎬 Move follows it.
+    const buttons = kids.filter((kid) => kid.classList.contains('objects-button'));
+    expect(buttons[buttons.length - 1].textContent).toBe('🗑️ Delete');
+    expect(buttons[buttons.length - 1].classList.contains('objects-delete-row')).toBe(true);
+    expect(kids[kids.length - 1].classList.contains('objects-move-block')).toBe(true);
+    // Forward and Backward are a named pair now, under their own heading.
+    const label = bar.querySelector('.objects-bar-label');
+    expect(label.textContent).toBe('Layers');
+    expect(button('One layer up').getAttribute('aria-label')).toBe('⬆️ Forward: one layer up');
+    expect(button('One layer down').getAttribute('aria-label')).toBe('⬇️ Backward: one layer down');
   });
 
   it('tips with arrows that are not Forward and Backward', () => {
@@ -124,18 +161,18 @@ describe('the Turn pad', () => {
     editor.select([obj.id]);
     button('🔄 Turn').click();
 
-    // ⬆️ and ⬇️ already mean "Forward" and "Backward" on this bar: a child who
-    // learns them there must not get a tip instead.
+    // ⬆️ and ⬇️ are one layer up and down on this bar: a child who learns
+    // them there must not get a tip instead.
     const bar = [...document.querySelectorAll('.objects-bar > .objects-button')].map((b) => b.textContent);
-    expect(bar).toContain('⬆️ Forward');
-    expect(bar).toContain('⬇️ Backward');
+    expect(bar).toContain('One layer up');
+    expect(bar).toContain('One layer down');
     for (const direction of [-1, 1]) {
       const tipped = turnButton('tipX', direction);
       expect(tipped.textContent).not.toBe('⬆️');
       expect(tipped.textContent).not.toBe('⬇️');
     }
-    expect(turnButton('tipX', -1).getAttribute('aria-label')).toBe('Tip it back');
-    expect(turnButton('tipX', 1).getAttribute('aria-label')).toBe('Tip it forward');
+    expect(turnButton('tipX', -1).getAttribute('aria-label')).toBe('Tip it back, a 15° step');
+    expect(turnButton('tipX', 1).getAttribute('aria-label')).toBe('Tip it forward, a 15° step');
     // Turning keeps the plain left and right arrows.
     expect(turnButton('turnY', -1).textContent).toBe('⬅️');
     expect(turnButton('turnY', 1).textContent).toBe('➡️');
@@ -157,12 +194,16 @@ describe('the Turn pad', () => {
 });
 
 describe('the bar’s flip buttons', () => {
-  it('say which way they flip, and keep the old opening words', () => {
+  it('are short enough for their button, and keep the old opening words', () => {
     const obj = sticker();
     const { editor } = make([obj]);
     editor.select([obj.id]);
-    expect(button('↔️ Flip').textContent).toBe('↔️ Flip sideways');
-    expect(button('↕️ Flip').textContent).toBe('↕️ Flip upside-down');
+    // U4: the words on the button are short; the long ones are still spoken.
+    expect(button('↔️ Flip').textContent).toBe('↔️ Flip');
+    expect(button('↔️ Flip').getAttribute('aria-label')).toBe('↔️ Flip sideways');
+    expect(button('↕️ Upside-down').textContent).toBe('↕️ Upside-down');
+    expect(button('↕️ Upside-down').getAttribute('aria-label')).toBe('↕️ Flip upside-down');
+    expect(button('📄 Copy').getAttribute('aria-label')).toBe('📄 Make a copy');
   });
 });
 

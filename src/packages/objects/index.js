@@ -20,7 +20,11 @@ import { registry } from '../../core/registry.js';
 import { duplicateObjects, pasteObjects, snapToPanel, flipPatch, flipVPatch, turnPatch, sizePatch, clipboardNeeds, pasteable, pastedUses, pastedCharacterIds } from './ops.js';
 // F1: the same Turn pad serves stickers and characters; a character turns in
 // 15° steps to ±45, lies down with one button and can ask for a side pose.
-import { canTurn, flatPatch, lieDownPatch, CHARACTER_TURN_HINT, LIE_DOWN_LABEL } from './turns.js';
+// U4: the pad says how far a thing is turned in words, not degrees.
+import {
+  canTurn, flatPatch, lieDownPatch, CHARACTER_TURN_HINT, CHARACTER_TURN_STEP, LIE_DOWN_LABEL,
+  FLAT_LABEL, TURN_ROW_LABELS, turnWords,
+} from './turns.js';
 // F3: 🎬 Move opens the picture tiles; ▶ Try it plays the page's moves once.
 import { buildMoveTiles, tryIt as tryMoveTiles } from './moveBar.js';
 // The "Add a pose" line asks the character request to open with a pose set, so
@@ -35,6 +39,8 @@ import { isPanelColour } from '../panels/isColour.js';
 // into one of them saves `panelId: null`, so the frames say where it lives.
 import { effectivePanels } from '../panels/effective.js';
 import { currentDock } from '../../ui/dock.js';
+// U4: where each row of the "This thing" panel sits, and its full-width rows.
+import '../../ui/final3-U4.css';
 
 /** Page units a copy is moved by when it is duplicated or pasted. */
 const OFFSET = 30;
@@ -560,21 +566,30 @@ export function setup(editor) {
    * Add one button to the bar.
    * @param {string} text a short label with one emoji
    * @param {() => void} onClick
+   * @param {string} [spoken] the full words, kept in the title and the
+   *   aria-label when the button itself shows a shorter label (U4): a child
+   *   reads "📄 Copy", and a reader that needs the long words still gets them.
    * @returns {HTMLButtonElement}
    */
-  function addButton(text, onClick) {
+  function addButton(text, onClick, spoken = '') {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'objects-button';
     button.textContent = text;
+    if (spoken) {
+      button.title = spoken;
+      button.setAttribute('aria-label', spoken);
+    }
     button.addEventListener('click', onClick);
     bar.append(button);
     return button;
   }
 
-  addButton('📄 Make a copy', duplicateSelection);
-  const flipButton = addButton('↔️ Flip sideways', flipSelection);
-  const flipUpButton = addButton('↕️ Flip upside-down', flipVertical);
+  // U4: short labels, so no word spills over the edge of its button; the long
+  // words stay in the title and the aria-label (protected e2e tests read them).
+  addButton('📄 Copy', duplicateSelection, '📄 Make a copy');
+  const flipButton = addButton('↔️ Flip', flipSelection, '↔️ Flip sideways');
+  const flipUpButton = addButton('↕️ Upside-down', flipVertical, '↕️ Flip upside-down');
   const turnButton = addButton('🔄 Turn', () => setTurnOpen(turnPop.hidden));
   // Bigger and Smaller sit beside Turn (round 2): a sticker grows or shrinks
   // a step at a time, never leaving its panel and never smaller than a thumb.
@@ -584,18 +599,27 @@ export function setup(editor) {
   const smallerButton = addButton('➖ Smaller', () => sizeSelection(-1));
   smallerButton.title = 'Make the sticker smaller';
   smallerButton.setAttribute('aria-label', 'Make the sticker smaller');
-  addButton('⬆️ Forward', () => stepOrder(1));
-  addButton('⬇️ Backward', () => stepOrder(-1));
+  // U4: Forward and Backward are about layers, so they are grouped under a
+  // small "Layers" heading and named for what they do to a layer.
+  const layersLabel = document.createElement('span');
+  layersLabel.className = 'objects-bar-label';
+  layersLabel.textContent = 'Layers';
+  bar.append(layersLabel);
+  addButton('One layer up', () => stepOrder(1), '⬆️ Forward: one layer up');
+  addButton('One layer down', () => stepOrder(-1), '⬇️ Backward: one layer down');
   lockButton = addButton('🔒 Lock', toggleLock);
   snapButton = addButton('🧲 Snap', snapSelection);
-  addButton('🗑️ Delete', deleteSelection);
+  // U4: Delete is the last button before 🎬 Move, on a row of its own.
+  const deleteButton = addButton('🗑️ Delete', deleteSelection);
+  deleteButton.classList.add('objects-delete-row');
 
   /**
-   * The Turn pad: one labelled row per axis with the angle it shows (Turn
-   * ⬅️ ➡️ 30°, Tip 🔼 🔽 0°), then Flat again. It lives inside the bar, so it
-   * is placed with it and on a phone it wraps rather than covering the page
-   * strip's bar. Tip's arrows are deliberately not ⬆️ ⬇️, which already mean
-   * Forward and Backward on this bar.
+   * The Turn pad: the hint line first ("Tilt the cutout"), then one labelled
+   * row per axis with how far it is turned in the child's words (Turn left /
+   * right ⬅️ ➡️ "a bit", Tip up / down 🔼 🔽 "straight"), then the way back to
+   * normal. It lives inside the bar, so it is placed with it and on a phone it
+   * wraps rather than covering the page strip's bar. Tip's arrows are
+   * deliberately not ⬆️ ⬇️, which already mean one layer up and down.
    */
   const turnPop = document.createElement('div');
   turnPop.className = 'objects-turn';
@@ -605,6 +629,13 @@ export function setup(editor) {
   turnPop.id = 'objects-turn';
   turnButton.setAttribute('aria-controls', 'objects-turn');
   turnButton.setAttribute('aria-expanded', 'false');
+  // U4: the pad opens directly under the button that opened it, instead of
+  // after Delete, so the child who pressed 🔄 Turn finds it where they looked.
+  turnButton.after(turnPop);
+  /** The "Tilt the cutout" line, above the arrows, for a character only. */
+  const turnHint = document.createElement('span');
+  turnHint.className = 'objects-turn-hint';
+  turnHint.textContent = CHARACTER_TURN_HINT;
   /** The angle shown in each row, by the field it reads: turnY and tipX. */
   const turnAngles = new Map();
   /** One labelled row of the pad: name, its two buttons, then the angle. */
@@ -638,43 +669,42 @@ export function setup(editor) {
     const angle = document.createElement('span');
     angle.className = 'objects-turn-angle';
     angle.dataset.angle = key;
-    angle.textContent = '0°';
+    // U4: a word here, not the number of degrees (which stays in the title).
+    angle.textContent = turnWords(0);
     row.append(angle);
     turnAngles.set(key, angle);
     turnPop.append(row);
     return row;
   };
-  turnRow('turnY', 'Turn', [
+  turnRow('turnY', TURN_ROW_LABELS.turnY, [
     ['⬅️', 'Turn it to the left', -1],
     ['➡️', 'Turn it to the right', 1],
   ]);
-  turnRow('tipX', 'Tip', [
+  turnRow('tipX', TURN_ROW_LABELS.tipX, [
     ['🔼', 'Tip it back', -1],
     ['🔽', 'Tip it forward', 1],
   ]);
   const flatButton = document.createElement('button');
   flatButton.type = 'button';
   flatButton.className = 'objects-button objects-turn-button';
-  flatButton.textContent = 'Flat again';
+  flatButton.textContent = FLAT_LABEL;
   flatButton.title = 'Lay it flat again';
   flatButton.addEventListener('click', flatAgain);
-  // Flat again has a line of its own, so it reads as the way out of the pad.
+  // Back to normal has a line of its own, so it reads as the way out of the pad.
   const flatRow = document.createElement('div');
   flatRow.className = 'objects-turn-row';
   flatRow.append(flatButton);
   turnPop.append(flatRow);
 
   /**
-   * The lines only a character gets: the hint that says what turning does, the
-   * Lie down button and the way to ask for a side or back pose. It is added to
-   * the pad only while a character is chosen, so a sticker's pad keeps its five
-   * buttons and its three rows (the phone's specs count them).
+   * The lines only a character gets: Lie down, then the way to ask for a side
+   * or back pose, under the arrows. The "Tilt the cutout" hint above them is
+   * added at the same time. All of it is added to the pad only while a
+   * character is chosen, so a sticker's pad keeps its five buttons and its
+   * three rows (the phone's specs count them).
    */
   const turnMore = document.createElement('div');
   turnMore.className = 'objects-turn';
-  const turnHint = document.createElement('span');
-  turnHint.textContent = CHARACTER_TURN_HINT;
-  turnMore.append(turnHint);
   const lieButton = document.createElement('button');
   lieButton.type = 'button';
   lieButton.className = 'objects-button objects-turn-button';
@@ -692,8 +722,6 @@ export function setup(editor) {
     askForPose(SIDE_POSE);
   });
   turnMore.append(poseButton);
-
-  bar.append(turnPop);
 
   // 🎬 Move (F3): the picture tiles for what is chosen. One press is one undo
   // step over the whole selection; ▶ Try it plays the page's moves once in an
@@ -724,6 +752,9 @@ export function setup(editor) {
       tryMoveTiles(editor, host).catch((e) => console.error('Try it did not work:', e));
     },
   });
+  // U4: the block is placed by this file (after Delete, full width); what is
+  // inside it is moveBar.js's business.
+  moveTiles.element.classList.add('objects-move-block');
   bar.append(moveTiles.element);
 
   document.body.append(bar);
@@ -775,9 +806,12 @@ export function setup(editor) {
 
   /**
    * Close the ends of the Turn buttons (a sticker at ±60, a character at ±45,
-   * cannot go further) and Flat when every chosen thing is already flat, and
-   * show the angle each row is at (one angle when they agree, "–" when not).
-   * A character also brings the hint, Lie down and Add a pose lines.
+   * cannot go further) and Back to normal when every chosen thing is already
+   * flat, and show how far each row is turned in the child's words ("straight",
+   * "a bit", "a lot", "side-on"; the number of degrees stays in the title and
+   * the aria-label of the angle and of its two arrows). A character also
+   * brings the "Tilt the cutout" line above the arrows, and Lie down and Add a
+   * pose below them.
    */
   function refreshTurnButtons() {
     const chosen = turnables();
@@ -786,17 +820,31 @@ export function setup(editor) {
       const key = button.dataset.turn;
       const direction = Number(button.dataset.direction);
       button.disabled = !chosen.some((o) => canTurn(o) && turnPatch(o, key, direction));
-      const title = characters ? CHARACTER_TURN_TITLES[`${key}:${direction}`] : button.dataset.stickerTitle;
+      const words = characters ? CHARACTER_TURN_TITLES[`${key}:${direction}`] : button.dataset.stickerTitle;
+      // U4: the pad shows a word, so the number a child may still want lives
+      // here, in the button's own title and aria-label.
+      const title = `${words}, a ${CHARACTER_TURN_STEP}° step`;
       button.title = title;
       button.setAttribute('aria-label', title);
     }
     for (const [key, angle] of turnAngles) {
       const values = [...new Set(chosen.map((o) => Math.round(Number(o[key]) || 0)))];
-      angle.textContent = values.length === 1 ? `${values[0]}°` : '–';
+      const one = values.length === 1;
+      angle.textContent = one ? turnWords(values[0]) : '–';
+      const degrees = one ? `${values[0]}°` : 'different angles';
+      angle.title = degrees;
+      angle.setAttribute('aria-label', degrees);
     }
     if (flatButton) flatButton.disabled = !chosen.some((o) => flatPatch(o));
-    if (characters && !turnMore.isConnected) turnPop.append(turnMore);
-    if (!characters) turnMore.remove();
+    // The hint goes above the arrows and the extra lines below them; both are
+    // for a character only, so a sticker's pad keeps its three rows exactly.
+    if (characters) {
+      if (turnHint.parentNode !== turnPop) turnPop.prepend(turnHint);
+      if (!turnMore.isConnected) turnPop.append(turnMore);
+    } else {
+      turnHint.remove();
+      turnMore.remove();
+    }
     turnPop.setAttribute('aria-label', characters ? 'Turn and tip the character' : 'Turn and tip the sticker');
   }
 

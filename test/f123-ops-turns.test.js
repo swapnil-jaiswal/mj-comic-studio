@@ -40,7 +40,7 @@ describe('character turns', () => {
   it('canTurn: stickers and characters only, and the hint words', () => {
     expect(canTurn(ch())).toBe(true);
     expect(canTurn({ type: 'image', locked: false })).toBe(false);
-    expect(CHARACTER_TURN_HINT).toBe('Like tilting a paper cutout.');
+    expect(CHARACTER_TURN_HINT).toBe('Tilt the cutout');
     expect(CHARACTER_TURN_HINT).not.toMatch(/3D|other side/);
   });
 });

@@ -3,11 +3,11 @@
 /**
  * The object bar's Flip upside-down, Turn and Tip (format 6, findings 1 and 4).
  *
- * ↕️ Flip follows exactly the rules of ↔️ Flip: it skips a locked object, it is
+ * ↕️ Upside-down follows exactly the rules of ↔️ Flip: it skips a locked object, it is
  * hidden when nothing chosen can flip that way, and one press is one Undo.
  *
  * 🔄 Turn opens a small pop-up: ⬅️ ➡️ turn the sticker around the up-down
- * line, ⬆️ ⬇️ tip it forwards or back, and "Flat again" lays it flat. A press
+ * line, ⬆️ ⬇️ tip it forwards or back, and "↩️ Back to normal" lays it flat. A press
  * moves it 15 degrees and is its own Undo; the ends are closed at ±60; Escape
  * closes the pop-up; locked stickers stay put.
  *
@@ -75,9 +75,9 @@ describe('↕️ Flip', () => {
     const obj = sticker();
     const { editor, page } = make([obj]);
     editor.select([obj.id]);
-    press('↕️ Flip');
+    press('↕️ Upside-down');
     expect(page.objects[0].flipY).toBe(true);
-    press('↕️ Flip');
+    press('↕️ Upside-down');
     expect(page.objects[0].flipY).toBe(false);
   });
 
@@ -85,18 +85,18 @@ describe('↕️ Flip', () => {
     const bubble = createObject('bubble', { text: 'Hi!', x: 100, y: 100, w: 300, h: 160 });
     const { editor, page } = make([bubble]);
     editor.select([bubble.id]);
-    expect(button('↕️ Flip').hidden).toBe(true);
+    expect(button('↕️ Upside-down').hidden).toBe(true);
     expect(button('↔️ Flip').hidden).toBe(false);
     page.objects.push(sticker());
     editor.select([page.objects[1].id]);
-    expect(button('↕️ Flip').hidden).toBe(false);
+    expect(button('↕️ Upside-down').hidden).toBe(false);
   });
 
   it('leaves a locked sticker alone', () => {
     const obj = sticker({ locked: true });
     const { editor, page } = make([obj]);
     editor.select([obj.id]);
-    press('↕️ Flip');
+    press('↕️ Upside-down');
     expect(page.objects[0].flipY).toBe(false);
   });
 
@@ -105,7 +105,7 @@ describe('↕️ Flip', () => {
     const two = sticker({ x: 300 });
     const { editor, page } = make([one, two]);
     editor.select([one.id, two.id]);
-    press('↕️ Flip');
+    press('↕️ Upside-down');
     expect(page.objects.map((o) => o.flipY)).toEqual([true, true]);
     editor.stack.undo();
     expect(page.objects.map((o) => o.flipY)).toEqual([false, false]);
@@ -184,7 +184,7 @@ describe('🔄 Turn', () => {
     const { editor, page } = make([obj]);
     editor.select([obj.id]);
     press('🔄 Turn');
-    [...document.querySelectorAll('#objects-turn .objects-button')].find((b) => b.textContent === 'Flat again').click();
+    [...document.querySelectorAll('#objects-turn .objects-button')].find((b) => b.textContent === '↩️ Back to normal').click();
     expect('turnY' in page.objects[0]).toBe(false);
     expect('tipX' in page.objects[0]).toBe(false);
     editor.stack.undo();

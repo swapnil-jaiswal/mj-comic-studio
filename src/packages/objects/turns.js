@@ -17,9 +17,35 @@
  */
 import { STICKER_TURN_LIMIT } from '../../format/comic.js';
 
-/** The hint line under the Turn pad for characters (exact words). */
-export const CHARACTER_TURN_HINT = 'Like tilting a paper cutout.';
+/** The hint line above the Turn pad's arrows for characters (exact words). */
+export const CHARACTER_TURN_HINT = 'Tilt the cutout';
 export const LIE_DOWN_LABEL = 'Lie down';
+/** The way back out of the pad: "Flat again" sounded like "Lie down". */
+export const FLAT_LABEL = '↩️ Back to normal';
+/** The name of each row of the pad: what it moves, and which way. */
+export const TURN_ROW_LABELS = Object.freeze({ turnY: 'Turn left / right', tipX: 'Tip up / down' });
+
+/**
+ * How far an object is turned, in the child's words: the pad shows one of
+ * these instead of the number of degrees (the number stays in the title and
+ * the aria-label of the button and of the angle itself).
+ *
+ *   0 "straight", 15 "a bit", 30-45 "a lot", 60 and over "side-on"
+ *
+ * A sticker turns to ±60, a character to ±45, so both can reach "side-on"
+ * (a sticker) or "a lot" (a character). Direction is the arrow's business, so
+ * the word is about how far, not which way.
+ *
+ * @param {number} degrees
+ * @returns {string}
+ */
+export function turnWords(degrees) {
+  const turned = Math.abs(Math.round(Number(degrees) || 0));
+  if (turned === 0) return 'straight';
+  if (turned < 22.5) return 'a bit';
+  if (turned < 52.5) return 'a lot';
+  return 'side-on';
+}
 
 /** How much one press of Turn or Tip changes a character, in degrees. */
 export const CHARACTER_TURN_STEP = 15;
