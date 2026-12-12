@@ -90,11 +90,14 @@ describe('storyboard dialog', () => {
     const box = dialog();
     const summary = box.querySelector('.storyboard-summary');
     // Three empty cards are 0 beats: nothing typed yet.
-    expect(summary.textContent).toBe('Pick a hero and a place first.');
+    expect(summary.textContent).toBe('Write a beat first.');
     type(field(box, 0), 'Mikey finds a map');
     expect(summary.textContent).toBe('1 beat → 1 page');
     type(field(box, 0), '');
-    expect(summary.textContent).toBe('Pick a hero and a place first.');
+    expect(summary.textContent).toBe('Write a beat first.');
+    // An idea fills a beat, so there is something to count.
+    [...box.querySelectorAll('button')].find((b) => b.textContent === '🎲 Give me an idea').click();
+    expect(summary.textContent).toBe('1 beat → 1 page');
   });
 
   it('the 4-page adventure and the count line never say the same sentence', () => {
@@ -114,7 +117,7 @@ describe('storyboard dialog', () => {
     expect(make.style.display).toBe('none');
     // Closing the adventure gives the count line its own words back.
     adventure.click();
-    expect(summary.textContent).toBe('Pick a hero and a place first.');
+    expect(summary.textContent).toBe('Write a beat first.');
     expect(summary.style.display).toBe('');
     expect(make.style.display).toBe('');
   });

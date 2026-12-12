@@ -213,7 +213,7 @@ test('polish P1: the adventure hides the other make button and says what to pick
   await dialog.getByRole('button', { name: '📖 4-page adventure' }).click();
   await expect(dialog.getByRole('button', { name: '📄 Make pages' })).toBeVisible();
   await expect(dialog.locator('.storyboard-summary')).toBeVisible();
-  await expect(dialog.locator('.storyboard-summary')).toHaveText('Pick a hero and a place first.');
+  await expect(dialog.locator('.storyboard-summary')).toHaveText('Write a beat first.');
   expect(errors).toEqual([]);
 });
 
@@ -244,7 +244,7 @@ test('polish P1: every panel of a made page shows the hero', async ({ page }) =>
 // ------------------------------------------------------------ Final-check U7
 // With nothing typed the footer count line says what to do first, not
 // "0 beats → 0 pages"; once a beat has words it counts again.
-test('final3 U7: no beats says "Pick a hero and a place first." instead of 0 beats', async ({ page }) => {
+test('final3 U7: no beats says "Write a beat first." instead of 0 beats', async ({ page }) => {
   const { file } = comicFile();
   await page.goto('./');
   await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible({ timeout: 20000 });
@@ -255,9 +255,13 @@ test('final3 U7: no beats says "Pick a hero and a place first." instead of 0 bea
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   const summary = dialog.locator('.storyboard-summary');
-  await expect(summary).toHaveText('Pick a hero and a place first.');
+  await expect(summary).toHaveText('Write a beat first.');
   await expect(dialog.getByText(/beats? →/)).toHaveCount(0);
   await dialog.locator('.storyboard-field').first().fill('Robo finds a map');
+  await expect(summary).toHaveText('1 beat → 1 page');
+  await dialog.locator('.storyboard-field').first().fill('');
+  await expect(summary).toHaveText('Write a beat first.');
+  await dialog.getByRole('button', { name: '🎲 Give me an idea' }).click();
   await expect(summary).toHaveText('1 beat → 1 page');
   // The buttons are as they were: Make pages is there and the kit button too.
   await expect(dialog.getByRole('button', { name: '📄 Make pages' })).toBeVisible();
