@@ -152,7 +152,16 @@ export const DIALOG_CSS = `
 .aipic-foot { display: flex; flex-direction: column; gap: .5rem; flex: 0 0 auto;
   padding: .6rem .8rem; border-top: 2px solid #e6e2d8; background: #fffdf7; }
 .aipic-status:empty { display: none; }
-.aipic-done { min-height: 52px; font-size: 20px; font-weight: bold; background: #2e7d32; color: #fff; border-color: #1d1d1d; }
+/* The one filled button in this dialog: "📋 Copy and open ChatGPT". It is
+   drawn in the reader's own "Next ▶" style (.export-big: #ffe066 on #2f2a3f,
+   bold and taller than its neighbours), so the app's yellow means "the next
+   thing to press" in the editor as it does in the reader. No colour, edge or
+   shadow is invented here, and nothing else in the dialog is filled. The words
+   stay the dialog's own 18px: e2e/ai-picture.spec.js holds every button here to
+   a finger's size and one size of words. */
+.aipic-copy { min-height: 52px; font-weight: bold;
+  background: #ffe066; color: #2f2a3f; border-color: #2f2a3f; }
+.aipic-copy:hover { background: #ffd43b; }
 .aipic-steps { margin: 0; padding-left: 1.4rem; font-size: 18px; }
 /* The ⭐ sticker step's own 1-2-3: the step the dialog is on is bold, so the
    child sees which of the three they are being asked for. No colour of its
@@ -1647,7 +1656,6 @@ function openDialog(editor, opening) {
         wrap.append(keep);
       }
       const done = button('✅ Done, back to my comic', () => closeDialog());
-      done.classList.add('aipic-done');
       wrap.append(done);
       frag.append(wrap);
       return frag;
@@ -1744,9 +1752,6 @@ function openDialog(editor, opening) {
         status.append(list);
       }
       const done = button('✅ Done, back to my comic', () => closeDialog());
-      // One primary button per screen: on the sticker step it is the one that
-      // carries the next move, so Done is drawn plainly here.
-      if (state.mode !== 'sticker') done.classList.add('aipic-done');
       status.append(done);
     } else if (state.message) {
       status.append(el('p', 'aipic-message', state.message));
@@ -1791,10 +1796,10 @@ function openDialog(editor, opening) {
       const text = wordsBox.value;
       copyRequest(event, wordsBox, text, state.mode, historyWhat(), status);
     });
-    // The next move is the highlighted one: copy first, and after it the only
-    // button the sticker step still wants is "Bring in my sticker". The look
-    // is the dialog's own primary button (no new colour).
-    if (state.mode === 'sticker' && !state.copied) copy.classList.add('aipic-done');
+    // The copy is the first thing in the footer and the only filled button in
+    // this dialog, in every ChatGPT form (plan B3): the reader's own yellow
+    // ("Next ▶"), so one colour means "press this next" all over the app.
+    copy.classList.add('aipic-copy');
     actions.append(copy);
     if (state.mode === 'sticker') {
       // The picker lives beside the words it belongs to: make the picture in
@@ -1812,7 +1817,9 @@ function openDialog(editor, opening) {
       });
       const bring = button('⭐ Bring in my sticker', () => picker.click());
       if (state.copied) {
-        bring.classList.add('aipic-done');
+        // Step 3 of the 1-2-3 is the one the child is on, marked as it is in
+        // that list. It is not a second filled button: the copy keeps the
+        // dialog's one fill (plan B3).
         bring.setAttribute('aria-current', 'step');
       }
       actions.append(picker, bring);

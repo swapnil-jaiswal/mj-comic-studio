@@ -9,7 +9,8 @@
  * footer. So the row keeps a class of its own (it must not be lifted) and, once
  * it is in the page, puts itself where a child needs it (placeSelf): directly
  * under the "🧑 A character" heading, with Forget handed to the very bottom of
- * the scrolling form so it is never next to the everyday buttons.
+ * the scrolling form so it is never next to the everyday buttons. Forget asks
+ * before it wipes anything, in the app's own two-button step (plan B4).
  *
  * The row is drawn once and then kept true by refresh(): pressing the star (or
  * forgetting) changes what the row offers, so the caller never has to rebuild it.
@@ -41,6 +42,18 @@ export const START_TEXT = Object.freeze({
 
 /** The one key the star lives under (device only; never in the comic). */
 const STAR_KEY = 'comic-studio:ai-character-star';
+
+/**
+ * The confirm before the star and every character request go (plan B4). The
+ * words say what stays as well as what goes, because what a child keeps in
+ * the comic is never what this button touches.
+ */
+export const FORGET_ASK = 'Forget your ⭐ character and past character requests on this device? Your comics, pictures and cast stay.';
+export const KEEP_WORDS = 'Keep them';
+export const FORGET_WORDS = 'Forget them';
+/** The two answers, as the dialog carries them back. */
+const KEEP_ANSWER = 'keep';
+const FORGET_ANSWER = 'forget';
 
 /** Written once to find out whether this device can keep anything. */
 const PROBE_KEY = 'comic-studio:ai-character-star-probe';
@@ -378,14 +391,38 @@ export function buildStartRow(opts) {
     if (parent.classList.contains('aipic-body')) parent.append(forgetBtn);
   }
 
-  const watcher = typeof MutationObserver === 'function' && doc.documentElement
+  /**
+   * Watch for the row reaching the page, and stop watching either way: a row
+   * that is built but never put in (the caller threw, the dialog was closed
+   * first) must not leave a document-wide observer behind for the life of the
+   * page (review nit). The page either places the row in this same frame or
+   * never will, so the fallback below is the last tick it is listened for.
+   */
+  function stopWatching() {
+    if (!watcher) return;
+    watcher.disconnect();
+    watcher = null;
+  }
+
+  let watcher = typeof MutationObserver === 'function' && doc.documentElement
     ? new MutationObserver(() => {
       if (!element.isConnected) return;
-      watcher.disconnect();
+      stopWatching();
       placeSelf();
     })
     : null;
-  if (watcher) watcher.observe(doc, { childList: true, subtree: true });
+  if (watcher) {
+    watcher.observe(doc, { childList: true, subtree: true });
+    // One frame is enough: the row is handed over inside the render that
+    // builds it, so by the next frame it is either in the page (and placed
+    // here, if the observer has not seen it yet) or it never will be.
+    const settle = () => {
+      if (element.isConnected) placeSelf();
+      stopWatching();
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(settle);
+    else setTimeout(settle, 0);
+  }
 
   /** @param {object} form */
   function fill(form) {
@@ -434,10 +471,74 @@ export function buildStartRow(opts) {
     refresh();
   });
 
-  forgetBtn.addEventListener('click', () => {
+  /**
+   * "Forget my saved character details" asks before it wipes anything, in the
+   * app's own two-button step (the one 🗑️ Delete page uses,
+   * src/canvas/pageStrip.js: a .words-dialog with the question and two
+   * buttons, the safe one first and focused). The pattern is copied rather
+   * than imported: this row's home is a dialog, and it must not pull the
+   * canvas in with it. Esc answers "Keep them" too, because the answer the
+   * dialog opens with is the safe one.
+   * @returns {Promise<boolean>} true only when the child chose to forget them
+   */
+  function askToForget() {
+    const dialog = doc.createElement('dialog');
+    dialog.className = 'words-dialog';
+    dialog.setAttribute('aria-label', START_TEXT.forget);
+    const form = doc.createElement('form');
+    form.method = 'dialog';
+    const p = doc.createElement('p');
+    p.textContent = FORGET_ASK;
+    const buttons = doc.createElement('div');
+    buttons.className = 'dialog-buttons';
+    const keep = doc.createElement('button');
+    keep.type = 'button';
+    keep.value = KEEP_ANSWER;
+    keep.textContent = KEEP_WORDS;
+    const forget = doc.createElement('button');
+    forget.type = 'button';
+    forget.value = FORGET_ANSWER;
+    // The app's own destructive button style, as Delete page draws it.
+    forget.className = 'primary';
+    forget.textContent = FORGET_WORDS;
+    buttons.append(keep, forget);
+    form.append(p, buttons);
+    dialog.append(form);
+    doc.body.append(dialog);
+    dialog.returnValue = KEEP_ANSWER;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    keep.focus();
+    const answer = (value) => {
+      if (typeof dialog.close === 'function') {
+        dialog.close(value);
+        return;
+      }
+      // A browser without a real <dialog>: the same answer, told by hand.
+      dialog.returnValue = value;
+      dialog.dispatchEvent(new Event('close'));
+    };
+    keep.addEventListener('click', () => answer(KEEP_ANSWER));
+    forget.addEventListener('click', () => answer(FORGET_ANSWER));
+    return new Promise((resolve) => {
+      dialog.addEventListener('close', () => {
+        const said = dialog.returnValue;
+        dialog.remove();
+        resolve(said === FORGET_ANSWER);
+      }, { once: true });
+    });
+  }
+
+  /** Forget, once the child has said yes. */
+  async function forgetAfterAsking() {
+    if (!(await askToForget())) return;
     const ok = forgetAll(storage);
     message.textContent = ok ? '' : START_TEXT.noSave;
     refresh();
+  }
+
+  forgetBtn.addEventListener('click', () => {
+    void forgetAfterAsking();
   });
 
   refresh();

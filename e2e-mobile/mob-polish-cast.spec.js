@@ -103,15 +103,16 @@ for (const size of [
       await expect(steps.nth(0)).toHaveAttribute('aria-current', 'step');
       await expect(dialog.locator('.aipic-sticker-steps li[aria-current="step"]')).toHaveCount(1);
 
-      // The button that carries the next move is the only highlighted one.
+      // The button that carries the next move is the copy, the dialog's one
+      // filled button (plan B3: the reader's own yellow).
       const copy = dialog.getByRole('link', { name: /Copy and open ChatGPT/ });
       const bring = dialog.getByRole('button', { name: '⭐ Bring in my sticker' });
-      await expect(copy).toHaveClass(/aipic-done/);
-      await expect(bring).not.toHaveClass(/aipic-done/);
-      await expect(dialog.locator('.aipic-done')).toHaveCount(1);
+      await expect(copy).toHaveClass(/aipic-copy/);
+      await expect(bring).not.toHaveClass(/aipic-copy/);
+      await expect(dialog.locator('.aipic-copy')).toHaveCount(1);
       const big = await copy.evaluate((b) => b.getBoundingClientRect().height);
       const plain = await bring.evaluate((b) => b.getBoundingClientRect().height);
-      expect(big, 'the highlighted button is the dialog\'s bigger one').toBeGreaterThan(plain);
+      expect(big, 'the filled button is the dialog\'s bigger one').toBeGreaterThan(plain);
 
       // The long words are in the dialog, behind "Show the words".
       await expect(dialog.locator('.aipic-sticker-words')).toBeHidden();
@@ -135,9 +136,11 @@ for (const size of [
       await copy.click();
       await (await popup).close();
       await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step');
-      await expect(bring).toHaveClass(/aipic-done/);
-      await expect(copy).not.toHaveClass(/aipic-done/);
-      await expect(dialog.locator('.aipic-done')).toHaveCount(1);
+      await expect(bring).toHaveAttribute('aria-current', 'step');
+      // The copy keeps the dialog's one fill: step 3 is marked, not a second
+      // filled button.
+      await expect(copy).toHaveClass(/aipic-copy/);
+      await expect(dialog.locator('.aipic-copy')).toHaveCount(1);
       await page.waitForTimeout(2000);
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('.aipic-status')).toContainText('⭐ Bring in my sticker');

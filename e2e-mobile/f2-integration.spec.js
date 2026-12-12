@@ -84,6 +84,11 @@ test('empty until ⭐, then the last request of this comic', async ({ page }) =>
   // never in the comic
   await expect.poll(async () => JSON.stringify(await savedComic(page) || {}), { timeout: 10000 }).not.toContain('a dragon');
   await page.getByRole('button', { name: 'Forget my saved character details' }).click();
+  // It asks first (plan B4): the star is still there while the question is.
+  const ask = page.getByRole('dialog', { name: 'Forget my saved character details' });
+  await expect(ask).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('comic-studio:ai-character-star'))).not.toBeNull();
+  await ask.getByRole('button', { name: 'Forget them' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('comic-studio:ai-character-star')), { timeout: 5000 }).toBeNull();
   expect(outside).toBe(0);
 });

@@ -5,8 +5,9 @@
  *
  * The step used to be a wall of grown-up text with four equal buttons. It now
  * says the three moves in order — copy the words, make it in ChatGPT, bring it
- * in — bolds the one the child is on, and draws the next button to press in the
- * dialog's own primary style. Everything it says is still in the dialog: the
+ * in — bolds the one the child is on, and draws "📋 Copy and open ChatGPT" in
+ * the reader's own yellow, the one filled button in the dialog (plan B3).
+ * Everything it says is still in the dialog: the
  * long guiding words stay behind "Show the words", and the three safety lines
  * stay exactly where they were, because a grown-up reads them.
  */
@@ -61,14 +62,14 @@ describe('the ⭐ sticker step, as three moves', () => {
     expect(steps()[0].getAttribute('aria-current')).toBe('step');
   });
 
-  it('highlights the button that carries the next move, and only that one', () => {
+  it('marks the copy link as the one filled button, in every form', () => {
     openSticker();
     const copy = linkWith('Copy and open ChatGPT');
     const bring = buttonWith('⭐ Bring in my sticker');
-    // The dialog's own primary button style — no colour is invented here.
-    expect(copy.classList.contains('aipic-done')).toBe(true);
-    expect(bring.classList.contains('aipic-done')).toBe(false);
-    expect([...dialog().querySelectorAll('.aipic-btn.aipic-done, a.aipic-done')]).toHaveLength(1);
+    // The reader's own yellow, reused: no colour is invented here.
+    expect(copy.classList.contains('aipic-copy')).toBe(true);
+    expect(bring.classList.contains('aipic-copy')).toBe(false);
+    expect([...dialog().querySelectorAll('.aipic-copy')]).toHaveLength(1);
     // A child who already has a picture can still bring it in straight away.
     expect(bring.disabled).toBe(false);
   });
@@ -114,8 +115,11 @@ describe('the ⭐ sticker step, as three moves', () => {
     expect(steps()[2].getAttribute('aria-current')).toBe('step');
     expect(steps()[0].getAttribute('aria-current')).toBe(null);
     const bring = buttonWith('⭐ Bring in my sticker');
-    expect(bring.classList.contains('aipic-done')).toBe(true);
-    expect(linkWith('Copy and open ChatGPT').classList.contains('aipic-done')).toBe(false);
+    // Step 3 is marked, but the copy keeps the dialog's one fill.
+    expect(bring.getAttribute('aria-current')).toBe('step');
+    expect(bring.classList.contains('aipic-copy')).toBe(false);
+    expect([...dialog().querySelectorAll('.aipic-copy')]).toHaveLength(1);
+    expect(linkWith('Copy and open ChatGPT').classList.contains('aipic-copy')).toBe(true);
     // The dialog waits: the child comes back to it with the picture.
     expect(dialog().open).toBe(true);
     expect(dialog().querySelector('.aipic-status').textContent).toContain('⭐ Bring in my sticker');
