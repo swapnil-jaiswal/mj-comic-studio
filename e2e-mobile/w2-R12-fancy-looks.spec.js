@@ -108,3 +108,15 @@ test('every look tile shows WOW drawn in that look, and keeps its name', async (
 
   expect(errors).toEqual([]);
 });
+
+test('a pen name signs the cover, and Undo takes it off again', async ({ page }) => {
+  await page.goto('./');
+  await openFancyPanel(page);
+  const box = page.getByLabel('Your pen name');
+  await expect(box).toHaveValue('');
+  await box.fill('Captain Ink');
+  await box.press('Enter');
+  await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo pen name');
+  await page.locator('#undo').click();
+  await expect(box).toHaveValue('');
+});

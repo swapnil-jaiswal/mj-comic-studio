@@ -25,7 +25,7 @@ import { buildFancyParts, fancyFontReady } from './render.js';
 export const PREVIEW_TEXT = 'WOW';
 /** The box the preview is drawn in, in CSS pixels (the tile shows it small). */
 export const PREVIEW_W = 132;
-export const PREVIEW_H = 46;
+export const PREVIEW_H = 64;
 /**
  * The preview is drawn at twice its shown size, so it is sharp on a phone, and
  * always at the same size whatever the screen: one drawing serves every screen.

@@ -9,26 +9,26 @@
  * only - a picture inside each tile - and only while the panel is open.
  */
 
-/* One look tile: the look's name on top, its own "WOW" under it. */
+/* One look tile: the look's name on top, its own "WOW" under it. Two tiles a
+   row, so the four looks are one even block. */
 .captions-style-btn.w2-r12-look {
+  flex: 1 1 40%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
 }
 
-/* The look's name: the button's own words, never wrapped. */
-.w2-r12-look-words {
-  display: block;
-  white-space: nowrap;
-}
+/* The look's name: the button's own words. */
+.w2-r12-look-words { display: block; }
 
 /* The drawn "WOW": as wide as the tile's words, and never taller than a finger. */
 .w2-r12-look-pic {
   display: block;
   width: 100%;
   max-width: 132px;
-  height: 46px;
+  height: 64px;
   object-fit: contain;
 }
 

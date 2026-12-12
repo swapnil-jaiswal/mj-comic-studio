@@ -277,7 +277,18 @@ export function mountFancyPanel(container, { object, onChange, onCover, pen, fra
     root.append(cell);
   }
 
+  // Undo, or the byline deleted on the page: the box says what the comic says,
+  // but never while a typed name is still waiting to be written.
+  const syncPen = () => {
+    if (!penBox || penWait !== null) return;
+    const name = penNameNow();
+    if (name === penSaved) return;
+    penSaved = name;
+    penBox.value = name;
+  };
+
   const refresh = () => {
+    syncPen();
     const fancy = fancyOf(current);
     for (const mark of marks) mark.el.setAttribute('aria-pressed', String(mark.on(fancy)));
   };

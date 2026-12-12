@@ -167,6 +167,21 @@ describe('C13: the pen name box', () => {
     expect(one.change).toHaveBeenLastCalledWith('');
   });
 
+  it('follows the comic after an Undo, but never over a name being typed', () => {
+    let saved = 'Ada';
+    const { el, panel } = mount({ onCover() {}, pen: { name: () => saved, change: () => true } });
+    const box = el.querySelector('input#w2-r12-pen-name');
+    saved = '';
+    panel.update({ id: 'o1', type: 'caption', text: 'Space cats' });
+    expect(box.value).toBe('');
+    box.value = 'Bea';
+    box.dispatchEvent(new Event('input'));
+    saved = 'Ada';
+    panel.update({ id: 'o1', type: 'caption', text: 'Space cats' });
+    expect(box.value).toBe('Bea');
+    panel.destroy();
+  });
+
   it('Enter writes at once, without waiting', () => {
     const one = penHook();
     const { el } = mount({ onCover() {}, pen: one.hook });

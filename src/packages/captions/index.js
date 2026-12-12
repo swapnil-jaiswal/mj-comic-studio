@@ -38,6 +38,7 @@ import { nextPanel, panelForPaste } from '../images/paste.js';
 import { buildFancyParts, fancyFontReady } from './fancy/render.js';
 import { mountFancyPanel } from './fancy/panel.js';
 import { coverTitleObjects } from './fancy/cover.js';
+import { penHook } from './fancy/pen.js';
 import { currentDock } from '../../ui/dock.js';
 // The two-column rows of the style panel (Fable 9): layout only, in its own
 // file so this package's own CSS string stays as it was.
@@ -1476,6 +1477,7 @@ function setupStylePopover(editor) {
         // "📖 Make my cover title" is a page-1 button only: without onCover the
         // panel draws no cover section at all (fancy/panel.js).
         onCover: onCoverPage(editor) ? () => makeCoverTitle(editor) : undefined,
+        pen: onCoverPage(editor) ? penHook(editor) : undefined,
       });
       fancyFor = object.id;
       fancyFrame = key;

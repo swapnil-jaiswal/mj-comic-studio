@@ -122,19 +122,32 @@ export function coverFrame(comic, page) {
 
 /**
  * The byline caption for a name: "By Ada" on the gold ribbon banner, across the
- * bottom of the cover frame, so it never covers the title at the top.
+ * bottom of the cover frame, so it never covers the title at the top. Words
+ * already standing there are not covered either: the banner sits just above
+ * them, unless that would lift it into the top half.
  * @param {string} name
  * @param {{ x: number, y: number, w: number, h: number }} frame
+ * @param {object[]} [objects] what is on the page already
  * @returns {object}
  */
-export function bylineObject(name, frame) {
+export function bylineObject(name, frame, objects = []) {
   const f = frame && Number.isFinite(frame.w) && Number.isFinite(frame.h) ? frame : { x: 0, y: 0, w: 1240, h: 800 };
   const h = Math.max(24, Math.round(f.h * BYLINE_HEIGHT_SHARE));
   const w = Math.max(60, Math.round(f.w * BYLINE_WIDTH_SHARE));
   const gap = Math.round(f.h * BYLINE_GAP_SHARE);
+  const x = Math.round(f.x + (f.w - w) / 2);
+  const bottom = Math.round(f.y + f.h - h - gap);
+  let y = bottom;
+  const words = (Array.isArray(objects) ? objects : [])
+    .filter((o) => o && (o.type === 'caption' || o.type === 'bubble'))
+    .sort((a, b) => b.y - a.y);
+  for (const o of words) {
+    if (o.x < x + w && o.x + o.w > x && o.y < y + h && o.y + o.h > y) y = Math.round(o.y - h - gap / 2);
+  }
+  if (y < f.y + f.h / 2) y = bottom;
   return createObject('caption', {
-    x: Math.round(f.x + (f.w - w) / 2),
-    y: Math.round(f.y + f.h - h - gap),
+    x,
+    y,
     w,
     h,
     text: bylineTextOf(name),
@@ -172,7 +185,7 @@ export function setPenName(editor, raw) {
       editor.stack.execute(updateObject(comic, page.id, byline.id, { text: bylineTextOf(name) }, 'pen name'));
       return;
     }
-    editor.stack.execute(addObject(comic, page.id, bylineObject(name, coverFrame(comic, page))));
+    editor.stack.execute(addObject(comic, page.id, bylineObject(name, coverFrame(comic, page), page.objects)));
   });
   editor.stack.sealLast();
   return true;
@@ -181,13 +194,15 @@ export function setPenName(editor, raw) {
 /**
  * The hook the Fancy title panel is given (fancy/panel.js `pen` option): read
  * the name this comic holds, and change it. Built here so the panel never has
- * to know the editor or the comic.
+ * to know the editor or the comic. The hook is for the comic that is open now:
+ * a box left half typed while another comic opens must not sign that one.
  * @param {{ comic: object, stack: object }} editor
  * @returns {{ name: () => string, change: (raw: unknown) => boolean }}
  */
 export function penHook(editor) {
+  const comic = editor.comic;
   return {
-    name: () => penNameOf(editor.comic),
-    change: (raw) => setPenName(editor, raw),
+    name: () => penNameOf(comic),
+    change: (raw) => editor.comic === comic && setPenName(editor, raw),
   };
 }

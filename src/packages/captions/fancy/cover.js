@@ -64,6 +64,6 @@ export function coverTitleObjects(comic, page, panelFrame) {
   // "By Ada" on the gold banner at the bottom of the same panel.
   const made = [hero, ribbon];
   const pen = penNameOf(comic);
-  if (pen && !findByline(page)) made.push(bylineObject(pen, f));
+  if (pen && !findByline(page)) made.push(bylineObject(pen, f, page && page.objects));
   return made;
 }

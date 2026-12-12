@@ -80,6 +80,17 @@ describe('the byline caption', () => {
     expect(byline.x + byline.w / 2).toBeCloseTo(frame.x + frame.w / 2, 0);
   });
 
+  it('sits above words already at the bottom of the cover, never on them', () => {
+    const frame = { x: 20, y: 40, w: 1000, h: 1500 };
+    const low = { type: 'caption', x: 100, y: 1350, w: 800, h: 160 };
+    const byline = bylineObject('Ada', frame, [low]);
+    expect(byline.y + byline.h).toBeLessThanOrEqual(low.y);
+    expect(byline.y).toBeGreaterThan(frame.y + frame.h / 2);
+    // Words filling the whole bottom half: the banner stays at the bottom.
+    const tall = { type: 'caption', x: 100, y: 700, w: 800, h: 800 };
+    expect(bylineObject('Ada', frame, [tall]).y).toBe(bylineObject('Ada', frame).y);
+  });
+
   it('never covers the hero title the cover puts at the top', () => {
     const frame = { x: 20, y: 40, w: 1000, h: 700 };
     const [hero, ribbon] = coverTitleObjects({ title: 'Space Cats' }, {}, frame);
@@ -181,6 +192,17 @@ describe('setting the pen name', () => {
     expect(pen.name()).toBe('Ada');
     pen.change('');
     expect(pen.name()).toBe('');
+  });
+
+  it('the hook never signs another comic that was opened meanwhile', () => {
+    const { comic } = comicOnPageOne();
+    const editor = editorOn(comic);
+    const pen = penHook(editor);
+    const other = createComic('Other');
+    editor.loadComic(other);
+    expect(pen.change('Ada')).toBe(false);
+    expect(penNameOf(other)).toBe('');
+    expect(penNameOf(comic)).toBe('');
   });
 
   it('a page with saved panels signs on its first panel in reading order', () => {
