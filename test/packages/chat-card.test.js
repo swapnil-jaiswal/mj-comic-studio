@@ -2,7 +2,7 @@
 /* global document, KeyboardEvent, Event */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  renderChatCard, ASK_TITLE, ASK_STEPS, PASTE_LABEL, KEEP_LABEL, NOT_NOW_LABEL, SAVED_LINE, NEW_CHAT_LABEL,
+  renderChatCard, ASK_TITLE, askTitle, ASK_STEPS, PASTE_LABEL, KEEP_LABEL, NOT_NOW_LABEL, SAVED_LINE, NEW_CHAT_LABEL,
   PROJECT_HELP, SAVED_CHAT_TIP,
 } from '../../src/packages/aipicture/chat/card.js';
 import { renderContinueBox } from '../../src/packages/aipicture/continuity/box.js';
@@ -21,7 +21,8 @@ describe('renderChatCard', () => {
 
   it('asking: the whole question is one folded line until it is pressed', () => {
     expect(ASK_TITLE).toBe('📌 Use the same chat for this comic (optional) ▸');
-    const root = renderChatCard(model({ asking: true, draft: 'https://chatgpt.com/c/x' }), handlers());
+    // Nothing typed: a draft opens the fold by itself (A8, chat-card-fold.test.js).
+    const root = renderChatCard(model({ asking: true }), handlers());
     document.body.append(root);
     const fold = root.querySelector('details');
     expect(fold).toBeTruthy();
@@ -51,7 +52,8 @@ describe('renderChatCard', () => {
     expect(root.tagName).toBe('SECTION');
     expect(root.classList.contains('aipic-chat')).toBe(true);
     expect(root.dataset.chat).toBe('asking');
-    expect(root.querySelector('.aipic-question').textContent).toBe(ASK_TITLE);
+    // A draft in the box: the fold holds it open, so its arrow says ▾ (A8).
+    expect(root.querySelector('.aipic-question').textContent).toBe(askTitle(true));
     expect([...root.querySelectorAll('ol li')].map((li) => li.textContent)).toEqual([...ASK_STEPS]);
     const box = root.querySelector('input[name=aipic-chat-link]');
     expect(box.type).toBe('text');

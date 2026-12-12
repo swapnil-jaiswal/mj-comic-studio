@@ -31,10 +31,21 @@
 }
 
 /* The folded chat question: one pressable line, the dialog's own question
-   words. The browser's own triangle is replaced by the ▸ in the words. */
+   words. The browser's own triangle is replaced by the ▸/▾ in the words, which
+   card.js turns with the fold. `display:block` alone is not enough: WebKit
+   (iPad) still draws `<summary>::-webkit-details-marker` beside the words, so
+   that one is hidden here too, and the standard marker is emptied. */
 .aipic-chat summary {
   display: block;
   cursor: pointer;
+}
+
+.aipic-chat summary::-webkit-details-marker {
+  display: none;
+}
+
+.aipic-chat summary::marker {
+  content: '';
 }
 
 .aipic-chat details[open] > summary {
