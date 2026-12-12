@@ -17,8 +17,12 @@ import { readingStops, readingOrder } from '../../publish/panelOrder.js';
 import { effectivePanels, frameOf } from '../../panels/effective.js';
 import { movingIds, MAX_MOVERS } from './layer.js';
 
-/** How long one cover takes to fade out. A transition, never a timer. */
-const FADE_MS = 260;
+/**
+ * How long one cover takes to fade out. A transition, never a timer. The
+ * reader's zoom to the panel being read uses the same length and the same
+ * easing, so the two moves feel like one hand (C8).
+ */
+export const COVER_FADE_MS = 260;
 
 /** The page colour the Read viewer already paints behind the page picture. */
 const COVER_COLOR = '#ffffff';
@@ -276,7 +280,11 @@ export function motionGroups(comic, page, opts = {}) {
  *   whole?: boolean,
  *   reducedMotion?: boolean,
  * }} opts
- * @returns {{ next(): boolean, showAll(): void, shown(): number, total(): number, destroy(): void }}
+ * @returns {{ next(): boolean, showAll(): void, restore(count: number): void,
+ *   shown(): number, total(): number,
+ *   panels(): { shown: number, total: number },
+ *   frame(): { x: number, y: number, w: number, h: number, kind: string } | null,
+ *   destroy(): void }}
  */
 export function createReveal(opts = {}) {
   const host = opts.host;
@@ -345,7 +353,7 @@ export function createReveal(opts = {}) {
       cover.style.background = COVER_COLOR;
       cover.style.opacity = '1';
       if (!reduced) {
-        cover.style.transition = `opacity ${FADE_MS}ms ease`;
+        cover.style.transition = `opacity ${COVER_FADE_MS}ms ease`;
         // Once the fade is done the cover has nothing left to do. Stopping the
         // transition keeps a second press from waiting on the same element.
         cover.addEventListener('transitionend', () => {
@@ -391,6 +399,40 @@ export function createReveal(opts = {}) {
         cover.hidden = true;
       }
       visible = total;
+    },
+    /**
+     * Show the first `count` stops at once, as if they had been uncovered one
+     * press at a time — the place a reader keeps when the device is turned or
+     * the window is resized and the covers have to be made again (C26).
+     *
+     * Nothing is replayed: the covers put back are hidden outright, with no
+     * fade of their own, and the ones still in front stay exactly as they were.
+     * @param {number} count how many stops the reader had already seen
+     */
+    restore(count) {
+      if (whole) return;
+      const wanted = Math.max(1, Math.min(total, Math.round(Number(count) || 0)));
+      for (let i = 1; i < wanted; i++) {
+        const cover = covers[i - 1];
+        if (!cover) continue;
+        cover.removeAttribute('data-reveal-cover');
+        cover.style.transition = 'none';
+        cover.style.opacity = '0';
+        cover.hidden = true;
+      }
+      visible = wanted;
+    },
+    /**
+     * The rectangle (page units) of the stop on screen now — the one the child
+     * is reading — or null when the page is read whole and no stop stands out.
+     * The reader zooms to this box (C8).
+     * @returns {{ x: number, y: number, w: number, h: number, kind: string } | null}
+     */
+    frame() {
+      if (whole || total < 2 || visible < 1) return null;
+      const rect = rects[Math.min(visible, total) - 1];
+      if (!rect || !(rect.w > 0) || !(rect.h > 0)) return null;
+      return rect;
     },
     /** How many stops the reader can see now. */
     shown() {
