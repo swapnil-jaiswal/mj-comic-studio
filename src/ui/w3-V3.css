@@ -1,0 +1,112 @@
+/**
+ * Wave 3, piece V3: "Choose pages" in the 📄 Save PDF box (plan C19).
+ *
+ * Layout only. Every button in the picker is the box's own paper button
+ * (.pdf-paper, src/packages/pdf/index.js), so its colour, border, radius and
+ * 44 px height come from there; the hover shade below is the one .pdf-close
+ * already uses, and the picture's backdrop is the box's own paper (#fffdf4).
+ * No colour, border, shadow or font is new.
+ *
+ * Every rule starts with .pdf-choose or .pdf-choose-open, classes that exist
+ * only inside the Save PDF box, so nothing here can reach the page a child is
+ * drawing on.
+ */
+
+/* The door: the box's own paper button, one full-width row. */
+.pdf-choose-open {
+  display: block;
+  width: 100%;
+  margin: 0 0 14px;
+  flex: 0 0 auto;
+}
+.pdf-choose-open[hidden] { display: none; }
+
+/* Everything the door opens. Hidden until it is pressed, so the box is
+   exactly the box it was before. The picker scrolls on its own, so a big comic
+   never pushes the box's buttons off a small laptop screen. */
+.pdf-choose { margin: 0 0 14px; max-height: 34vh; overflow: auto; }
+.pdf-choose[hidden] { display: none; }
+
+/* While the pictures are open the box can be taller than a short screen (a
+   comic of many pages): it then scrolls inside itself, rather than losing its
+   own Close and the Word door off the bottom. */
+.pdf-dialog.pdf-choosing {
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+}
+
+/* All, None, and how many pages are ticked, on one row. */
+.pdf-choose-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.pdf-choose-all, .pdf-choose-none { flex: 0 0 auto; }
+.pdf-choose-count { margin: 0 0 0 auto; font-size: 17px; font-weight: 700; }
+
+/* The page pictures, in rows that fill the box's width. */
+.pdf-choose-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pdf-choose-tile { margin: 0; }
+
+/* One page: a 44 px target, whatever is inside it. The whole tile is the
+   label, so a thumb on the picture ticks the page too. The tick sits over the
+   corner of the picture, which keeps the tile short enough for the box's
+   buttons to stay on a small laptop screen. */
+.pdf-choose-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.pdf-choose-item:hover { background: #f1ecdd; }
+
+/* The tick itself: a real checkbox, drawn by the browser, big enough for a
+   finger to find, in the picture's top-left corner. */
+.pdf-choose-tick {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* The picture, in the page's own shape (--pdf-thumb-aspect is set on the
+   picker by src/packages/pdf/choosePages.js). It keeps its size while it is
+   still being drawn, so the grid never jumps. */
+.pdf-choose-pic {
+  display: block;
+  order: 1;
+  width: 100%;
+  aspect-ratio: var(--pdf-thumb-aspect, 3 / 4);
+  overflow: hidden;
+  background: #fffdf4;
+}
+.pdf-choose-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pdf-choose-num { order: 2; font-size: 17px; font-weight: 700; }
+
+/* "Pick a page first.": the box's own ink, said only while nothing is
+   ticked. */
+.pdf-choose-hint { margin: 8px 0 0; font-size: 17px; font-weight: 700; }
+.pdf-choose-hint[hidden] { display: none; }

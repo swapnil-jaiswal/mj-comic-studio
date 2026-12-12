@@ -15,13 +15,21 @@
 import { PAGE_SIZES } from '../../../format/shapes.js';
 import { readingStops, readingOrder } from '../../publish/panelOrder.js';
 import { effectivePanels, frameOf } from '../../panels/effective.js';
+import { PANEL_LINE } from '../../panels/line.js';
 import { movingIds, MAX_MOVERS } from './layer.js';
 
-/** How long one cover takes to fade out. A transition, never a timer. */
-const FADE_MS = 260;
+/**
+ * How long one cover takes to fade out. A transition, never a timer. The
+ * reader's zoom to the panel being read uses the same length and the same
+ * easing, so the two moves feel like one hand (C8).
+ */
+export const COVER_FADE_MS = 260;
 
 /** The page colour the Read viewer already paints behind the page picture. */
 const COVER_COLOR = '#ffffff';
+
+/** How far a cover reaches past its picture's line on every side, in page units. */
+const COVER_HAIR = 3;
 
 /**
  * The size of the comic's page, the same fallback readingStops() uses: a comic
@@ -276,7 +284,11 @@ export function motionGroups(comic, page, opts = {}) {
  *   whole?: boolean,
  *   reducedMotion?: boolean,
  * }} opts
- * @returns {{ next(): boolean, showAll(): void, shown(): number, total(): number, destroy(): void }}
+ * @returns {{ next(): boolean, showAll(): void, restore(count: number): void,
+ *   shown(): number, total(): number,
+ *   panels(): { shown: number, total: number },
+ *   frame(): { x: number, y: number, w: number, h: number, kind: string } | null,
+ *   destroy(): void }}
  */
 export function createReveal(opts = {}) {
   const host = opts.host;
@@ -338,14 +350,23 @@ export function createReveal(opts = {}) {
       const cover = doc.createElement('div');
       cover.setAttribute('data-reveal-cover', '');
       cover.style.position = 'absolute';
-      cover.style.left = `${(rect.x / width) * 100}%`;
-      cover.style.top = `${(rect.y / height) * 100}%`;
-      cover.style.width = `${(rect.w / width) * 100}%`;
-      cover.style.height = `${(rect.h / height) * 100}%`;
+      // A picture's line is drawn to the right of and below its frame, so its
+      // cover reaches over that too, or the line shows before the picture does.
+      // The hair all round is for the browser's own rounding of the edges.
+      const hair = rect.kind === 'panel' ? COVER_HAIR : 0;
+      const line = rect.kind === 'panel' ? PANEL_LINE.width : 0;
+      const left = Math.max(0, rect.x - hair);
+      const top = Math.max(0, rect.y - hair);
+      const right = Math.min(width, rect.x + rect.w + line + hair);
+      const bottom = Math.min(height, rect.y + rect.h + line + hair);
+      cover.style.left = `${(left / width) * 100}%`;
+      cover.style.top = `${(top / height) * 100}%`;
+      cover.style.width = `${((right - left) / width) * 100}%`;
+      cover.style.height = `${((bottom - top) / height) * 100}%`;
       cover.style.background = COVER_COLOR;
       cover.style.opacity = '1';
       if (!reduced) {
-        cover.style.transition = `opacity ${FADE_MS}ms ease`;
+        cover.style.transition = `opacity ${COVER_FADE_MS}ms ease`;
         // Once the fade is done the cover has nothing left to do. Stopping the
         // transition keeps a second press from waiting on the same element.
         cover.addEventListener('transitionend', () => {
@@ -383,6 +404,10 @@ export function createReveal(opts = {}) {
       visible += 1;
       return true;
     },
+    /** Is everything on screen at once, with no covers made at all? */
+    isWhole() {
+      return whole;
+    },
     /** Show the whole page now (the "Whole page" switch). */
     showAll() {
       for (const cover of covers) {
@@ -391,6 +416,40 @@ export function createReveal(opts = {}) {
         cover.hidden = true;
       }
       visible = total;
+    },
+    /**
+     * Show the first `count` stops at once, as if they had been uncovered one
+     * press at a time — the place a reader keeps when the device is turned or
+     * the window is resized and the covers have to be made again (C26).
+     *
+     * Nothing is replayed: the covers put back are hidden outright, with no
+     * fade of their own, and the ones still in front stay exactly as they were.
+     * @param {number} count how many stops the reader had already seen
+     */
+    restore(count) {
+      if (whole) return;
+      const wanted = Math.max(1, Math.min(total, Math.round(Number(count) || 0)));
+      for (let i = 1; i < wanted; i++) {
+        const cover = covers[i - 1];
+        if (!cover) continue;
+        cover.removeAttribute('data-reveal-cover');
+        cover.style.transition = 'none';
+        cover.style.opacity = '0';
+        cover.hidden = true;
+      }
+      visible = wanted;
+    },
+    /**
+     * The rectangle (page units) of the stop on screen now — the one the child
+     * is reading — or null when the page is read whole and no stop stands out.
+     * The reader zooms to this box (C8).
+     * @returns {{ x: number, y: number, w: number, h: number, kind: string } | null}
+     */
+    frame() {
+      if (whole || total < 2 || visible < 1) return null;
+      const rect = rects[Math.min(visible, total) - 1];
+      if (!rect || !(rect.w > 0) || !(rect.h > 0)) return null;
+      return rect;
     },
     /** How many stops the reader can see now. */
     shown() {

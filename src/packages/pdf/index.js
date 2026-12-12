@@ -24,6 +24,9 @@ import { renderPageBlob } from '../export/pages.js';
 import { safeName } from '../export/names.js';
 import { printFrameCss } from '../export/printLayout.js';
 import { buildPdfBlob, PAPER } from './writer.js';
+import {
+  CHOOSE_WORDS, PICK_HINT, createPageChooser, makeLabel, thumbScale,
+} from './choosePages.js';
 import { offerFile, isPhoneView } from '../../core/shareFile.js';
 import { focusSaveTile } from '../../core/focusSaveTile.js';
 
@@ -35,6 +38,15 @@ const PRINT_SCALE = 1;
 
 /** JPEG quality for a page: small enough for the old laptop, sharp enough to read. */
 const QUALITY = 0.85;
+
+/**
+ * Quality of the little page pictures in "Choose pages": the same page drawing
+ * at a small size, only ever seen in a thumbnail, so it needs less.
+ */
+const THUMB_QUALITY = 0.72;
+
+/** What the main button says while every page goes in: the words it always had. */
+const MAKE_WORDS = '📄 Make PDF';
 
 /** Where the chosen paper is remembered, between one PDF and the next. */
 const PAPER_KEY = 'comic-studio:paper';
@@ -239,8 +251,12 @@ function openPdfDialog(editor) {
   const row = el('div', 'pdf-paper-row');
   const a4Btn = button('A4', 'pdf-paper');
   const letterBtn = button('Letter', 'pdf-paper');
-  const makeBtn = button('📄 Make PDF', 'pdf-action');
+  const makeBtn = button(MAKE_WORDS, 'pdf-action');
   const closeBtn = button('Close', 'pdf-close');
+  // "Choose pages" (plan C19): the box's own paper button, one row, shut until
+  // it is pressed. A child who never presses it gets exactly the box they had.
+  const chooseBtn = button(CHOOSE_WORDS, 'pdf-paper pdf-choose-open');
+  chooseBtn.setAttribute('aria-expanded', 'false');
   // The Word file is the same comic in the other format: one line under the
   // PDF's own buttons, then one button. Nothing heavy is loaded for it until
   // the button is pressed, and the rail carries no Word tile of its own.
@@ -249,11 +265,57 @@ function openPdfDialog(editor) {
   const wordBtn = button('📝 Save as Word', 'pdf-close');
   const status = el('p', 'pdf-status', '');
   status.setAttribute('aria-live', 'polite');
+
+  /** Is a file being made? Every control in the box is shut while it is. */
+  let busy = false;
+  /** How many pages go into the file: every page until the picker is opened. */
+  let chosen = editor.comic.pages.length;
+  /** Has the picker been opened? Then the ticks decide, not "every page". */
+  let picked = false;
+  /** Is the picker open now? */
+  let choosing = false;
+
+  // "Choose pages" (plan C19). The picker counts the comic's pages and draws
+  // the little pictures itself; it never changes the comic. Its pictures are
+  // made one at a time, only once the picker is really on screen.
+  const chooser = createPageChooser({
+    pages: editor.comic.pages,
+    pageSize: editor.comic.page,
+    makeThumb: (index) => {
+      const page = editor.comic.pages[index];
+      if (!page) return null;
+      return renderPageJpeg(editor.comic, page, {
+        scale: thumbScale(editor.comic.page),
+        assets: editor.assets,
+        quality: THUMB_QUALITY,
+      });
+    },
+    onCount: (count) => {
+      chosen = count;
+      if (choosing) showChosen();
+    },
+  });
+
+  /**
+   * What the main button says, and whether it can be pressed. While pages are
+   * being chosen it says how many ("Make PDF from 4 pages"); with every page
+   * ticked and the picker shut it says what it always said; with nothing
+   * ticked it waits, and the picker says "Pick a page first.".
+   */
+  function showChosen() {
+    const everyPage = chosen === editor.comic.pages.length;
+    makeBtn.textContent = choosing || !everyPage ? makeLabel(chosen) : MAKE_WORDS;
+    makeBtn.disabled = busy || chosen === 0;
+  }
+
   row.append(a4Btn, letterBtn);
   // The status line comes before the Word door's divider, right under
   // "📄 Make PDF": "Making page 3 of 15…" and "Saved ✓" belong to the button
   // that was pressed, not to the line offering a different file.
-  dialog.append(heading, label, row, makeBtn, status, closeBtn, divider, otherWords, wordBtn);
+  dialog.append(
+    heading, label, row, chooseBtn, chooser.element, makeBtn, status, closeBtn,
+    divider, otherWords, wordBtn,
+  );
 
   /** @type {'a4' | 'letter'} */
   let paper = readPaper();
@@ -274,13 +336,19 @@ function openPdfDialog(editor) {
    *   says what it does ("✖ Stop"). While the Word box is only being fetched
    *   nothing is running, so Close keeps its own label.
    */
-  const setBusy = (busy, stopping = busy) => {
-    a4Btn.disabled = busy;
-    letterBtn.disabled = busy;
-    makeBtn.disabled = busy;
+  const setBusy = (working, stopping = working) => {
+    busy = working;
+    a4Btn.disabled = working;
+    letterBtn.disabled = working;
+    chooseBtn.disabled = working;
+    // The ticks are shut as well: a page cannot be added or taken away while
+    // the file is being made from the pages already ticked.
+    chooser.setDisabled(working);
+    // Nothing ticked means nothing to make: the button waits (see showChosen).
+    makeBtn.disabled = working || chosen === 0;
     // The other door stays shut while this one is making a file: closing the
     // box mid-build would be a stop, and Stop has its own button.
-    wordBtn.disabled = busy;
+    wordBtn.disabled = working;
     // "Close" stays usable: closing stops the job after the page it is on, so
     // on a phone it says what it does while the pages are being drawn.
     closeBtn.textContent = stopping ? '✖ Stop' : 'Close';
@@ -300,6 +368,22 @@ function openPdfDialog(editor) {
   a4Btn.addEventListener('click', () => choose('a4'));
   letterBtn.addEventListener('click', () => choose('letter'));
 
+  // "Choose pages": opens the numbered pictures once, and keeps them (and the
+  // ticks) if it is pressed again to tuck them away. Nothing is ticked off by
+  // opening it: every page starts in, so the box still makes the whole comic.
+  chooseBtn.addEventListener('click', () => {
+    choosing = !choosing;
+    picked = true;
+    chooseBtn.setAttribute('aria-expanded', choosing ? 'true' : 'false');
+    // A comic of many pages makes the box taller than a short screen: it then
+    // scrolls inside itself (src/ui/w3-V3.css) instead of losing its own
+    // Close and Word buttons off the bottom.
+    dialog.classList.toggle('pdf-choosing', choosing);
+    chooser.element.hidden = !choosing;
+    if (choosing) chooser.startThumbs();
+    showChosen();
+  });
+
   /**
    * Shut the box.
    * @param {{ handOver?: boolean }} [options] `handOver` when another box (the
@@ -307,6 +391,9 @@ function openPdfDialog(editor) {
    */
   const close = ({ handOver = false } = {}) => {
     cancelled = true;
+    // The little page pictures go with the box: their object URLs are let go
+    // here, and a picture still being drawn stops between two pages.
+    chooser.destroy();
     if (dialog.open) dialog.close();
     dialog.remove();
     closeOpenDialog = null;
@@ -379,9 +466,18 @@ function openPdfDialog(editor) {
       // Read the comic every time: it is never kept as a copy.
       const comic = editor.comic;
       const pages = comic.pages;
-      const total = pages.length;
-      if (!total) {
+      if (!pages.length) {
         show('This comic has no pages yet.', 'error');
+        return;
+      }
+      // The pages to put in the file, in page order: the ticked ones once the
+      // picker has been opened, all of them (as before) if it never was.
+      const wanted = picked
+        ? chooser.selected().filter((index) => index < pages.length)
+        : pages.map((page, index) => index);
+      const total = wanted.length;
+      if (!total) {
+        show(PICK_HINT, 'error');
         return;
       }
       /** @type {{ bytes: Uint8Array }[] | null} */
@@ -392,7 +488,7 @@ function openPdfDialog(editor) {
         show(`Making page ${i + 1} of ${total}…`);
         await breathe();
         if (cancelled) return;
-        const blob = await renderPageJpeg(comic, pages[i], { scale: SCALE, assets: editor.assets });
+        const blob = await renderPageJpeg(comic, pages[wanted[i]], { scale: SCALE, assets: editor.assets });
         pictures.push({ bytes: new Uint8Array(await blob.arrayBuffer()) });
         // `blob` is dropped here on purpose: one page in memory at a time.
       }
