@@ -309,6 +309,25 @@ describe('the page-1 picture on a row', () => {
     expect(await rowOf(store, comic.id)).toBeUndefined();
   });
 
+  it('is drawn again only when page 1 looks different, not after every save', async () => {
+    const { store } = await boot();
+    const comic = await saveNew(store, 'Space Cats', 2);
+    await store.pictures.whenIdle();
+    expect(drawing.calls.length).toBe(1);
+    // A change on page 2 is saved, and page 1's picture is left as it is.
+    comic.pages[1].background = '#ff0000';
+    comic.updatedAt = new Date(Date.now() + 1000).toISOString();
+    await store.save(comic);
+    await store.pictures.whenIdle();
+    expect(drawing.calls.length).toBe(1);
+    expect((await rowOf(store, comic.id)).picture).toBe(PICTURE);
+    // A change on page 1 is drawn.
+    comic.pages[0].background = '#00ff00';
+    await store.save(comic);
+    await store.pictures.whenIdle();
+    expect(drawing.calls.length).toBe(2);
+  });
+
   it('is carried forward by the next save of the same comic, with the new page count', async () => {
     const { store } = await boot();
     const comic = await saveNew(store, 'Space Cats', 1);

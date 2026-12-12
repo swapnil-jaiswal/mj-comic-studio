@@ -85,6 +85,16 @@ export async function drawPageOne(comic, page, { assets = null, max = THUMB_MAX_
 }
 
 /**
+ * Everything a page-1 picture can show: the comic without its other pages and
+ * without the stamp every save changes.
+ * @param {object} comic
+ * @returns {string}
+ */
+function lookOf(comic) {
+  return JSON.stringify({ ...comic, updatedAt: '', pages: (comic.pages || []).slice(0, 1) });
+}
+
+/**
  * @typedef {{ fill: (entries: { id: string, picture?: string }[],
  *   options?: { keepGoing?: () => boolean,
  *   onPicture?: (id: string, url: string) => void }) => Promise<void>,
@@ -125,6 +135,13 @@ export function createComicPictures({
    * @type {Map<string, string>}
    */
   const newest = new Map();
+  /**
+   * What the last picture drawn after a save was drawn from. The app saves a
+   * second after every change, and most changes are not on page 1: when nothing
+   * the picture shows is different, the row keeps the picture it already has.
+   * @type {{ id: string, look: string } | null}
+   */
+  let drawn = null;
   /**
    * The comics the lazy pass has already tried. A row that could not be drawn
    * is not tried again on every redraw of the list: the next save of that comic
@@ -180,7 +197,9 @@ export function createComicPictures({
           // picture would be out of date before it was finished, so it is left
           // to that one (which draws the comic as it is when its turn comes).
           if (newest.get(comic.id) !== savedAt) return;
-          await make(comic, savedAt);
+          const look = lookOf(comic);
+          if (drawn && drawn.id === comic.id && drawn.look === look) return;
+          drawn = (await make(comic, savedAt)) ? { id: comic.id, look } : null;
         });
       } catch (e) {
         log('A comic picture was not queued:', e);
