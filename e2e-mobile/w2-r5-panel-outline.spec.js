@@ -238,3 +238,18 @@ test('a tap in another panel moves the line there, and drawing takes it away', a
   expect(panelOf(line, panels)?.id).toBe(top.id);
   expect(errors).toEqual([]);
 });
+
+test('with nothing chosen, a new caption goes into the panel the line names', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const { panels, index } = await twoPanelPage(page);
+  const bottom = panels[1];
+  const box = await page.locator('#stage canvas.upper-canvas').boundingBox();
+  await page.mouse.click(box.x + bottom.x + bottom.w * 0.9, box.y + bottom.y + bottom.h * 0.5);
+  await drawn(page);
+  expect(panelOf(await blueLine(page), panels)?.id).toBe(bottom.id);
+
+  await page.locator('#tools button[data-tool="caption"]').click();
+  await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo add caption');
+  const doc = await comicDoc(page);
+  expect(doc.pages[index].objects.at(-1).panelId).toBe(bottom.id);
+});
