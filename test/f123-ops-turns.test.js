@@ -15,10 +15,28 @@ describe('character turns', () => {
     // And back the same way: 30 - 30 is flat, 45 - 30 is 30.
     expect(turnPatch(ch({ turnY: 45 }), 'turnY', -1)).toEqual({ turnY: 30 });
     expect(turnPatch(ch({ turnY: 30 }), 'turnY', -1)).toEqual({ turnY: undefined });
-    // A turn saved before this round (15°) is still read, and one press of the
-    // 30° step takes it to the limit rather than to 45-15.
-    expect(turnPatch(ch({ turnY: 15 }), 'turnY', 1)).toEqual({ turnY: 45 });
+    // A turn saved before this round (15°) is still read, and a press takes it
+    // to the next stop that way.
+    expect(turnPatch(ch({ turnY: 15 }), 'turnY', 1)).toEqual({ turnY: 30 });
     expect(turnPatch(ch({ turnY: 15 }), 'turnY', -1)).toEqual({ turnY: undefined });
+  });
+  it('has the same stops on both sides of flat, and no press skips one', () => {
+    const walk = (type, from, direction) => {
+      const seen = [];
+      let at = from;
+      for (let i = 0; i < 9; i += 1) {
+        const patch = turnPatch(ch({ type, turnY: at }), 'turnY', direction);
+        if (!patch) break;
+        at = patch.turnY ?? 0;
+        seen.push(at);
+      }
+      return seen;
+    };
+    expect(walk('character', -45, 1)).toEqual([-30, 0, 30, 45]);
+    expect(walk('character', 45, -1)).toEqual([30, 0, -30, -45]);
+    expect(walk('sticker', -60, 1)).toEqual([-30, 0, 30, 60]);
+    expect(walk('sticker', 60, -1)).toEqual([30, 0, -30, -60]);
+    expect(walk('character', -15, 1)).toEqual([0, 30, 45]);
   });
   it('flips a character upside-down; still never a bubble', () => {
     expect(flipVPatch(ch())).toEqual({ flipY: true });

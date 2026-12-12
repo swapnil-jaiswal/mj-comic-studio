@@ -274,8 +274,22 @@ async function openApp(page, url, errors) {
  */
 const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
 
-async function picture(page) {
+/**
+ * One approved difference, and only until it is merged. The owner agreed that
+ * the dock's "This thing" and "Caption style" panels change in the final-check
+ * fixes round (shorter labels, two buttons a row, clearer caption words), so
+ * the inside of the dock is left out of the caption-dock picture while main
+ * still has the old labels. The moment main says "Layer up" too, this answers
+ * false and the whole picture is compared again, pixel for pixel: nobody has to
+ * remember to take it out.
+ */
+async function dockChangeIsNew(mainPage) {
+  return (await mainPage.locator('.objects-bar').getByText('Layer up').count()) === 0;
+}
+
+async function picture(page, leaveDockOut = false) {
   await page.addStyleTag({ content: '.topbar-actions { visibility: hidden !important; }' });
+  if (leaveDockOut) await page.addStyleTag({ content: '.dock > * { visibility: hidden !important; } .dock > * * { visibility: hidden !important; }' });
   return page.screenshot({ animations: 'disabled', caret: 'hide' });
 }
 
@@ -409,8 +423,9 @@ for (const state of STATES) {
     // buttons, same order, same words, same ones of them visible.
     expect(await actionsRow(before), 'the two builds offer the same top-bar buttons, in the same order, saying the same words').toEqual(branchRow);
 
-    const branch = await picture(page);
-    const main = await picture(before);
+    const leaveDockOut = state.name === 'caption-dock' && await dockChangeIsNew(before);
+    const branch = await picture(page, leaveDockOut);
+    const main = await picture(before, leaveDockOut);
 
     // Written first, compared second: the expected picture is main's, taken a
     // moment ago, so there is no baseline that can drift away from it.

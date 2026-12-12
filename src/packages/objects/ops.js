@@ -245,7 +245,7 @@ export function flipVPatch(object) {
  * never turned saves exactly as it did.
  *
  * The limit is the object's own: 60 degrees for a sticker, 45 for a character
- * (F1: three presses each way, a paper-cutout tilt). A locked object never
+ * (B1: two presses each way, a paper-cutout tilt). A locked object never
  * changes.
  * @param {object} object
  * @param {'turnY' | 'tipX'} key
@@ -257,9 +257,16 @@ export function turnPatch(object, key, direction) {
   const limit = turnLimitFor(object.type);
   if (!(limit > 0)) return null;
   const now = Number(object[key]) || 0;
-  const step = direction < 0 ? -STICKER_TURN_STEP : STICKER_TURN_STEP;
-  const next = Math.max(-limit, Math.min(limit, Math.round((now + step) / STICKER_TURN_STEP) * STICKER_TURN_STEP));
-  if (next === now) return null; // already at the limit: nothing to do
+  // The stops are the whole steps and the limit itself (0, 30, 45 for a
+  // character), the same on both sides of flat. A press goes to the next stop
+  // that way, so -45 comes back through -30 exactly as 45 comes back through
+  // 30, and a 15 saved before this round goes to 30 or to flat.
+  const way = direction < 0 ? -1 : 1;
+  const along = now * way;
+  const whole = (Math.floor(along / STICKER_TURN_STEP) + 1) * STICKER_TURN_STEP;
+  const stop = Math.max(-limit, Math.min(limit, whole));
+  if (stop <= along) return null; // already at the limit: nothing to do
+  const next = stop * way || 0;
   return { [key]: next === 0 ? undefined : next };
 }
 
