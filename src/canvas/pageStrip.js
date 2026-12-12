@@ -90,6 +90,9 @@ export function prevPage(editor) {
   return true;
 }
 
+/** The room two page pictures need in the strip, with its gaps, in pixels. */
+const TWO_PAGES = 190;
+
 export class PageStrip {
   /**
    * @param {import('../core/editor.js').Editor} editor
@@ -105,6 +108,8 @@ export class PageStrip {
     this.timer = 0;
     this.lastKey = '';
     this.queue = Promise.resolve();
+    /** Makes room for the message line (watchStatusLine). @type {(() => void) | null} */
+    this.placeNote = null;
     /**
      * The laptop's scrolling row of pictures (C3); null on a phone, whose tray
      * scrolls as a whole. The pinned buttons are never inside it.
@@ -196,9 +201,16 @@ export class PageStrip {
       const strip = this.el.getBoundingClientRect();
       const box = line.hidden ? null : line.getBoundingClientRect();
       const over = box && box.width > 0 && box.bottom > strip.top && box.top < strip.bottom;
-      const room = over ? Math.max(0, Math.ceil(strip.right - box.left)) : 0;
+      let room = over ? Math.max(0, Math.ceil(strip.right - box.left)) : 0;
+      // Only where the pictures keep room for two pages beside it: on a narrow
+      // tablet stepping aside would squeeze every page off the strip, so there
+      // the message covers the buttons until it goes, as it always did.
+      const pinned = this.el.querySelector('.pages-pinned');
+      const buttons = pinned ? pinned.getBoundingClientRect().width : 0;
+      if (strip.width - buttons - room < TWO_PAGES) room = 0;
       this.el.style.setProperty('--w2-R2-note', `${room}px`);
     };
+    this.placeNote = place;
     new MutationObserver(place).observe(line, {
       attributes: true,
       attributeFilter: ['hidden'],
@@ -468,6 +480,7 @@ export class PageStrip {
       // A rebuild must not jump the pictures back to the first page: they go
       // back where the child left them, and only a page they moved to is
       // brought into view (C3).
+      if (this.placeNote) this.placeNote(); // the buttons' width is known now
       pagesBox.scrollLeft = this.scrollLeft;
       if (currentPageId !== this.lastCurrent) this.scrollToCurrent();
       this.lastCurrent = currentPageId;

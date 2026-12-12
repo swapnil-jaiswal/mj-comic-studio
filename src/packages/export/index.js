@@ -1140,16 +1140,19 @@ function openReader(editor) {
    */
   async function keepThisComic() {
     const keep = editor.services && editor.services.keepOpenComic;
-    if (typeof keep === 'function') await keep();
+    if (typeof keep !== 'function') throw new Error('This browser is not keeping comics.');
+    await keep();
   }
 
+  /** Is an episode being started? Saving takes a moment, and one press is one episode. */
+  let starting = false;
+
   async function makeEpisode() {
-    if (busy) return;
-    const current = editor.comic;
-    const number = nextEpisodeNumber(current.title);
-    const yes = await askAboutEpisode(number);
-    if (!yes) return;
+    if (busy || starting) return;
+    starting = true;
     try {
+      const yes = await askAboutEpisode(nextEpisodeNumber(editor.comic.title));
+      if (!yes) return;
       // This comic is kept, whole, before the next episode takes its place: the
       // child can open it again from My comics (C1, "Make another episode").
       await keepThisComic();
@@ -1159,7 +1162,9 @@ function openReader(editor) {
       editor.loadComic(nextComic);
     } catch (e) {
       console.error(e);
-      note.textContent = 'Sorry, the new episode did not start. Your comic is safe. Please try again.';
+      note.textContent = 'Sorry, the new episode did not start, because this comic could not be saved. It is still open. Please try again.';
+    } finally {
+      starting = false;
     }
   }
 
@@ -1320,6 +1325,9 @@ function openReader(editor) {
     placePlayButtons();
     placeLayers();
     resizeTimer = setTimeout(() => {
+      // Behind The End the page stays as it was read: drawing it again would
+      // cover its panels and start its moving things under the card.
+      if (cardOpen) return;
       cache.clear();
       showPage(index, { quiet: true });
     }, 250);

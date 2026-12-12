@@ -293,6 +293,10 @@ test('when this comic cannot be saved, no episode starts and the saved comic sta
   await expect(reader.getByText(/the new episode did not start/)).toBeVisible();
   await expect(page.locator('.page-thumb')).toHaveCount(4);
 
+  // The button asks again: the one that failed is over.
+  await reader.locator('.export-reader-end').getByRole('button', { name: '✨ Make another episode' }).click();
+  await expect(page.locator('dialog.export-dialog').getByRole('button', { name: '✨ Yes, start it' })).toBeVisible();
+
   // The comic saved before is still there after a fresh start.
   await page.evaluate(() => { IDBObjectStore.prototype.put = globalThis.__put; });
   await page.reload();

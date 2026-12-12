@@ -9,9 +9,9 @@
  * itself (not in the picture that exports, prints or the reader shows, and not
  * in the page JSON or an undo step).
  *
- * The pixels are read in the canvas's own coordinates, so no assumption is made
- * about the size of the window: the panels come out of the saved comic, which is
- * what the line has to agree with.
+ * Every size here is in the screen's CSS pixels, whatever the screen's density
+ * (a phone or tablet canvas holds two or three dots per pixel): the panels come
+ * out of the saved comic, which is what the line has to agree with.
  */
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ async function drawn(page) {
  * Every pixel of Fabric's top layer that is the selection blue, as one box.
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<null | { x: number, y: number, w: number, h: number, count: number, width: number, height: number }>}
- *   the box in the canvas's own pixels, with the canvas size, or null for no line
+ *   the box in CSS pixels, with the canvas size; count 0 for no line
  */
 async function blueLine(page) {
   return page.locator('#stage canvas.upper-canvas').evaluate((el, blue) => {
@@ -75,20 +75,30 @@ async function blueLine(page) {
       }
     }
     if (!count) return { width, height, count: 0, x: 0, y: 0, w: 0, h: 0 };
-    return { width, height, count, x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+    const dots = width / el.getBoundingClientRect().width;
+    return {
+      width: width / dots,
+      height: height / dots,
+      count,
+      x: minX / dots,
+      y: minY / dots,
+      w: (maxX - minX + 1) / dots,
+      h: (maxY - minY + 1) / dots,
+    };
   }, BLUE);
 }
 
 /**
  * The colour of one point of the page's own canvas (the one that exports,
- * prints and the reader are made from), given in the canvas's own pixels.
+ * prints and the reader are made from), given in CSS pixels.
  * @param {import('@playwright/test').Page} page
  * @param {number} x @param {number} y
  * @returns {Promise<number[]>}
  */
 async function pageColour(page, x, y) {
   return page.locator('#stage canvas.lower-canvas').evaluate((el, [px, py]) => {
-    const data = el.getContext('2d').getImageData(Math.round(px), Math.round(py), 1, 1).data;
+    const dots = el.width / el.getBoundingClientRect().width;
+    const data = el.getContext('2d').getImageData(Math.round(px * dots), Math.round(py * dots), 1, 1).data;
     return [data[0], data[1], data[2]];
   }, [x, y]);
 }
@@ -120,34 +130,44 @@ async function twoPanelPage(page) {
   // A fresh page with two panels and nothing on it yet.
   expect(pageDoc.panels).toHaveLength(2);
   expect(pageDoc.objects).toHaveLength(0);
-  const size = await page.locator('#stage canvas.upper-canvas').evaluate((el) => ({ width: el.width, height: el.height }));
-  // One factor from page units to the canvas's own pixels, for the whole page.
+  const size = await page.locator('#stage canvas.upper-canvas').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { width: r.width, height: r.height };
+  });
+  // One factor from page units to CSS pixels, for the whole page.
   const scale = size.width / doc.page.width;
   return {
     doc,
     index,
     size,
     scale,
-    panels: pageDoc.panels.map((panel) => ({
+    panels: Object.assign(pageDoc.panels.map((panel) => ({
       id: panel.id,
       x: panel.x * scale,
       y: panel.y * scale,
       w: panel.w * scale,
       h: panel.h * scale,
-    })),
+    })), { pageWidth: size.width }),
   };
 }
 
-/** The panel a box is, within the few pixels the line is drawn with. */
+/**
+ * The panel a box is, within the few pixels the line is drawn with. The page may
+ * have been fitted to another size since the panels were measured (a side panel
+ * opened), so they are compared at the size the box was read at.
+ */
 function panelOf(box, panels) {
-  const near = (a, b) => Math.abs(a - b) <= 6;
+  const near = (a, b) => Math.abs(a - b * (box.width / panels.pageWidth)) <= 6;
   return panels.find((panel) => near(box.x, panel.x) && near(box.y, panel.y) && near(box.w, panel.w) && near(box.h, panel.h)) || null;
 }
 
 test('the line goes round the panel the chosen thing is in, and nowhere in the page', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // WebKit does not know Android's interactive-widget key and says so once.
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/interactive-widget/.test(m.text())) errors.push(m.text());
+  });
 
   await page.setViewportSize({ width: 1366, height: 768 });
   const { panels, index } = await twoPanelPage(page);
@@ -158,7 +178,7 @@ test('the line goes round the panel the chosen thing is in, and nowhere in the p
   // A caption goes into a panel and is chosen straight away.
   await page.locator('#tools button[data-tool="caption"]').click();
   await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo add caption');
-  await drawn(page);
+  await expect.poll(async () => panelOf(await blueLine(page), panels)?.id).toBeTruthy();
 
   const line = await blueLine(page);
   expect(line.count).toBeGreaterThan(0);
@@ -179,9 +199,8 @@ test('the line goes round the panel the chosen thing is in, and nowhere in the p
   // The line is on the top layer only. Along the panel's bottom edge - where
   // the caption's own handles are not - the page's own canvas has no blue at
   // all, so no export, print, thumbnail or reader picture can show it.
-  const bottom = panel.y + panel.h;
   for (const fx of [0.25, 0.5, 0.75]) {
-    const colour = await pageColour(page, panel.x + panel.w * fx, bottom - 1);
+    const colour = await pageColour(page, line.x + line.w * fx, line.y + line.h - 2);
     expect(isBlue(colour)).toBe(false);
   }
 
@@ -248,13 +267,25 @@ test('with nothing chosen, a new caption goes into the panel the line names', as
   await drawn(page);
   expect(panelOf(await blueLine(page), panels)?.id).toBe(bottom.id);
 
+  // Make with ChatGPT starts from the same panel.
+  await page.locator('#tools button[data-tool="ai-picture"]').click();
+  const dialog = page.getByRole('dialog', { name: 'Make with ChatGPT' });
+  await dialog.locator('.aipic-card', { hasText: 'A scene' }).click();
+  await dialog.getByRole('button', { name: '🏞️ A place' }).click();
+  await expect(dialog.getByRole('button', { name: '2', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
   await page.locator('#tools button[data-tool="caption"]').click();
   await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo add caption');
   const doc = await comicDoc(page);
   expect(doc.pages[index].objects.at(-1).panelId).toBe(bottom.id);
 });
 
-test('a picture asked for one panel still lands there after a tap in another', async ({ page }) => {
+test('a picture asked for one panel still lands there after a tap in another', async ({ page, browserName }) => {
+  // Firefox empties the clipboard of a paste event made by a script, so there is
+  // no picture in it to place; the other engines cover this.
+  test.skip(browserName === 'firefox', 'a scripted paste carries no picture in Firefox');
   await page.context().route('https://chatgpt.com/**', (route) => route.fulfill({
     status: 200, contentType: 'text/html', body: '<p>stub</p>',
   }));

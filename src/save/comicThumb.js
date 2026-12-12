@@ -228,17 +228,19 @@ export function createComicPictures({
         for (const entry of entries || []) {
           if (!keepGoing()) return;
           if (!entry || !entry.id || entry.picture || tried.has(entry.id)) continue;
-          tried.add(entry.id);
           /** The comic that row holds, as it is now. */
           let comic;
           try {
             comic = await store.load(entry.id);
           } catch (e) {
+            tried.add(entry.id);
             log('A saved comic could not be read for its picture:', e);
             continue;
           }
-          if (!comic) continue;
+          // Closed meanwhile: this comic gets its turn when the list opens again.
           if (!keepGoing()) return;
+          tried.add(entry.id);
+          if (!comic) continue;
           /** The picture, if one could be made. */
           let picture;
           try {

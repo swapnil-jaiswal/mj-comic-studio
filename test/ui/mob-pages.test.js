@@ -168,7 +168,7 @@ describe('on a phone the strip is a tray that opens from the Pages button', () =
     }
   });
 
-  it('leaves the laptop strip exactly as it was', () => {
+  it('puts none of the tray in the laptop strip', () => {
     const { el } = build(3, false);
     window.dispatchEvent(new CustomEvent('comic:open-pages'));
     expect(el.dataset.open).toBe('false');

@@ -17,6 +17,8 @@ import {
   BYLINE_PREFIX, PEN_HINT, PEN_MAX, bylineObject, bylineTextOf, cleanPen,
   coverFrame, findByline, penHook, penNameOf, setPenName,
 } from '../src/packages/captions/fancy/pen.js';
+import { duplicatePage } from '../src/core/pageCopy.js';
+import { duplicateObject, pasteObjects } from '../src/packages/objects/ops.js';
 import { coverTitleObjects } from '../src/packages/captions/fancy/cover.js';
 
 /** An editor on a comic, with nothing to draw on. */
@@ -246,5 +248,21 @@ describe('the cover title with a pen name', () => {
   it('makes no byline at all for a comic with no pen name', () => {
     const { comic, page } = comicOnPageOne();
     expect(coverTitleObjects(comic, page, { x: 20, y: 40, w: 1000, h: 700 }).length).toBe(2);
+  });
+});
+
+describe('a copy of the byline', () => {
+  it('is plain words: a copied banner or page is not signed', () => {
+    const { comic, page } = comicOnPageOne();
+    setPenName(editorOn(comic), 'Ada');
+    const byline = findByline(page);
+    expect(byline).not.toBeNull();
+    const copies = [duplicateObject(byline), ...pasteObjects([byline], page.id)];
+    for (const copy of copies) {
+      expect(copy.text).toBe('By Ada');
+      expect(copy.byline).toBeUndefined();
+    }
+    expect(findByline(duplicatePage(page))).toBeNull();
+    expect(penNameOf(comic)).toBe('Ada');
   });
 });

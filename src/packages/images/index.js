@@ -1448,6 +1448,7 @@ async function fixIt(editor, record) {
     /** true once the step has used it (saved, or saved aside): no card back */
     used: false,
   };
+  const named = editor.comic.characters.find((c) => c.id === fixing.characterId);
   await openPictureStep(editor, {
     file: record.file,
     mode: 'new',
@@ -1455,6 +1456,7 @@ async function fixIt(editor, record) {
       // The character this picture replaces keeps its own name in the field's
       // clash check: a child asking for the same name is not a new character.
       characterId: fixing.characterId,
+      name: named ? named.name : '',
       replace: (props) => replacePasted(editor, fixing, props),
       onClose: () => { if (!fixing.used) restoreCard(editor, record, fixing); },
     },

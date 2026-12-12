@@ -26,7 +26,7 @@ import { checkPictureBytes, checkPictureFile } from '../images/files.js';
 import { cropToCover } from '../images/cropCover.js';
 import { suggestName } from '../images/smartImport.js';
 import { fitInside } from '../images/resize.js';
-import { clipboardPicture, panelForPaste, rememberedPanel } from '../images/paste.js';
+import { clipboardPicture, panelForPaste, nextPanel } from '../images/paste.js';
 import {
   WAND_LABELS, WAND_ORDER, WAND_STRENGTHS, backgroundProblem, removeBackground, tapHistory, tapRemove, trimTransparent,
 } from './background.js';
@@ -979,7 +979,7 @@ function selectedImage(editor) {
  */
 function landingWhere(editor) {
   const selected = selectedObjects(editor);
-  const rememberedId = rememberedPanel(editor.currentPageId);
+  const rememberedId = nextPanel(editor.currentPageId);
   if (!selected.length && !rememberedId) return null;
   return { selected, rememberedId };
 }
@@ -1174,7 +1174,7 @@ async function putOnPage(hash, shelf) {
   const page = editor.currentPage;
   const pageId = editor.currentPageId;
   const comic = editor.comic;
-  const panel = panelForPaste(page, selectedObjects(editor), rememberedPanel(pageId));
+  const panel = panelForPaste(page, selectedObjects(editor), nextPanel(pageId));
   // Where the child is working, for a background too. With nothing chosen the
   // picture keeps the place and the shape it has always had.
   const where = landingWhere(editor);
@@ -1380,7 +1380,9 @@ function showPictureStep(mode, character = null, startingBlob = null, fix = null
     alwaysTrim: mode === 'drawing',
     // A child can press Save at once: the name is already filled in with one
     // nobody in this comic has (images/smartImport.js), and selected.
-    name: mode === 'new' || mode === 'drawing' ? suggestName(editor.comic.characters) : '',
+    // 🪄 Fix it starts from the name the character already has.
+    name: (fix && fix.name)
+      || (mode === 'new' || mode === 'drawing' ? suggestName(editor.comic.characters) : ''),
     poseName: mode === 'pose' ? freePoseName(character) : DEFAULT_POSE,
     busy: false,
     /** true when a refresh was asked for while one was already running */
@@ -1692,6 +1694,9 @@ function showPictureStep(mode, character = null, startingBlob = null, fix = null
     }
   }
 
+  /** true once this step was left (Back, another tab, the dialog closed). */
+  let left = false;
+
   async function savePicture() {
     // A tap or an Undo that is still turning into a picture is the newest
     // picture: wait for it, so a Save pressed at once never keeps the old one.
@@ -1731,7 +1736,8 @@ function showPictureStep(mode, character = null, startingBlob = null, fix = null
       fresh = !(await editor.assets.has(await hashBlob(step.blob)));
       entry = await editor.assets.put(step.blob, { width: step.image.width, height: step.image.height });
       // The child may have changed page or opened another comic while saving.
-      if (!current || editor.comic !== comic || !comic.pages.some((p) => p.id === pageId)) {
+      // Leaving 🪄 Fix it is a cancel, even with its Save still running.
+      if (!current || (fix && left) || editor.comic !== comic || !comic.pages.some((p) => p.id === pageId)) {
         // Nothing will show this picture: do not leave its bytes behind — but
         // only the bytes this save just wrote, never a shared older copy, and
         // never one 🧺 My cast holds or is saving right now.
@@ -1836,6 +1842,7 @@ function showPictureStep(mode, character = null, startingBlob = null, fix = null
 
   // Free the working pixels when this step is left or the dialog closes.
   current.release = () => {
+    left = true;
     dialog.removeEventListener('paste', onPaste);
     preview.width = 0;
     preview.height = 0;

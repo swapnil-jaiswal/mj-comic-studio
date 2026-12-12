@@ -330,6 +330,42 @@ test('(2) Esc, ↩️ Back and another tab each change nothing either', async ({
   expect(errors).toEqual([]);
 });
 
+test('(2b) ↩️ Back while a Save is still running is a cancel too', async ({ page }) => {
+  await ready(page);
+  await goToPage(page, STORY_PAGE);
+  await pastePicture(page, 'stick');
+  const before = await waitForPaste(page);
+  const heroId = before.object.characterId;
+  await page.getByRole('button', { name: '🪄 Fix it' }).click();
+  const step = page.locator('dialog.mychars-dialog');
+  const save = step.getByRole('button', { name: '✅ Save character' });
+  await expect(save).toBeEnabled({ timeout: 15000 });
+  await step.getByLabel('🪄 Remove background').uncheck();
+  await expect(save).toBeEnabled({ timeout: 15000 });
+  // A slow laptop: the save stops at its first read of the picture's bytes.
+  await page.evaluate(() => {
+    const read = Blob.prototype.arrayBuffer;
+    globalThis.__gate = new Promise((open) => { globalThis.__open = open; });
+    Blob.prototype.arrayBuffer = async function arrayBuffer() {
+      globalThis.__reads = (globalThis.__reads || 0) + 1;
+      await globalThis.__gate;
+      return read.call(this);
+    };
+  });
+  await save.click();
+  await expect.poll(() => page.evaluate(() => globalThis.__reads || 0)).toBeGreaterThan(0);
+  await step.getByRole('button', { name: '↩️ Back' }).click();
+  await page.evaluate(() => globalThis.__open());
+  await page.waitForTimeout(1500);
+
+  // The picture is as it was, and the tab the child went to is still open.
+  await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo paste picture');
+  await expect(step).toBeVisible();
+  const after = await saved(page, heroId);
+  expect(poseHash(after.character)).toBe(poseHash(before.character));
+  expect(after.comic.characters.length).toBe(before.comic.characters.length);
+});
+
 test('(3) a reload with the step open loses nothing', async ({ page }) => {
   await ready(page);
   await goToPage(page, STORY_PAGE);
@@ -403,13 +439,13 @@ test('(4) Save puts the fixed picture in the same place, as ONE step: undo and r
   await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo fix picture');
   await expect(page.locator('#redo')).toBeDisabled();
 
-  // The step suggests the name nobody has yet ('Hero' is still on the page, so
-  // the fixed character is 'Hero 2'): the saved comic saying so is the fix
-  // landing, not a reading of the row that was there before it.
+  // The step starts from the name the character already has, so the picture is
+  // what tells the fixed character from the one that was there before it.
   const fixed = await until(page, async () => {
     const now = await saved(page, heroId);
-    return now.character && now.character.name === 'Hero 2' ? now : null;
+    return now.character && poseHash(now.character) !== hashBefore ? now : null;
   }, 'the fixed character in the saved comic');
+  expect(fixed.character.name, 'fixing a picture does not rename it').toBe(before.character.name);
   expect(fixed.object.id, 'the same object, in the same place').toBe(objectBefore.id);
   expect(fixed.object.x).toBe(objectBefore.x);
   expect(fixed.object.y).toBe(objectBefore.y);
@@ -427,7 +463,7 @@ test('(4) Save puts the fixed picture in the same place, as ONE step: undo and r
   await page.locator('#undo').click();
   const back = await until(page, async () => {
     const now = await saved(page, heroId);
-    return now.character && now.character.name !== 'Hero 2' ? now : null;
+    return now.character && poseHash(now.character) === hashBefore ? now : null;
   }, 'the original paste back after one undo');
   expect(poseHash(back.character)).toBe(hashBefore);
   expect(back.character.name).toBe(before.character.name);
@@ -437,7 +473,7 @@ test('(4) Save puts the fixed picture in the same place, as ONE step: undo and r
   await page.locator('#redo').click();
   const again = await until(page, async () => {
     const now = await saved(page, heroId);
-    return now.character && now.character.name === 'Hero 2' ? now : null;
+    return now.character && poseHash(now.character) !== hashBefore ? now : null;
   }, 'the fixed picture back after one redo');
   expect(poseHash(again.character)).toBe(hashAfter);
   expect(errors).toEqual([]);

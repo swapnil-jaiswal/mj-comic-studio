@@ -105,6 +105,7 @@ test.describe('the "This thing" panel at 1366x768', () => {
       '🔎 Pick underneath', 'objects-under',
       'move',
     ]);
+    await expect(page.locator('.objects-under-button')).toBeHidden();
 
     // No row has a heading of its own: "Layers" is gone from the panel.
     await expect(page.locator('.objects-bar .objects-bar-label')).toHaveCount(0);

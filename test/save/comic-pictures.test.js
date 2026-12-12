@@ -33,7 +33,7 @@ import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ComicStore, renameComic, BIN_DAYS } from '../../src/save/projects.js';
 import { createComic, createPage } from '../../src/format/comic.js';
-import { THUMB_MAX_PX } from '../../src/save/comicThumb.js';
+import { THUMB_MAX_PX, createComicPictures } from '../../src/save/comicThumb.js';
 
 /** A tiny JPEG, so a row's picture is a string that looks like the real one. */
 const PICTURE = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA==';
@@ -344,6 +344,22 @@ describe('the page-1 picture on a row', () => {
 });
 
 describe('a comic saved before pictures existed', () => {
+  it('gets its picture the next time the list opens when it was closed while the comic was read', async () => {
+    const comic = comicWithPages('Old one', 2);
+    let open = true;
+    const pictures = createComicPictures({
+      // The list closes while the first comic is being read.
+      store: { load: async () => { open = false; return comic; }, setPicture: async () => true },
+      draw: async () => PICTURE,
+    });
+    const shown = [];
+    const onPicture = (id) => shown.push(id);
+    await pictures.fill([{ id: comic.id }], { keepGoing: () => open, onPicture });
+    expect(shown).toEqual([]);
+    await pictures.fill([{ id: comic.id }], { onPicture });
+    expect(shown).toEqual([comic.id]);
+  });
+
   it('keeps the room for its picture with an empty box, so the rows do not jump', async () => {
     const { store } = await boot();
     // A browser that cannot draw: nothing will ever fill the box in.

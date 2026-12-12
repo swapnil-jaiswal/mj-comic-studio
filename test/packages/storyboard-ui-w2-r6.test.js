@@ -102,7 +102,7 @@ describe('storyboard: a story idea, the extra lines, the cast names', () => {
     expect(document.activeElement).toBe(field(box, 2));
   });
 
-  it('gives a different idea every time, and asks the child before adding panels', () => {
+  it('gives a different idea every time, and adds a panel when every one has words', () => {
     const box = dialog();
     const idea = [...box.querySelectorAll('button')].find((b) => b.textContent === '🎲 Give me an idea');
     // Three empty panels: three presses fill them, and the fourth adds one.

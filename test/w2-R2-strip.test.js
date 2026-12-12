@@ -77,7 +77,7 @@ describe('the laptop page strip keeps its buttons out of the scrolling row', () 
     expect(right.title).toBe('Move this page right');
   });
 
-  it('is the only strip that has those two rows: a phone tray is unchanged', () => {
+  it('has none of the phone tray in it', () => {
     // A phone is a narrow or a short window (PHONE_QUERY). jsdom has no
     // matchMedia here, so the strip is a laptop's -- the shape a phone gets is
     // measured in the browser suite (e2e-mobile/mob-pages.spec.js).

@@ -32,7 +32,7 @@ import { buildStartRow } from './charStart.js';
 import { POSE_EVENT } from './poseRequest.js';
 import { chatUrlFor, forgetChat, hasChat, keepChat } from './chat/link.js';
 import { renderChatCard, SAVED_CHAT_TIP } from './chat/card.js';
-import { panelForPaste, rememberPanel, rememberedPanel } from '../images/paste.js';
+import { nextPanel, panelForPaste, rememberPanel } from '../images/paste.js';
 import { MAX_PROMPT_FIELD, POSES, STYLES } from '../mychars/prompt.js';
 import { makeStickerFromPicture } from '../stickers/makeSticker.js';
 import { forgetLastDrop, placePictureSticker } from '../stickers/pictureSticker.js';
@@ -1224,7 +1224,7 @@ function openDialog(editor, opening) {
       const selected = editor.selection
         .map((id) => page.objects.find((object) => object.id === id))
         .filter(Boolean);
-      const found = panelForPaste(page, selected, rememberedPanel(editor.currentPageId));
+      const found = panelForPaste(page, selected, nextPanel(editor.currentPageId));
       if (found) state.panelId = found.id;
       else if (panels.length === 1) state.panelId = panels[0].id;
       else state.panelId = 'whole';

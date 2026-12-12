@@ -615,6 +615,27 @@ function createUI(editor) {
    * @param {boolean} pressed
    * @param {() => void} onPick
    */
+  /**
+   * The picks' pictures while the dialog is open, by hash: one read each, however
+   * often the rows are drawn. Closing the dialog gives their URLs back, also one
+   * that arrives afterwards, as My stuff does with its own.
+   * @type {Map<string, Promise<string | null>>}
+   */
+  const kitUrls = new Map();
+  const kitPictures = {
+    url(hash) {
+      if (!kitUrls.has(hash)) kitUrls.set(hash, Promise.resolve(editor.assets ? editor.assets.url(hash) : null));
+      return kitUrls.get(hash);
+    },
+  };
+  dialog.addEventListener('close', () => {
+    for (const [hash, url] of kitUrls) {
+      const free = () => { if (!kitUrls.has(hash) && editor.assets) editor.assets.release(hash); };
+      url.then(free, free);
+    }
+    kitUrls.clear();
+  });
+
   function kitChip(choice, pressed, onPick) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -622,7 +643,7 @@ function createUI(editor) {
     // The name is the chip's own words, so the row's words never change; the
     // picture (alt="") and the tick (aria-hidden) add nothing for a screen
     // reader, and the chosen state is aria-pressed, below.
-    dressPick(button, { label: choice.label, hash: choice.hash, assets: editor.assets });
+    dressPick(button, { label: choice.label, hash: choice.hash, assets: kitPictures });
     button.setAttribute('aria-pressed', String(Boolean(pressed)));
     // A press reads and cuts the place for a moment; the two picks cannot be
     // moved under it, so the pages that are made are the ones on the screen
