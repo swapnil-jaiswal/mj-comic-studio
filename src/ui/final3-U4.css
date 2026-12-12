@@ -1,36 +1,23 @@
 /* U4 (final check 3): where each row of the "This thing" panel sits, and how
    wide the rows that own a line of their own are.
 
+   A-decision (a): the panel is compact again. Every button but 🎬 Move is an
+   ordinary cell of the dock's two-column grid, so the six buttons every thing
+   offers pair up two to a row ("📄 Copy | 🔒 Lock", "⬆️ Layer up | ⬇️ Layer
+   down", "🧲 Snap | 🗑️ Delete") and no row has a heading of its own. That is
+   what keeps the panel for a caption no taller than it was on main.
+
    Layout and sizes only. Every class here is an existing one, or a plain
    marker class added to an existing element by src/packages/objects/index.js;
    no colour, border, shadow or font is introduced, and the words are not
    touched from here (the package sets them). */
 
-/* The small "Layers" heading above One layer up / One layer down: a line of
-   its own, so the pair under it reads as a group rather than as two more
-   buttons in the run. */
-.objects-bar > .objects-bar-label {
-  width: 100%;
-  margin: 2px 0 -2px;
-  font: 600 15px/1.2 system-ui, sans-serif;
-  text-align: left;
-}
-
-/* Delete is the last button before 🎬 Move, on a row of its own: the full
-   width, and its own height rather than the height of a whole grid row. */
-.objects-bar > .objects-delete-row {
-  width: 100%;
-  align-self: start;
-  justify-self: stretch;
-}
-
-/* 🎬 Move spans the panel from edge to edge (moveBar.js shapes what is in it). */
+/* 🎬 Move spans the panel from edge to edge (moveBar.js shapes what is in it).
+   It is the one row of the panel that is not a pair. */
 .objects-bar > .objects-move-block { width: 100%; }
 
-/* The dock lays the bar out as a two-column grid: these three take both
-   columns, so each one is a whole row and never half a row. */
-.dock-panel.objects-bar > .objects-bar-label,
-.dock-panel.objects-bar > .objects-delete-row,
+/* The dock lays the bar out as a two-column grid: Move takes both columns, so
+   it is a whole row and never half a row. */
 .dock-panel.objects-bar > .objects-move-block {
   grid-column: 1 / -1;
 }

@@ -18,8 +18,9 @@ import { addObject, removeObject, reorderObject, updateObject, putCharacter } fr
 import { addAssetCommand } from '../../core/assetEdits.js';
 import { registry } from '../../core/registry.js';
 import { duplicateObjects, pasteObjects, snapToPanel, flipPatch, flipVPatch, turnPatch, sizePatch, clipboardNeeds, pasteable, pastedUses, pastedCharacterIds } from './ops.js';
-// F1: the same Turn pad serves stickers and characters; a character turns in
-// 15° steps to ±45, lies down with one button and can ask for a side pose.
+// F1/B1: the same Turn pad serves stickers and characters; a press is 30°, so a
+// character goes 0 → 30 → 45 (its limit) and a sticker 0 → 30 → 60, lies down
+// with one button and can ask for a side pose.
 // U4: the pad says how far a thing is turned in words, not degrees.
 import {
   canTurn, flatPatch, lieDownPatch, CHARACTER_TURN_HINT, CHARACTER_TURN_STEP, LIE_DOWN_LABEL,
@@ -51,14 +52,16 @@ const FALLBACK_SETTLE = 500;
 
 /**
  * How a character's turn arrows are read out. A sticker's arrows say "Turn it
- * to the right"; a character's say the same thing in the child's words ("Turn
- * right", "Tip forward"), because the pad now serves both.
+ * to the right"; a character's say the same thing in the child's words (Turn
+ * left, Tip it up). A11: the Tip arrows use the pad row's own words ("Tip up /
+ * down" → "Tip it up" / "Tip it down") for both kinds, so one set of words
+ * covers the row and its buttons.
  */
 const CHARACTER_TURN_TITLES = Object.freeze({
   'turnY:-1': 'Turn left',
   'turnY:1': 'Turn right',
-  'tipX:-1': 'Tip back',
-  'tipX:1': 'Tip forward',
+  'tipX:-1': 'Tip it up',
+  'tipX:1': 'Tip it down',
 });
 
 /**
@@ -585,9 +588,22 @@ export function setup(editor) {
     return button;
   }
 
+  // A-decision (a): the six buttons every kind of thing offers come first, two
+  // to a row, so the panel is no taller than it was on main; then the buttons
+  // only a sticker or a character is offered; then 🎬 Move across the width.
   // U4: short labels, so no word spills over the edge of its button; the long
   // words stay in the title and the aria-label (protected e2e tests read them).
   addButton('📄 Copy', duplicateSelection, '📄 Make a copy');
+  lockButton = addButton('🔒 Lock', toggleLock);
+  // Forward and Backward are about layers, and say so on the button now that
+  // the small "Layers" heading is gone (Lock and Snap read as buttons of their
+  // own, not as two more layer buttons under a label).
+  addButton('⬆️ Layer up', () => stepOrder(1), '⬆️ Forward: one layer up');
+  addButton('⬇️ Layer down', () => stepOrder(-1), '⬇️ Backward: one layer down');
+  snapButton = addButton('🧲 Snap', snapSelection);
+  addButton('🗑️ Delete', deleteSelection);
+  // The rest is offered to a sticker or a character only (refresh() puts each
+  // one away for words), two to a row after the six above.
   const flipButton = addButton('↔️ Flip', flipSelection, '↔️ Flip sideways');
   const flipUpButton = addButton('↕️ Upside-down', flipVertical, '↕️ Flip upside-down');
   const turnButton = addButton('🔄 Turn', () => setTurnOpen(turnPop.hidden));
@@ -599,19 +615,6 @@ export function setup(editor) {
   const smallerButton = addButton('➖ Smaller', () => sizeSelection(-1));
   smallerButton.title = 'Make the sticker smaller';
   smallerButton.setAttribute('aria-label', 'Make the sticker smaller');
-  // U4: Forward and Backward are about layers, so they are grouped under a
-  // small "Layers" heading and named for what they do to a layer.
-  const layersLabel = document.createElement('span');
-  layersLabel.className = 'objects-bar-label';
-  layersLabel.textContent = 'Layers';
-  bar.append(layersLabel);
-  addButton('One layer up', () => stepOrder(1), '⬆️ Forward: one layer up');
-  addButton('One layer down', () => stepOrder(-1), '⬇️ Backward: one layer down');
-  lockButton = addButton('🔒 Lock', toggleLock);
-  snapButton = addButton('🧲 Snap', snapSelection);
-  // U4: Delete is the last button before 🎬 Move, on a row of its own.
-  const deleteButton = addButton('🗑️ Delete', deleteSelection);
-  deleteButton.classList.add('objects-delete-row');
 
   /**
    * The Turn pad: the hint line first ("Tilt the cutout"), then one labelled
@@ -681,8 +684,8 @@ export function setup(editor) {
     ['➡️', 'Turn it to the right', 1],
   ]);
   turnRow('tipX', TURN_ROW_LABELS.tipX, [
-    ['🔼', 'Tip it back', -1],
-    ['🔽', 'Tip it forward', 1],
+    ['🔼', 'Tip it up', -1],
+    ['🔽', 'Tip it down', 1],
   ]);
   const flatButton = document.createElement('button');
   flatButton.type = 'button';

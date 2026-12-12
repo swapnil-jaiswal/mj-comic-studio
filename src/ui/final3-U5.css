@@ -77,14 +77,26 @@
 }
 
 /* ▶ Try it: the last line, under all the choices, and it may never be cut off
-   sideways -- the row and its button take the full width of the block. */
+   sideways -- the button is as wide as its words and never narrower
+   (A11: nowrap plus min-width max-content, no ellipsis), so "▶ Try it" can
+   never read "▶ Try i…". */
 .objects-move .objects-turn-row[data-row='try'] {
   display: flex;
   flex-wrap: nowrap;
 }
 .objects-move .objects-turn-row[data-row='try'] .objects-button {
   flex: 1 1 auto;
-  max-width: 100%;
+  min-width: max-content;
+  max-width: none;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* A move tile keeps its own words inside its third of the row: if a label ever
+   grows past that, it ends in an ellipsis inside the button instead of being
+   painted over its neighbour (A11). */
+.objects-move .objects-move-grid .objects-button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
