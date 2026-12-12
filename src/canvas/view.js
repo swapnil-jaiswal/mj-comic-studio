@@ -75,8 +75,6 @@ export class CanvasView {
     this.canvas.on('object:modified', (e) => this.onModified(e.target));
     // A tap on the page says which panel the next thing goes into (C7).
     this.canvas.on('mouse:down', (opt) => this.onTap(opt));
-    /** Page point of the last tap on this page, or null (canvas/panelOutline.js). */
-    this.tapped = null;
     /** The blue line round the panel the next thing goes into. */
     this.panelOutline = new PanelOutline(this.canvas, () => this.outlineFrameNow());
     // The line goes while a drawing tool owns the page, and comes back when the
@@ -87,14 +85,10 @@ export class CanvasView {
     }
 
     editor.on('comic', () => {
-      // A different comic: nothing tapped on the old one means anything here.
-      this.tapped = null;
       this.refitIfPageChanged();
       this.renderPage();
     });
     editor.on('page', () => {
-      // Another page: a panel tapped on the old one says nothing about this one.
-      this.tapped = null;
       this.refitIfPageChanged();
       this.renderPage();
     });
@@ -415,7 +409,6 @@ export class CanvasView {
     const chosen = new Set(this.editor.selection);
     return outlineFrame(comic, page, {
       selected: page.objects.filter((o) => chosen.has(o.id)),
-      point: this.tapped,
       rememberedId: rememberedPanel(this.editor.currentPageId),
     });
   }
@@ -432,7 +425,7 @@ export class CanvasView {
     // A tap that lands on something chooses it, and the line follows the
     // selection then: the tap is not what names a panel.
     if (opt && opt.target) return;
-    this.tapped = noteTap(this.editor, opt && opt.scenePoint);
+    noteTap(this.editor, opt && opt.scenePoint);
     this.panelOutline.refresh();
   }
 

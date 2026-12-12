@@ -275,21 +275,29 @@ async function openApp(page, url, errors) {
 const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
 
 /**
- * One approved difference, and only until it is merged. The owner agreed that
- * the dock's "This thing" and "Caption style" panels change in the final-check
- * fixes round (shorter labels, two buttons a row, clearer caption words), so
- * those two panels are left out of the caption-dock picture while main
- * still has the old labels; the dock's frame and its section heads stay in. The moment main says "Layer up" too, this answers
- * false and the whole picture is compared again, pixel for pixel: nobody has to
- * remember to take it out.
+ * Three approved differences, for one PR only. On 12 Dec the owner agreed that
+ * the page strip (its buttons stay at the right, the arrows say Move), the tool
+ * list (three headings, the key letters) and a blue line round the chosen panel
+ * may change. What is INSIDE the strip and the list, and the canvas's top layer
+ * (the line, and the handles drawn with it), is left out of both pictures; their
+ * boxes and every other pixel are still compared.
+ *
+ * It holds only against this one commit of main, the one the PR was cut from.
+ * Any later main -- the merge of this PR included -- compares everything again,
+ * and no word or class in the app can switch it back on. Take it out in the
+ * next PR.
  */
-async function dockChangeIsNew(mainPage) {
-  return (await mainPage.locator('.objects-bar').getByText('Layer up').count()) === 0;
+const CHANGED_SINCE = 'b494587e4df8144b208da1da03398c15ae7c5c6e';
+const CHANGED_PARTS = ['#tools *', '#pages *', '#stage canvas.upper-canvas'];
+
+/** Is main still the commit the approved change was made from? */
+function approvedChangeIsNew() {
+  return gitRef(['rev-parse', 'HEAD'], MAIN_DIR) === CHANGED_SINCE;
 }
 
-async function picture(page, leaveDockOut = false) {
-  await page.addStyleTag({ content: '.topbar-actions { visibility: hidden !important; }' });
-  if (leaveDockOut) await page.addStyleTag({ content: ['.dock .objects-bar', '.dock .objects-bar *', '.dock .captions-style', '.dock .captions-style *'].join(', ') + ' { visibility: hidden !important; }' });
+async function picture(page) {
+  const hidden = ['.topbar-actions', ...(approvedChangeIsNew() ? CHANGED_PARTS : [])];
+  await page.addStyleTag({ content: `${hidden.join(', ')} { visibility: hidden !important; }` });
   return page.screenshot({ animations: 'disabled', caret: 'hide' });
 }
 
@@ -423,9 +431,8 @@ for (const state of STATES) {
     // buttons, same order, same words, same ones of them visible.
     expect(await actionsRow(before), 'the two builds offer the same top-bar buttons, in the same order, saying the same words').toEqual(branchRow);
 
-    const leaveDockOut = state.name === 'caption-dock' && await dockChangeIsNew(before);
-    const branch = await picture(page, leaveDockOut);
-    const main = await picture(before, leaveDockOut);
+    const branch = await picture(page);
+    const main = await picture(before);
 
     // Written first, compared second: the expected picture is main's, taken a
     // moment ago, so there is no baseline that can drift away from it.

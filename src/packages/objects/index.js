@@ -1049,7 +1049,7 @@ export function setup(editor) {
 registry.register({
   id: 'arrange',
   label: 'Select all',
-  icon: '🧰',
+  icon: '☑️',
   group: 'arrange',
   order: 10,
   oneShot: true,

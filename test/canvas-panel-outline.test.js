@@ -14,6 +14,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createComic, createObject } from '../src/format/comic.js';
 import { targetFrame } from '../src/core/placeInPanel.js';
+import { effectivePanels } from '../src/packages/panels/effective.js';
 import { forgetPanels, rememberedPanel } from '../src/packages/images/paste.js';
 import { OUTLINE_COLOUR, OUTLINE_WIDTH, PanelOutline, drawingNow, noteTap, outlineFrame, screenBox } from '../src/canvas/panelOutline.js';
 
@@ -101,8 +102,16 @@ describe('which panel the line goes round', () => {
 
   it('is the panel last tapped when nothing is chosen', () => {
     const { comic, page } = twoPanels();
-    expect(outlineFrame(comic, page, { point: { x: 600, y: 300 } }).id).toBe('panel_b');
-    expect(outlineFrame(comic, page, { point: { x: 100, y: 300 } }).id).toBe('panel_a');
+    const editor = { comic, currentPage: page, currentPageId: page.id };
+    noteTap(editor, { x: 600, y: 300 });
+    expect(outlineFrame(comic, page, { rememberedId: rememberedPanel(page.id) }).id).toBe('panel_b');
+    noteTap(editor, { x: 100, y: 300 });
+    expect(outlineFrame(comic, page, { rememberedId: rememberedPanel(page.id) }).id).toBe('panel_a');
+  });
+
+  it('names nothing once the remembered panel is gone', () => {
+    const { comic, page } = twoPanels();
+    expect(outlineFrame(comic, page, { rememberedId: 'panel_gone' })).toBeNull();
   });
 
   it('is the panel remembered for this page', () => {
@@ -117,51 +126,31 @@ describe('which panel the line goes round', () => {
     expect(outlineFrame(comic, page, { point: null, rememberedId: null })).toBeNull();
   });
 
-  it('uses the frames a page draws from its own layout when it has no saved panels', () => {
+  it('remembers a panel with no id by its place, and a background goes there too', () => {
     const { comic, page } = layoutOnly();
-    const frame = outlineFrame(comic, page, { point: { x: 300, y: 300 } });
-    expect(frame).not.toBeNull();
-    expect(frame.id).toBeNull();
-  });
-
-  it('does not point at a panel for a tap in the margin', () => {
-    const { comic, page } = twoPanels();
-    expect(outlineFrame(comic, page, { point: { x: 5, y: 5 } })).toBeNull();
+    page.layout = '3';
+    const frames = effectivePanels(comic, page);
+    expect(frames.length).toBeGreaterThan(1);
+    const last = frames[frames.length - 1];
+    expect(last.id).toBeNull();
+    noteTap({ comic, currentPage: page, currentPageId: page.id }, { x: last.x + last.w / 2, y: last.y + last.h / 2 });
+    const rememberedId = rememberedPanel(page.id);
+    expect(outlineFrame(comic, page, { rememberedId })).toEqual(last);
+    expect(targetFrame(comic, page, { rememberedId })).toEqual(last);
   });
 });
 
-describe('a tap on a panel', () => {
+describe('a tap', () => {
   beforeEach(() => forgetPanels());
 
-  it('remembers it for the pictures pasted afterwards', () => {
+  it('in the margin changes nothing, and a bad point is ignored', () => {
     const { comic, page } = twoPanels();
     const editor = { comic, currentPage: page, currentPageId: page.id };
-    expect(noteTap(editor, { x: 600, y: 300 })).toEqual({ x: 600, y: 300 });
+    noteTap(editor, { x: 600, y: 300 });
+    noteTap(editor, { x: 2, y: 2 });
+    noteTap(editor, null);
+    noteTap(editor, { x: 'left', y: 2 });
     expect(rememberedPanel(page.id)).toBe('panel_b');
-  });
-
-  it('remembers nothing for a tap in the margin', () => {
-    const { comic, page } = twoPanels();
-    const editor = { comic, currentPage: page, currentPageId: page.id };
-    expect(noteTap(editor, { x: 2, y: 2 })).toBeNull();
-    expect(rememberedPanel(page.id)).toBeNull();
-  });
-
-  it('keeps the point of a tap on a frame that comes from the layout', () => {
-    const { comic, page } = layoutOnly();
-    const editor = { comic, currentPage: page, currentPageId: page.id };
-    const tapped = noteTap(editor, { x: 200, y: 300 });
-    expect(tapped).toEqual({ x: 200, y: 300 });
-    // There is no panel id to remember, and the layout is not changed.
-    expect(rememberedPanel(page.id)).toBeNull();
-    expect(page.panels).toEqual([]);
-  });
-
-  it('says nothing for a point that is not a number', () => {
-    const { comic, page } = twoPanels();
-    const editor = { comic, currentPage: page, currentPageId: page.id };
-    expect(noteTap(editor, null)).toBeNull();
-    expect(noteTap(editor, { x: 'left', y: 2 })).toBeNull();
   });
 });
 

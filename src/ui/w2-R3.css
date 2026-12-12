@@ -35,20 +35,24 @@
    step smaller and a label one size down. A row is max-content, so a two-line
    label ("Make with ChatGPT", "Block stickers", "Change shape", "Read my
    comic") grows its own row instead of being squashed into a 44 px tile; the
-   drawing bar already asks for the same. */
-.tools {
-  grid-auto-rows: max-content;
-  gap: 0.1rem;
-  padding: 0.1rem;
+   drawing bar already asks for the same.
+   A phone's ➕ Add sheet has room to scroll, so it keeps its own sizes. */
+@media (min-width: 700.02px) and (min-height: 500.02px) {
+  .tools {
+    grid-auto-rows: max-content;
+    gap: 0.1rem;
+    padding: 0.1rem;
+  }
+  .tools button {
+    padding: 1px 2px;
+    gap: 0;
+  }
+  .tools .tool-icon { font-size: 0.83em; line-height: 1; }
+  .tools .tool-label { font-size: 0.66em; line-height: 1; }
 }
-.tools button {
-  padding: 1px 2px;
-  gap: 0;
-  /* The key's badge hangs in the corner of its own tile. */
-  position: relative;
-}
-.tools .tool-icon { font-size: 0.83em; line-height: 1; }
-.tools .tool-label { font-size: 0.66em; line-height: 1; }
+
+/* The key's badge hangs in the corner of its own tile. */
+.tools button { position: relative; }
 
 /* The one-letter key: a hint for a keyboard, so it is drawn only where the
    machine has a mouse that hovers and a fine pointer. A finger never sees it.

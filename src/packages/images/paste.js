@@ -146,9 +146,19 @@ export function panelForPaste(page, selected, rememberedId) {
     }
   }
   if (rememberedId) {
-    for (const panel of panels) if (panel && panel.id === rememberedId) return panel;
+    for (const panel of panels) if (panel && panelKey(panel) === rememberedId) return panel;
   }
   return null;
+}
+
+/**
+ * What a panel is remembered by: its id, or its place on the page when it has
+ * none (a fresh page's panels come from its layout and carry no id).
+ * @param {{ id?: string | null, x: number, y: number, w: number, h: number }} panel
+ * @returns {string}
+ */
+export function panelKey(panel) {
+  return panel.id || `@${[panel.x, panel.y, panel.w, panel.h].join(',')}`;
 }
 
 /**

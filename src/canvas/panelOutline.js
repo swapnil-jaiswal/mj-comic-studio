@@ -17,8 +17,8 @@
  * child tapped last, else nothing at all.
  */
 import { effectivePanels } from '../packages/panels/effective.js';
-import { frameAt, targetFrame } from '../core/placeInPanel.js';
-import { rememberPanel } from '../packages/images/paste.js';
+import { frameAt } from '../core/placeInPanel.js';
+import { panelForPaste, panelKey, rememberPanel } from '../packages/images/paste.js';
 
 /** The blue of a chosen thing (canvas/page.js): no new colour is invented. */
 export const OUTLINE_COLOUR = '#2f6fdf';
@@ -49,63 +49,35 @@ export function drawingNow() {
 /**
  * The frame the blue line goes round, or null when nothing names one.
  *
- * - The chosen thing's panel: its own `panelId`, else the frame its middle is
- *   in - exactly what targetFrame (core/placeInPanel.js) answers for a new
- *   caption or a pasted background, so the line never points at a panel those
- *   would not use.
- * - Nothing chosen: the panel under the last tap, looked up the same way a
- *   picture dropped at that spot is placed.
- * - A panel remembered for this page (the AI picture dialog sets one,
- *   images/paste.js) is named too: it is the panel the child chose.
- * - Nothing of those: null, and no line. A page with no panels at all (the
- *   cover, a fresh page before a layout is picked) never gets one.
+ * It is panelForPaste's own answer (images/paste.js), the one a pasted
+ * background and a new caption use: the panel of the one chosen thing, else the
+ * panel remembered for this page (the panel last tapped, or the one the AI
+ * picture dialog asked for). With neither there is no line, and a remembered
+ * panel that is no longer on the page names nothing.
  *
  * @param {object} comic
  * @param {object} page  the page on screen
- * @param {{ selected?: object[], point?: { x: number, y: number } | null, rememberedId?: string | null }} [where]
+ * @param {{ selected?: object[], rememberedId?: string | null }} [where]
  * @returns {Frame | null}
  */
-export function outlineFrame(comic, page, where = {}) {
-  const opts = where || {};
-  const frames = effectivePanels(comic, page);
-  if (!frames.length) return null;
-  const selected = Array.isArray(opts.selected) ? opts.selected.filter(Boolean) : [];
-  const rememberedId = typeof opts.rememberedId === 'string' && opts.rememberedId ? opts.rememberedId : null;
-  // Something is chosen: its panel wins over any tap, as it does for a picture
-  // pasted with Ctrl+V.
-  if (selected.length) return targetFrame(comic, page, { selected, rememberedId });
-  const tapped = frameAt(frames, opts.point);
-  if (tapped) return tapped;
-  if (rememberedId) return targetFrame(comic, page, { rememberedId });
-  return null;
+export function outlineFrame(comic, page, { selected = [], rememberedId = null } = {}) {
+  return panelForPaste({ panels: effectivePanels(comic, page) }, selected, rememberedId);
 }
 
 /**
  * The child tapped the page at `point`: the panel under the finger is the panel
  * the next thing goes into, so it becomes the panel remembered for this page -
- * the same memory the AI picture dialog keeps (images/paste.js) - and a picture
- * pasted afterwards lands there instead of in the biggest panel.
- *
- * A tap in the margin names no panel and remembers nothing. A frame that comes
- * from the page's layout carries no id (packages/panels/effective.js), so there
- * is nothing to remember for it either; the point is still handed back, so the
- * line can go round the panel the child tapped.
+ * the same memory the AI picture dialog keeps (images/paste.js). A tap in the
+ * margin names no panel and changes nothing.
  *
  * @param {import('../core/editor.js').Editor} editor
  * @param {{ x: number, y: number } | null | undefined} point  page units
- * @returns {{ x: number, y: number } | null} the tap, or null when it was in no panel
  */
 export function noteTap(editor, point) {
-  if (!editor || !editor.comic) return null;
-  const page = editor.currentPage;
-  if (!page) return null;
-  const x = Number(point && point.x);
-  const y = Number(point && point.y);
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  const frame = frameAt(effectivePanels(editor.comic, page), { x, y });
-  if (!frame) return null;
-  if (frame.id) rememberPanel(editor.currentPageId, frame.id);
-  return { x, y };
+  const page = editor && editor.comic ? editor.currentPage : null;
+  if (!page) return;
+  const frame = frameAt(effectivePanels(editor.comic, page), point);
+  if (frame) rememberPanel(editor.currentPageId, panelKey(frame));
 }
 
 /**
