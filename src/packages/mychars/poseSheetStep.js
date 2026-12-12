@@ -25,10 +25,16 @@ import { addCharacterPose } from './save.js';
 
 /** The step's title: also the words on the button that opens it (plan B2-ui). */
 export const SHEET_LABEL = '🧩 4 poses at once';
-/** What the child does, in the plan's words. */
-const PASTE_LINE = 'Copy the words, paste them in ChatGPT, then Ctrl+V the picture here.';
+/** What the child does, in the plan's words: one line, both ways to hand the picture over. */
+const PASTE_LINE = 'Copy the words, paste them in ChatGPT, then Ctrl+V the picture here or press Choose picture.';
 /** Copying the words without a gesture is refused by every browser, so it is a button. */
 const COPY_WORDS = '📋 Copy the words';
+/**
+ * The other way to hand the picture over (item C23): a child who saved
+ * ChatGPT's picture to the phone or the computer picks it instead of pasting
+ * it. Same step, same reading, same pictures and same refusals.
+ */
+const CHOOSE_PICTURE = '🖼️ Choose picture';
 /** One cell off: this pose is not wanted this time. Also the whole sheet: not a sheet at all. */
 const NOT_THIS = '❌ Not this one';
 /** The dialog's own close button, as My stuff spells it. */
@@ -286,7 +292,18 @@ export function openPoseSheet(editor, character) {
   words.value = posePrompt(character.name, { taken: takenPoses() });
   const wordsRow = document.createElement('div');
   wordsRow.className = 'mychars-row';
-  wordsRow.append(button(COPY_WORDS, () => copyWords()));
+  // The picture comes in one of two ways: pasted (Ctrl+V on the step) or
+  // picked from the phone's or the computer's own picture list by this button.
+  // The box is hidden and filled only by its own button, exactly as My stuff's
+  // "Choose a picture" does it; everything it hands over goes through
+  // readSheet, the same function the paste goes through, so both ways show the
+  // same four pictures, the same words and the same refusals (item C23).
+  const pictureBox = document.createElement('input');
+  pictureBox.type = 'file';
+  pictureBox.accept = 'image/*';
+  pictureBox.hidden = true;
+  const choosePicture = button(CHOOSE_PICTURE, () => chooseFile());
+  wordsRow.append(button(COPY_WORDS, () => copyWords()), choosePicture, pictureBox);
   const grid = document.createElement('div');
   grid.className = 'mychars-grid';
   // Four tiles across on a laptop (the dialog is 46rem wide there), two on a
@@ -346,6 +363,30 @@ export function openPoseSheet(editor, character) {
       console.warn('Could not copy the words to the clipboard:', e);
       say(COPY_MESSAGE);
     });
+  }
+
+  /**
+   * Ask the phone's or the computer's own picture list for a picture: the same
+   * file box Ctrl+V would fill. Nothing is asked for while a sheet is being
+   * cut, or once the step has gone (the button is dead in both cases).
+   */
+  function chooseFile() {
+    if (busy || closed) return;
+    // Emptied before the picker opens, so the picture chosen a moment ago can
+    // be chosen again: a box that still holds it answers nothing the second
+    // time round (item C23).
+    pictureBox.value = '';
+    pictureBox.click();
+  }
+
+  /** A picture picked from the picture list: read exactly as a pasted one is. */
+  function onPicked() {
+    const file = pictureBox.files && pictureBox.files[0];
+    // Emptied at once, so the very same picture picked twice in a row is read
+    // twice: the step never sits on an old selection it would not report.
+    pictureBox.value = '';
+    if (!file || busy || closed) return;
+    readSheet(file);
   }
 
   /**
@@ -473,6 +514,9 @@ export function openPoseSheet(editor, character) {
     if (!editor.assets) { say('Pictures cannot be saved yet. Please try again in a moment.'); return; }
     busy = true;
     saveButton.disabled = true;
+    // The picture button waits too: a second sheet cannot arrive on top of the
+    // one being cut, whichever way it was handed over.
+    choosePicture.disabled = true;
     say(WORKING);
     const before = cells;
     const wrote = [];
@@ -551,6 +595,7 @@ export function openPoseSheet(editor, character) {
       say(READ_FAILED);
     } finally {
       busy = false;
+      choosePicture.disabled = false;
       if (!closed) updateSave();
     }
   }
@@ -625,6 +670,10 @@ export function openPoseSheet(editor, character) {
   function finish() {
     closed = true;
     dialog.removeEventListener('paste', onPaste);
+    pictureBox.removeEventListener('change', onPicked);
+    // A picture the picker is still holding is dropped with the step: nothing
+    // is read from a file box that belonged to a closed step.
+    pictureBox.value = '';
     releaseUrls();
     cells = [];
     if (typeof dialog.close === 'function' && dialog.open) dialog.close();
@@ -633,6 +682,7 @@ export function openPoseSheet(editor, character) {
   }
 
   dialog.addEventListener('paste', onPaste);
+  pictureBox.addEventListener('change', onPicked);
   // Esc is the dialog's own way out, exactly like ✖️ Close.
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); finish(); });
   document.body.append(dialog);

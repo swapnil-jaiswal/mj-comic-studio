@@ -117,7 +117,7 @@ test('a pasted 2x2 sheet becomes 4 poses in one step, and one undo takes them ba
   await dialog.locator('#mychars-tab-characters').click();
   const card = dialog.locator('.mychars-card', { hasText: 'Robo' });
   await card.getByRole('button', { name: '🧩 4 poses at once' }).click();
-  await expect(dialog.getByText('Copy the words, paste them in ChatGPT, then Ctrl+V the picture here.')).toBeVisible();
+  await expect(dialog.getByText('Copy the words, paste them in ChatGPT, then Ctrl+V the picture here or press Choose picture.')).toBeVisible();
 
   // The sheet: 400 x 400, a coloured oval in each quarter on plain white.
   await page.evaluate(async () => {
@@ -174,7 +174,7 @@ test('one hero pasted instead of a sheet is refused, and nothing is added', asyn
   await expect(dialog).toBeVisible();
   await dialog.locator('#mychars-tab-characters').click();
   await dialog.locator('.mychars-card', { hasText: 'Robo' }).getByRole('button', { name: '🧩 4 poses at once' }).click();
-  await expect(dialog.getByText('Copy the words, paste them in ChatGPT, then Ctrl+V the picture here.')).toBeVisible();
+  await expect(dialog.getByText('Copy the words, paste them in ChatGPT, then Ctrl+V the picture here or press Choose picture.')).toBeVisible();
 
   // Not a sheet: one subject standing across the middle of the picture.
   await page.evaluate(async () => {
