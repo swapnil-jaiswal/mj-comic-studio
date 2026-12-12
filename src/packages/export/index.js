@@ -305,6 +305,40 @@ function openPicturePanel(editor) {
 // "Read my comic" tool: a full-screen reader.
 // ---------------------------------------------------------------------------
 
+/**
+ * What the reader's Next button says. It names what the press will do on the
+ * page being read: "Next panel ▶" while a covered stop is left there (a
+ * picture, or the narration under the last one), and "Next page ▶" only when
+ * that press really turns the page. Never a label that promises the next page
+ * and then uncovers something on this one.
+ * @param {boolean} leftOnThisPage is a covered stop left on the page being read?
+ * @returns {string}
+ */
+export function nextWords(leftOnThisPage) {
+  return leftOnThisPage ? 'Next panel ▶' : 'Next page ▶';
+}
+
+/**
+ * What the reader's counter says: the page, and — once a picture of it is on
+ * screen — which picture. The title bar is not a picture, so a page opened on
+ * its title bar says "Page 2 / 3" with no panel part, and the first press
+ * changes those words ("Page 2 / 3 · Panel 1 of 3") instead of repeating them.
+ *
+ * The "Page X / Y" part stays exactly as it always was: the protected Read
+ * test looks for "2 / 3".
+ * @param {number} pageAt the page being read, numbered from 1
+ * @param {number} pages how many pages the comic has
+ * @param {null | { shown: number, total: number }} place
+ *   the pictures of this page, or null while it is read whole
+ * @returns {string}
+ */
+export function counterWords(pageAt, pages, place) {
+  const words = `Page ${pageAt} / ${pages}`;
+  if (!place || !(place.shown >= 1)) return words;
+  const at = Math.min(place.shown, place.total);
+  return `${words} · Panel ${at} of ${place.total}`;
+}
+
 /** @type {null | (() => void)} */
 let closeReaderOverlay = null;
 
@@ -465,7 +499,12 @@ function openReader(editor) {
     revealHost.textContent = '';
   }
 
-  /** Does Next still have a panel to uncover on this page? */
+  /**
+   * Is a covered reading stop left on this page — a picture, or the narration
+   * under the last one? That is exactly what Next does next: uncover one more
+   * stop here, and only turn the page once nothing is left. A page marked
+   * uncovered (or read whole) has no stops at all, so Next turns the page.
+   */
   function panelsLeft() {
     if (whole || !reveal) return false;
     return reveal.shown() < reveal.total();
@@ -485,27 +524,13 @@ function openReader(editor) {
   }
 
   /**
-   * Is a picture still covered on this page? That is what decides whether Next
-   * uncovers one more picture ("Next panel") or leaves the page ("Next page").
-   */
-  function picturesLeft() {
-    const place = panelPlace();
-    return Boolean(place && place.shown < place.total);
-  }
-
-  /**
    * Say where the child is, in words a 10-year-old reads without asking:
-   * "Page 2 / 3", and " · Panel 1 of 3" while panel by panel is on.
+   * "Page 2 / 3", and " · Panel 1 of 3" once a picture of that page is on
+   * screen. The title bar counts as no picture, so the words change on the
+   * first press instead of repeating "Panel 1" twice.
    */
   function updateCounter() {
-    const pages = editor.comic.pages.length;
-    const place = panelPlace();
-    // A page opens on its title bar, before any picture: say "panel 1" there,
-    // because that is the picture coming next, never "panel 0".
-    const at = place ? Math.max(1, Math.min(place.total, place.shown)) : 0;
-    counter.textContent = place
-      ? `Page ${index + 1} / ${pages} · Panel ${at} of ${place.total}`
-      : `Page ${index + 1} / ${pages}`;
+    counter.textContent = counterWords(index + 1, editor.comic.pages.length, panelPlace());
   }
 
   /**
@@ -515,10 +540,15 @@ function openReader(editor) {
    */
   function updateNext() {
     const last = editor.comic.pages.length - 1;
-    nextBtn.disabled = index === last && !panelsLeft();
-    nextBtn.textContent = picturesLeft() ? 'Next panel ▶' : 'Next page ▶';
+    const left = panelsLeft();
+    nextBtn.disabled = index === last && !left;
+    nextBtn.textContent = nextWords(left);
     wholeBtn.textContent = whole ? 'Panel by panel' : 'Whole page';
     wholeBtn.setAttribute('data-reading', whole ? 'whole' : 'panels');
+    // The switch carries its words for the eye, so its state goes to a screen
+    // reader instead: pressed while the panels are being uncovered one at a
+    // time, not pressed while the page is read whole.
+    wholeBtn.setAttribute('aria-pressed', whole ? 'false' : 'true');
     updateCounter();
   }
 

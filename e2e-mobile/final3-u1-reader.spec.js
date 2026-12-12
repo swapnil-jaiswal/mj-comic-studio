@@ -3,9 +3,11 @@
  * do, instead of a bare "2 / 3" and a bare "Next ▶".
  *
  * The sample's page 2 is the one to read: a title bar, two pictures and the
- * narration under them, so "panel 1 of 2" and a Next that says "Next panel" and
- * then "Next page" can both be seen there. Laptop only, like the rest of the
- * reader's own checks.
+ * narration under them. So the title bar has no picture to count yet, each of
+ * the four stops is uncovered by one press, and the last stop is the narration
+ * — which is exactly where "Next page" used to promise a page turn and uncover
+ * the words instead (fix round A4) and where the counter used to read the same
+ * words twice (A5). Laptop only, like the rest of the reader's own checks.
  */
 import { test, expect } from '@playwright/test';
 
@@ -34,42 +36,118 @@ test('Read says where the child is, and Next says what it will do', async ({ pag
   const counter = reader.locator('.export-reader-count');
   const next = reader.getByRole('button', { name: /^Next (page|panel) ▶$/ });
   const switchBtn = reader.locator('.export-reader-bar [data-reading]');
+  /** The covers over the stops this page has not shown yet. */
+  const covers = reader.locator('[data-reveal-cover]');
 
   // The sample opens on its cover, read whole: no panel to speak of yet.
   await expect(counter).toHaveText(/^Page 1 \/ \d+$/);
   await expect(next).toHaveText('Next page ▶');
-  // The switch says what pressing it will do, not which one is on.
+  // The switch says what pressing it will do, not which one is on — and its
+  // state itself is for a screen reader (A6).
   await expect(switchBtn).toHaveText('Panel by panel');
   await expect(switchBtn).toHaveAttribute('data-reading', 'whole');
+  await expect(switchBtn).toHaveAttribute('aria-pressed', 'false');
 
   // Page 2: a title bar, two pictures, the narration.
   await next.click();
   await expect(counter).toHaveText(/^Page 2 \/ \d+$/);
 
-  // Panel by panel: the counter names the picture, and Next names its next act.
+  // Panel by panel: the title bar is not a picture, so the counter still says
+  // no panel part, and the first press will change those words (A5).
   await switchBtn.click();
   await expect(switchBtn).toHaveText('Whole page');
   await expect(switchBtn).toHaveAttribute('data-reading', 'panels');
+  await expect(switchBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(counter).toHaveText(/^Page 2 \/ \d+$/);
+  // Three stops are still covered here: both pictures and the narration.
+  await expect(covers).toHaveCount(3);
+  await expect(next).toHaveText('Next panel ▶');
+
+  // Press 1: picture 1 really appears, and the words change with it.
+  await next.click();
+  await expect(covers).toHaveCount(2);
   await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 1 of 2$/);
   await expect(next).toHaveText('Next panel ▶');
 
-  // One more picture to uncover, and the counter follows it.
+  // Press 2: picture 2.
   await next.click();
-  await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 1 of 2$/);
+  await expect(covers).toHaveCount(1);
+  await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 2 of 2$/);
+  // The narration is still covered, so Next must not promise the next page.
   await expect(next).toHaveText('Next panel ▶');
 
-  // The last picture: nothing left to uncover, so Next leaves the page.
+  // Press 3: the narration. Now nothing is left on this page, so Next says it
+  // turns the page — and the label is only allowed to say that if it does.
   await next.click();
+  await expect(covers).toHaveCount(0);
   await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 2 of 2$/);
   await expect(next).toHaveText('Next page ▶');
 
-  // Last stop on this page is the narration; then the page turns, whole again.
-  await next.click();
-  await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 2 of 2$/);
+  // The press that says "Next page" really does change the page.
   await next.click();
   await expect(counter).toHaveText(/^Page 3 \/ \d+$/);
   await expect(switchBtn).toHaveText('Panel by panel');
 
   // The last page has nowhere left to go.
   await expect(next).toBeDisabled();
+});
+
+test('a press that says "Next page" never stays on the same page', async ({ page }) => {
+  // The same rule as above, said as a loop over the whole sample: whatever the
+  // label is, the page number only stays put while the label says "panel".
+  await page.goto('/');
+  const read = page.getByRole('button', { name: /Read my comic/ });
+  await expect(read).toBeVisible({ timeout: 20000 });
+  await read.click();
+
+  const reader = page.locator('.export-reader');
+  const counter = reader.locator('.export-reader-count');
+  const next = reader.getByRole('button', { name: /^Next (page|panel) ▶$/ });
+  const back = reader.getByRole('button', { name: /Back/ });
+  const switchBtn = reader.locator('.export-reader-bar [data-reading]');
+  await expect(reader).toBeVisible();
+
+  /** @returns {Promise<number>} the page number on the counter */
+  const pageNumber = async () => {
+    const words = (await counter.textContent()) || '';
+    const at = words.match(/Page (\d+) \//);
+    expect(at, `the counter names a page: "${words}"`).not.toBeNull();
+    return Number(at[1]);
+  };
+
+  /** Press Next to the end of the comic, checking every label against what happened. */
+  const walkForward = async (how) => {
+    for (let press = 0; press < 40; press += 1) {
+      if (await next.isDisabled()) return;
+      const label = (await next.textContent()) || '';
+      const before = await pageNumber();
+      await next.click();
+      const after = await pageNumber();
+      // "Next page" is a promise: the page number must move on. "Next panel"
+      // is the other promise: the press stays on this page and uncovers one
+      // more of its stops.
+      if (label.includes('Next page')) {
+        expect(after, `${how}: "${label}" from page ${before}`).not.toBe(before);
+      } else {
+        expect(after, `${how}: "${label}" from page ${before}`).toBe(before);
+      }
+    }
+    throw new Error(`${how}: Next was still pressable after 40 presses`);
+  };
+
+  // Whole, page by page, to the end.
+  await walkForward('whole');
+
+  // Back to the cover, which starts each page read whole again.
+  for (let step = 0; step < 40; step += 1) {
+    if ((await pageNumber()) === 1) break;
+    await back.click();
+  }
+  await expect(await pageNumber()).toBe(1);
+
+  // Panel by panel, stop by stop, to the end: the case where Next used to say
+  // "Next page" and then uncover this page's narration instead.
+  await switchBtn.click();
+  await expect(switchBtn).toHaveAttribute('data-reading', 'panels');
+  await walkForward('panel by panel');
 });
