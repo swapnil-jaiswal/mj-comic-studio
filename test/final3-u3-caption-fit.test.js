@@ -116,7 +116,8 @@ describe('a caption made into a Fancy title widens to 75% of its panel', () => {
     mountFancyPanel(el, { object: caption({ w: 300 }), onChange, frame });
     el.querySelector('button[aria-label="Hero title"]').click();
     const patch = onChange.mock.calls.at(-1)[0];
-    expect(patch.fancy).toEqual({ look: 'hero', colours: 'red', curve: 1, pop: false });
+    // B5: a new Hero title starts on gold, with the set's dark outline.
+    expect(patch.fancy).toEqual({ look: 'hero', colours: 'gold', curve: 1, pop: false });
     expect({ w: patch.w, x: patch.x }).toEqual({ w: 450, x: 175 });
     // The height and the place down the panel are the child's, not ours.
     expect(patch.h).toBeUndefined();
@@ -128,7 +129,7 @@ describe('a caption made into a Fancy title widens to 75% of its panel', () => {
     const onChange = vi.fn();
     mountFancyPanel(el, { object: caption({ w: 300 }), onChange });
     el.querySelector('button[aria-label="Hero title"]').click();
-    expect(onChange).toHaveBeenLastCalledWith({ fancy: { look: 'hero', colours: 'red', curve: 1, pop: false } });
+    expect(onChange).toHaveBeenLastCalledWith({ fancy: { look: 'hero', colours: 'gold', curve: 1, pop: false } });
   });
 });
 

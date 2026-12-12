@@ -31,15 +31,31 @@ function fancyOf(object) {
  * `frame` is the panel (or page) the caption sits in: with it, the first look
  * picked on a caption narrower than FANCY_WIDTH_SHARE of that frame also widens
  * the caption and centres it left to right, in the same undo step as the look.
+ * It may be the frame itself or a function that returns it; a function is
+ * asked again on every look press, so a caption that moved while the panel was
+ * open is measured where it is now (the option's name, `frame`, is the whole
+ * agreement with the caller).
  * Each tap calls onChange once with the changed part only: `{ fancy }` with
  * the whole new fancy object, so one tap is one undo step.
  * @param {HTMLElement} container
  * @param {{ object: object, onChange: (patch: object) => void, onCover?: () => void,
- *   frame?: { x: number, y: number, w: number, h: number } | null }} opts
+ *   frame?: ({ x: number, y: number, w: number, h: number } | null
+ *     | (() => ({ x: number, y: number, w: number, h: number } | null))) }} opts
  * @returns {{ update: (object: object) => void, destroy: () => void }}
  */
 export function mountFancyPanel(container, { object, onChange, onCover, frame }) {
   let current = object;
+
+  /**
+   * The frame as it is at this moment: null when the caller gave none (a page
+   * with no panels), so a look pick only changes the look.
+   * @returns {{ x: number, y: number, w: number, h: number } | null}
+   */
+  const frameNow = () => {
+    const raw = typeof frame === 'function' ? frame() : frame;
+    return raw !== null && typeof raw === 'object' ? raw : null;
+  };
+
   const root = document.createElement('div');
   root.className = 'captions-style-grid';
   /** @type {Array<{ el: HTMLElement, on: (fancy: object) => boolean }>} */
@@ -73,8 +89,9 @@ export function mountFancyPanel(container, { object, onChange, onCover, frame })
     // Cover lettering drawn in a narrow box is cover lettering nobody can read:
     // a look picked on a caption narrower than FANCY_WIDTH_SHARE of its panel
     // widens it and centres it, in the same command as the look
-    // (fancyWidthPatch, src/packages/captions/noBox.js).
-    const wider = part.look ? fancyWidthPatch(current, frame) : null;
+    // (fancyWidthPatch, src/packages/captions/noBox.js). The frame is read
+    // again here, not kept from mount: the caption may have been moved since.
+    const wider = part.look ? fancyWidthPatch(current, frameNow()) : null;
     onChange(wider ? { fancy: next, ...wider } : { fancy: next });
   };
 

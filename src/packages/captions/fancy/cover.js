@@ -3,6 +3,7 @@
  * panel and an empty Ribbon subtitle under it, ready to type.
  */
 import { createObject } from '../../../format/comic.js';
+import { defaultFancy } from './looks.js';
 
 /** What the title says when the comic has none. */
 const FALLBACK_TITLE = 'My Comic';
@@ -33,6 +34,10 @@ export function coverTitleObjects(comic, page, panelFrame) {
   const title = typeof comic?.title === 'string' && comic.title.trim().length > 0
     ? comic.title.trim().slice(0, MAX_TITLE) : FALLBACK_TITLE;
   const top = fy + Math.round(f.h * 0.03);
+  // Both titles start exactly as a new title from the Fancy panel does
+  // (defaultFancy): the hero on the gold swatch with its dark outline (B5), the
+  // ribbon on the gold banner. One list of starting points, so the cover and the
+  // panel cannot drift apart.
   const hero = createObject('caption', {
     x: fx + margin,
     y: top,
@@ -40,7 +45,7 @@ export function coverTitleObjects(comic, page, panelFrame) {
     h: heroH,
     text: title,
     align: 'center',
-    fancy: { look: 'hero', colours: 'red', curve: 1, pop: false },
+    fancy: defaultFancy('hero'),
   });
   const ribbon = createObject('caption', {
     x: fx + margin,
@@ -49,7 +54,7 @@ export function coverTitleObjects(comic, page, panelFrame) {
     h: ribbonH,
     text: '',
     align: 'center',
-    fancy: { look: 'ribbon', colours: 'gold', curve: 0, pop: false },
+    fancy: defaultFancy('ribbon'),
   });
   return [hero, ribbon];
 }
