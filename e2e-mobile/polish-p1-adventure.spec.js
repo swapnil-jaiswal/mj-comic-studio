@@ -140,6 +140,11 @@ async function savedComic(page) {
   return JSON.parse(strFromU8(zip['comic.json']));
 }
 
+/** The adventure's own grey-button line: its own element, found by class, not by its words. */
+function askLine(dialog) {
+  return dialog.locator('.storyboard-empty', { hasText: 'Pick a hero and a place first.' });
+}
+
 /** Open the app on a test comic and show the kit's two pick rows. */
 async function openKit(page, file) {
   await page.goto('./');
@@ -171,7 +176,24 @@ test('polish P1: the adventure hides the other make button and says what to pick
   await expect(dialog.getByText(/beats? →/)).toBeHidden();
   const make = dialog.getByRole('button', { name: '✅ Make my 4 pages' });
   await expect(make).toBeDisabled();
-  await expect(dialog.getByText('Pick a hero and a place first.').locator('visible=true')).toBeVisible();
+  await expect(askLine(dialog)).toBeVisible();
+  // Final-check A9: the sentence is on that one element only. The storyboard's
+  // own count line is hidden here and says something else, so the dialog never
+  // tells a child the same thing twice (A9), and no `visible=true` is needed.
+  await expect(dialog.getByText('Pick a hero and a place first.')).toHaveCount(1);
+  await expect(dialog.locator('.storyboard-summary')).toBeHidden();
+  await expect(dialog.locator('.storyboard-summary')).toHaveText('Write a beat first.');
+  // B2: only "✅ Make my 4 pages" is a make button while the adventure is open;
+  // the storyboard's own "📄 Make pages" is hidden (and not just out of sight
+  // under the fold: it takes no room).
+  // (getByRole skips hidden things, so the button is found by its words.)
+  await expect(dialog.locator('button', { hasText: 'Make pages' })).toHaveCount(1);
+  await expect(dialog.locator('button', { hasText: 'Make pages' })).toBeHidden();
+  await expect(dialog.getByRole('button', { name: /Make my 4 pages/ })).toBeVisible();
+  const visibleMakers = await dialog.locator('button', { hasText: /^(📄 Make pages|✅ Make my 4 pages)$/ }).evaluateAll(
+    (els) => els.filter((el) => el.offsetWidth > 0 && el.offsetHeight > 0).map((el) => el.textContent),
+  );
+  expect(visibleMakers).toEqual(['✅ Make my 4 pages']);
 
   // A picked chip looks picked (the existing blue), the others do not.
   const robo = dialog.getByRole('button', { name: /Robo/ }).first();
@@ -180,15 +202,18 @@ test('polish P1: the adventure hides the other make button and says what to pick
   await expect(robo).toHaveAttribute('aria-pressed', 'true');
   const pickedBg = await dialog.getByRole('button', { name: /Robo/ }).first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(pickedBg).not.toBe(plainBg);
-  await expect(dialog.getByText('Pick a hero and a place first.').locator('visible=true')).toBeVisible();
+  await expect(askLine(dialog)).toBeVisible();
 
   await dialog.getByRole('button', { name: /Hill/ }).first().click();
   await expect(make).toBeEnabled();
-  await expect(dialog.getByText('Pick a hero and a place first.').locator('visible=true')).toBeHidden();
+  await expect(askLine(dialog)).toBeHidden();
 
-  // Closing the adventure brings the storyboard's own button back.
+  // Closing the adventure brings the storyboard's own button and count line
+  // back, with the storyboard's own words.
   await dialog.getByRole('button', { name: '📖 4-page adventure' }).click();
   await expect(dialog.getByRole('button', { name: '📄 Make pages' })).toBeVisible();
+  await expect(dialog.locator('.storyboard-summary')).toBeVisible();
+  await expect(dialog.locator('.storyboard-summary')).toHaveText('Pick a hero and a place first.');
   expect(errors).toEqual([]);
 });
 

@@ -48,6 +48,7 @@ import {
   MAX_SHELF_LABEL, appendStarterTab, renderStarter, shelfItems, starterTabs,
 } from './shelf.js';
 import { COPY_MESSAGE, buildPoseNotice, buildPosePrompt } from './prompt.js';
+import '../../ui/w1-W7.css';
 
 /** The tip line that makes background removal work well. */
 const TIP = 'Tip: in any AI tool, ask for \'full body, plain white background\' so the background comes off cleanly.';

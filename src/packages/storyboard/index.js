@@ -47,11 +47,16 @@ const STYLE_ID = 'storyboard-style';
  * The count line in the footer. With no beats yet "0 beats → 0 pages" says
  * nothing a child can act on, so it says what to do first.
  * "0 beats" counts beats with something typed in them, as summaryText does.
+ * The 4-page adventure has its own "Pick a hero and a place first." line under
+ * its grey button, so while it is open this line says the beats' own words
+ * instead and the same sentence is never in the dialog twice.
  * @param {Parameters<typeof summaryText>[0]} board
+ * @param {boolean} [adventure] the 4-page adventure is open
  * @returns {string}
  */
-function summaryLine(board) {
-  return pageCount(board) === 0 ? 'Pick a hero and a place first.' : summaryText(board);
+function summaryLine(board, adventure = false) {
+  if (pageCount(board) !== 0) return summaryText(board);
+  return adventure ? 'Write a beat first.' : 'Pick a hero and a place first.';
 }
 
 /** The draft of one comic, so two comics never share a storyboard. */
@@ -547,6 +552,7 @@ function createUI(editor) {
     addButton.style.display = on ? 'none' : '';
     makeButton.style.display = on ? 'none' : '';
     summary.style.display = on ? 'none' : '';
+    summary.textContent = summaryLine(board, on);
     kitButton.setAttribute('aria-expanded', String(on));
   }
 
@@ -925,7 +931,7 @@ function createUI(editor) {
   }
 
   function refresh() {
-    summary.textContent = summaryLine(board);
+    summary.textContent = summaryLine(board, kitPanel.style.display !== 'none');
     for (const toggle of toggles) {
       const on = Number(toggle.dataset.count) === board.panelsPerPage;
       toggle.setAttribute('aria-pressed', String(on));
@@ -991,7 +997,7 @@ function createUI(editor) {
     what.addEventListener('input', () => {
       beat.what = what.value;
       save();
-      summary.textContent = summaryLine(board);
+      summary.textContent = summaryLine(board, kitPanel.style.display !== 'none');
     });
 
     const linesId = `storyboard-lines-${beat.id}`;
@@ -1010,7 +1016,7 @@ function createUI(editor) {
       beat.lines = parseLines(lines.value);
       tooMany.hidden = spokenLineCount(lines.value) <= MAX_LINES_PER_BEAT;
       save();
-      summary.textContent = summaryLine(board);
+      summary.textContent = summaryLine(board, kitPanel.style.display !== 'none');
     });
 
     card.append(headRow, whatLabel, what, linesLabel, lines, tooMany);

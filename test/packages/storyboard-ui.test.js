@@ -97,6 +97,28 @@ describe('storyboard dialog', () => {
     expect(summary.textContent).toBe('Pick a hero and a place first.');
   });
 
+  it('the 4-page adventure and the count line never say the same sentence', () => {
+    const box = dialog();
+    const summary = box.querySelector('.storyboard-summary');
+    const adventure = [...box.querySelectorAll('button')].find((b) => b.textContent === '📖 4-page adventure');
+    adventure.click();
+    // The adventure's own line is under its grey button; the count line is
+    // hidden and says the beats' words, so "Pick a hero and a place first."
+    // is on one element only. The old "📄 Make pages" is hidden too.
+    const same = [...box.querySelectorAll('*')].filter((n) => n.children.length === 0 && n.textContent === 'Pick a hero and a place first.');
+    expect(same).toHaveLength(1);
+    expect(same[0].classList.contains('storyboard-empty')).toBe(true);
+    expect(summary.textContent).toBe('Write a beat first.');
+    expect(summary.style.display).toBe('none');
+    const make = [...box.querySelectorAll('button')].find((b) => b.textContent === '📄 Make pages');
+    expect(make.style.display).toBe('none');
+    // Closing the adventure gives the count line its own words back.
+    adventure.click();
+    expect(summary.textContent).toBe('Pick a hero and a place first.');
+    expect(summary.style.display).toBe('');
+    expect(make.style.display).toBe('');
+  });
+
   it('remembers the panel choice', () => {
     const box = dialog();
     [...box.querySelectorAll('.storyboard-toggle')][3].click();
