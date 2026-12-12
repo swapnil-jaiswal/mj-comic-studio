@@ -15,6 +15,7 @@
 import { PAGE_SIZES } from '../../../format/shapes.js';
 import { readingStops, readingOrder } from '../../publish/panelOrder.js';
 import { effectivePanels, frameOf } from '../../panels/effective.js';
+import { PANEL_LINE } from '../../panels/line.js';
 import { movingIds, MAX_MOVERS } from './layer.js';
 
 /**
@@ -26,6 +27,9 @@ export const COVER_FADE_MS = 260;
 
 /** The page colour the Read viewer already paints behind the page picture. */
 const COVER_COLOR = '#ffffff';
+
+/** How far a cover reaches past its picture's line on every side, in page units. */
+const COVER_HAIR = 3;
 
 /**
  * The size of the comic's page, the same fallback readingStops() uses: a comic
@@ -346,10 +350,19 @@ export function createReveal(opts = {}) {
       const cover = doc.createElement('div');
       cover.setAttribute('data-reveal-cover', '');
       cover.style.position = 'absolute';
-      cover.style.left = `${(rect.x / width) * 100}%`;
-      cover.style.top = `${(rect.y / height) * 100}%`;
-      cover.style.width = `${(rect.w / width) * 100}%`;
-      cover.style.height = `${(rect.h / height) * 100}%`;
+      // A picture's line is drawn to the right of and below its frame, so its
+      // cover reaches over that too, or the line shows before the picture does.
+      // The hair all round is for the browser's own rounding of the edges.
+      const hair = rect.kind === 'panel' ? COVER_HAIR : 0;
+      const line = rect.kind === 'panel' ? PANEL_LINE.width : 0;
+      const left = Math.max(0, rect.x - hair);
+      const top = Math.max(0, rect.y - hair);
+      const right = Math.min(width, rect.x + rect.w + line + hair);
+      const bottom = Math.min(height, rect.y + rect.h + line + hair);
+      cover.style.left = `${(left / width) * 100}%`;
+      cover.style.top = `${(top / height) * 100}%`;
+      cover.style.width = `${((right - left) / width) * 100}%`;
+      cover.style.height = `${((bottom - top) / height) * 100}%`;
       cover.style.background = COVER_COLOR;
       cover.style.opacity = '1';
       if (!reduced) {

@@ -274,6 +274,28 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   expect(errors).toEqual([]);
 });
 
+test('an enlarged panel is drawn finely enough, in the same place', async ({ page }) => {
+  await openComic(page);
+  const reader = await openReader(page);
+  const picture = reader.locator('.export-reader-page');
+  await expect(picture).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/, { timeout: 20000 });
+  await expect(picture).toHaveAttribute('data-reader-sharp', '', { timeout: 20000 });
+  await page.waitForTimeout(400);
+  const seen = await picture.evaluate((img) => {
+    const box = img.getBoundingClientRect();
+    const cover = document.querySelector('[data-reveal-cover]').getBoundingClientRect();
+    return {
+      drawn: img.naturalWidth, shown: box.width, ratio: box.width / box.height, left: box.left,
+      // The covered panel's line ends 8 page units past its frame.
+      coverEnd: ((cover.right - box.left) / box.width) * 1240,
+    };
+  });
+  // At least as many pixels drawn as shown, give or take a rounding.
+  expect(seen.drawn / seen.shown).toBeGreaterThan(0.98);
+  expect(Math.abs(seen.ratio - PAGE.width / PAGE.height)).toBeLessThan(0.01);
+  expect(seen.coverEnd).toBeGreaterThanOrEqual(PANELS[1].x + PANELS[1].w + 8);
+});
+
 test('the page jumps for a child who asked for less motion, and glides for everyone else (C8)', async ({ page, browser }) => {
   await openComic(page);
   const reader = await openReader(page);

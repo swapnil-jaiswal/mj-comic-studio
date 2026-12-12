@@ -19,6 +19,7 @@ import { objectCentre } from '../flipbook/place.js';
 import { offerFile, isPhoneView } from '../../core/shareFile.js';
 import { mountMotion, pageHasMotion } from './motion/layer.js';
 import { createReveal, motionGroups, COVER_FADE_MS } from './motion/reveal.js';
+import { createReadAloud, pageWords, stopWords } from './readAloud.js';
 import { prefersReducedMotion, watchHidden } from './motion/presets.js';
 import {
   END_HEADING,
@@ -470,12 +471,24 @@ function openReader(editor) {
   // says what pressing it will do ("Panel by panel" while the page is whole,
   // "Whole page" while the panels are being uncovered), never which one is on.
   const wholeBtn = makeButton('Panel by panel', 'export-pill');
+  // 🔊 Read to me (C12): there only where the browser has a voice that stays on
+  // the device. Its words are the thing, not the action, so aria-pressed says
+  // whether the reading is on.
+  const readBtn = makeButton('🔊 Read to me', 'export-pill');
+  readBtn.setAttribute('aria-pressed', 'false');
+  const readAloud = createReadAloud({
+    onChange: ({ on, available }) => {
+      readBtn.hidden = !available;
+      readBtn.setAttribute('aria-pressed', String(on));
+    },
+  });
+  readBtn.hidden = !readAloud.available();
   const printBtn = makeButton('🖨️ Print', 'export-pill');
   const episodeBtn = makeButton('✨ Make another episode', 'export-pill');
   // A phone has no printer to send a comic to, so the button is left out
   // there rather than shown and unable to do anything.
   bar.append(
-    backBtn, nextBtn, pauseBtn, replayBtn, wholeBtn,
+    backBtn, nextBtn, pauseBtn, replayBtn, wholeBtn, readBtn,
     ...(onPhone ? [] : [printBtn]), episodeBtn,
     ...(onPhone ? newButtons : []),
   );
@@ -497,6 +510,17 @@ function openReader(editor) {
     const { page } = editor.comic;
     const byHeight = Math.round((stage.clientHeight - 8) * (page.width / page.height));
     return Math.max(240, Math.min(byHeight, Math.max(240, stage.clientWidth - 24)));
+  }
+
+  /**
+   * How many times finer a picture is drawn while the panels are read one at a
+   * time, so a panel enlarged to fill the screen stays crisp. Never finer than
+   * the PDF's own pictures: past that an old laptop waits for nothing visible.
+   * @returns {number}
+   */
+  function sharpness() {
+    if (whole) return 1;
+    return Math.max(1, Math.min(MAX_PAGE_ZOOM, (editor.comic.page.width * 1.5) / pictureWidth()));
   }
 
   /** Pages being drawn, so a page is never drawn twice at once. */
@@ -646,6 +670,45 @@ function openReader(editor) {
     img.setAttribute('data-reader-zoom', move.scale.toFixed(4));
   }
 
+  /**
+   * Swap the page picture for a finer one of the same page, at the same place
+   * and size, while the panels are read one at a time. The ordinary picture is
+   * on screen until it is ready, and stays if it cannot be drawn.
+   */
+  function sharpen() {
+    const finer = sharpness();
+    if (finer <= 1 || !reveal || prefersReducedMotion(window) || img.hasAttribute('data-reader-sharp')) return;
+    const mine = token;
+    const at = index;
+    const stale = () => closed || whole || mine !== token || img.hasAttribute('data-reader-sharp');
+    queue = queue.catch(() => null).then(async () => {
+      if (stale()) return;
+      const comic = editor.comic;
+      const url = await renderPageImage(comic, comic.pages[at], {
+        width: Math.round(pictureWidth() * finer),
+        assets: editor.assets,
+        quality: 0.8,
+      });
+      // Ready to paint before it is shown, so the page never blinks.
+      const ready = new Image();
+      ready.src = url;
+      if (typeof ready.decode === 'function') await ready.decode();
+      if (stale()) return;
+      const box = pageBox();
+      img.style.width = `${box.width}px`;
+      img.style.height = `${box.height}px`;
+      img.setAttribute('data-reader-sharp', '');
+      img.src = url;
+    }).catch((e) => console.error(e));
+  }
+
+  /** The ordinary picture is coming back: its own size decides again. */
+  function unsharpen() {
+    img.style.width = '';
+    img.style.height = '';
+    img.removeAttribute('data-reader-sharp');
+  }
+
   /** Take the moving layers away: nothing left running, no nodes left behind. */
   function stopMotion() {
     motionToken += 1;
@@ -774,7 +837,7 @@ function openReader(editor) {
     box.append(buttons);
     // A way back for a finger as well as a keyboard, without hunting for the bar.
     const cardBack = makeButton('◀ Back to the page', 'export-small');
-    cardBack.addEventListener('click', closeCard);
+    cardBack.addEventListener('click', backToPage);
     box.append(cardBack);
     card = box;
     return card;
@@ -809,6 +872,8 @@ function openReader(editor) {
     cardOpen = true;
     // Nothing carries on moving behind the card, as when the tab is hidden.
     pauseMotions();
+    // Nor is anything read out behind it.
+    readAloud.stop();
     stage.append(buildCard());
     note.textContent = '';
     const first = card.querySelector('button');
@@ -822,6 +887,25 @@ function openReader(editor) {
     if (card) card.remove();
     if (!userPaused) playMotions();
     overlay.focus();
+  }
+
+  /** Back from the card to the last page, which is read out again. */
+  function backToPage() {
+    closeCard();
+    sayStop();
+  }
+
+  /**
+   * Read out what is on screen now, when the child has the reading on: the
+   * whole page in Whole page mode, otherwise the stop just uncovered. A stop
+   * with no words says '', which also ends whatever was being said.
+   */
+  function sayStop() {
+    const page = editor.comic.pages[index];
+    if (!page || cardOpen || !readAloud.on()) return;
+    readAloud.say(whole || !reveal
+      ? pageWords(editor.comic, page)
+      : stopWords(editor.comic, page, reveal.shown() - 1));
   }
 
   /**
@@ -912,6 +996,7 @@ function openReader(editor) {
           page: group.page,
           assets: editor.assets,
           scale,
+          finer: sharpness(),
           reducedMotion: false,
           once: false,
           renderPageImage: picture,
@@ -1027,7 +1112,7 @@ function openReader(editor) {
    */
   function renderForLayer(comic, page, opts = {}) {
     return renderPageImage(comic, page, {
-      width: opts.width || pictureWidth(),
+      width: Math.round((opts.width || pictureWidth()) * sharpness()),
       assets: editor.assets,
       quality: opts.quality || 0.8,
     });
@@ -1139,7 +1224,7 @@ function openReader(editor) {
    */
   function goNext() {
     if (cardOpen) {
-      closeCard();
+      backToPage();
       return;
     }
     if (!whole && reveal) {
@@ -1151,6 +1236,7 @@ function openReader(editor) {
         updateNext();
         // And the page glides so that panel fills the screen (C8).
         applyFrame();
+        sayStop();
         return;
       }
     }
@@ -1179,7 +1265,11 @@ function openReader(editor) {
     stopReveal();
     // A turned page starts from the full picture, never from the last page's
     // zoom (C8). The same page, made again after a resize, keeps its place.
-    if (!quiet) clearFrame();
+    if (!quiet) {
+      clearFrame();
+      // The last page's words never run on over the new one.
+      readAloud.stop();
+    }
     backBtn.disabled = at === 0;
     buildPlayButtons(comic.pages[at]);
     if (!quiet) {
@@ -1195,6 +1285,7 @@ function openReader(editor) {
       const url = await pictureFor(at);
       if (closed || mine !== token) return;
       if (!url) return;
+      unsharpen();
       img.src = url;
       img.classList.remove('export-loading');
       forgetOthers(at);
@@ -1207,6 +1298,8 @@ function openReader(editor) {
       // Then the whole page moves so the stop being read fills the screen (C8);
       // a page made again after a resize jumps there instead of gliding.
       applyFrame({ glide: !quiet });
+      sharpen();
+      if (!quiet) sayStop();
       startMotion(comic.pages[at], at).catch((e) => console.error(e));
     } catch (e) {
       console.error(e);
@@ -1359,6 +1452,7 @@ function openReader(editor) {
     // Nothing keeps running, and nothing is left behind on the screen.
     stopMotion();
     stopReveal();
+    readAloud.destroy();
     cardOpen = false;
     card = null;
     motionHost.remove();
@@ -1415,7 +1509,7 @@ function openReader(editor) {
   backBtn.addEventListener('click', () => {
     // Back from the card returns to the last page, not to the page before it.
     if (cardOpen) {
-      closeCard();
+      backToPage();
       return;
     }
     showPage(index - 1);
@@ -1459,6 +1553,19 @@ function openReader(editor) {
     applyFrame();
     // Whole page: everything moves. Panel by panel: only the panels on screen.
     syncMotions();
+    sharpen();
+    // The moving things were drawn for the whole page: draw them finer too.
+    if (!whole && motions.length) {
+      const paused = userPaused;
+      stopMotion();
+      userPaused = paused;
+      startMotion(editor.comic.pages[index], index).catch((e) => console.error(e));
+    }
+    sayStop();
+  });
+  readBtn.addEventListener('click', () => {
+    readBtn.setAttribute('aria-pressed', String(readAloud.toggle()));
+    sayStop();
   });
   printBtn.addEventListener('click', printAll);
   episodeBtn.addEventListener('click', makeEpisode);
@@ -1481,7 +1588,7 @@ function openReader(editor) {
         return;
       }
       if (cardOpen) {
-        closeCard();
+        backToPage();
         return;
       }
       close();
@@ -1489,7 +1596,7 @@ function openReader(editor) {
       e.preventDefault();
       // Back from the card returns to the last page, as the button does.
       if (cardOpen) {
-        closeCard();
+        backToPage();
         return;
       }
       showPage(index - 1);

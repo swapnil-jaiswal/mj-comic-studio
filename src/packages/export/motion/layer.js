@@ -151,6 +151,8 @@ export function paintOrder(objects, moving = new Set(), hidden = new Set()) {
  * @param {object} opts.page
  * @param {object} [opts.assets]
  * @param {number} [opts.scale] page units to screen pixels; defaults to the host's width
+ * @param {number} [opts.finer] how many times finer the moving things are drawn, for a
+ *   reader that enlarges the layer; their place and size stay the same
  * @param {boolean} [opts.reducedMotion]
  * @param {boolean} [opts.once]
  * @param {Function} opts.renderPageImage the still page, drawn without the movers
@@ -158,7 +160,7 @@ export function paintOrder(objects, moving = new Set(), hidden = new Set()) {
  *   destroy(): void, finished: Promise<void> }>}
  */
 export async function mountMotion(opts = {}) {
-  const { host, comic, page, assets = null, scale, reducedMotion = false, once = false, renderPageImage } = opts;
+  const { host, comic, page, assets = null, scale, finer = 1, reducedMotion = false, once = false, renderPageImage } = opts;
   // A still page, or a reader who asked for less motion, gets no layer at all —
   // and nothing is drawn: the caller's finished still page is already right.
   if (!host || !page || reducedMotion || typeof renderPageImage !== 'function') return null;
@@ -356,7 +358,7 @@ export async function mountMotion(opts = {}) {
     const frame = at >= 0 && frames[at] ? frames[at] : pageFrame;
     let picture;
     try {
-      picture = await renderObjectImage(comic, object, { assets, scale: s });
+      picture = await renderObjectImage(comic, object, { assets, scale: s * finer });
     } catch (e) {
       console.error('Could not draw a thing over the moving page:', e);
       continue;
