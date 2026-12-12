@@ -10,10 +10,10 @@
  * - Plan B11 keeps photos of children out of published comics; that is the
  *   parent's rule, so this package only offers the tools, not face checks.
  */
-import { addObject } from '../../core/edits.js';
+import { addObject, putCharacter, removeObject, updateObject } from '../../core/edits.js';
 import { registry } from '../../core/registry.js';
 import { renderers } from '../../core/renderers.js';
-import { createObject } from '../../format/comic.js';
+import { createObject, newId } from '../../format/comic.js';
 import { addAssetCommand } from '../../core/assetEdits.js';
 import { makePaperTransparent, paperToWhite } from './cleanup.js';
 import { checkPictureBytes, checkPictureFile } from './files.js';
@@ -24,6 +24,7 @@ import { guessKind, pictureStats, suggestName } from './smartImport.js';
 import { cropPixelsToCover } from './cropCover.js';
 import { backgroundProblem, removeBackground, trimTransparent } from '../mychars/background.js';
 import { addPictureCharacter } from '../mychars/save.js';
+import { cleanLabel, DEFAULT_POSE, pictureCharacter } from '../mychars/poses.js';
 import { saveToCast } from '../mychars/cast.js';
 import { castStoreFor, ensureMycharsStyles, openPictureStep } from '../mychars/index.js';
 import { cardModel, renderPasteCard } from './pasteCard.js';
@@ -1420,16 +1421,197 @@ async function changeKind(editor, record, kind) {
 
 /**
  * "🪄 Fix it": the guess was wrong in a way the chips cannot mend (the wizard
- * took the wrong part of the picture), so the paste comes out and My stuff
- * opens on the picture step with the same picture already loaded.
+ * took the wrong part of the picture), so My stuff opens on the picture step
+ * with the same picture already loaded.
+ *
+ * The pasted picture STAYS on the page while the step is open (piece R11): it
+ * used to be taken out first, so closing the step again left the panel empty.
+ * The card goes while the step is open and comes back, exactly as it was, when
+ * nothing was saved.
  * @param {import('../../core/editor.js').Editor} editor
  * @param {Pasted} record
  */
 async function fixIt(editor, record) {
-  if (!record) return;
-  const file = record.file;
-  if (!undoPaste(editor, record)) return;
-  await openPictureStep(editor, { file, mode: 'new' });
+  if (!record || !record.file) return;
+  const page = editor.currentPage;
+  const object = page ? page.objects.find((o) => o.id === record.id) : null;
+  if (!page || !object) return; // nothing on the page to fix
+  const before = objectState(object);
+  closeCard();
+  /** What this fix is about: the picture on the page when the step opened. */
+  const fixing = {
+    id: object.id,
+    pageId: page.id,
+    comic: editor.comic,
+    before,
+    characterId: before.type === 'character' ? before.characterId : '',
+    /** true once the step has used it (saved, or saved aside): no card back */
+    used: false,
+  };
+  await openPictureStep(editor, {
+    file: record.file,
+    mode: 'new',
+    fix: {
+      // The character this picture replaces keeps its own name in the field's
+      // clash check: a child asking for the same name is not a new character.
+      characterId: fixing.characterId,
+      replace: (props) => replacePasted(editor, fixing, props),
+      onClose: () => { if (!fixing.used) restoreCard(editor, record, fixing); },
+    },
+  });
+}
+
+/** What the child is told when the picture being fixed changed under it. */
+const FIX_CHANGED_TEXT = 'That picture changed while you were fixing it, so I left it alone. '
+  + 'Your new picture is saved as a new character too.';
+
+/** The words said when the picture really did go into the old one's place. */
+const FIXED_TEXT = '✅ The picture is fixed, in the same place.';
+
+/**
+ * The part of an object 🪄 Fix it cares about: if any of it is not the same
+ * when Save is pressed, the picture was changed (or deleted) meanwhile.
+ * @param {object} object
+ * @returns {Record<string, string | number>}
+ */
+function objectState(object) {
+  return {
+    type: object.type,
+    x: object.x,
+    y: object.y,
+    w: object.w,
+    h: object.h,
+    panelId: object.panelId === undefined ? null : object.panelId,
+    assetHash: object.assetHash || '',
+    characterId: object.characterId || '',
+    rotation: object.rotation || 0,
+    locked: object.locked === true,
+  };
+}
+
+/** Is this object exactly as it was when the step opened? */
+function sameState(object, before) {
+  if (!object || !before) return false;
+  const now = objectState(object);
+  return Object.keys(before).every((key) => now[key] === before[key]);
+}
+
+/**
+ * Put the paste card back after a 🪄 Fix it that was cancelled — ✖️ Close, Esc,
+ * ↩️ Back, another tab, a reload — so nothing at all changed. It comes back
+ * only for the picture it was about, still in its place and still the step
+ * that made it; otherwise it stays away rather than lie about the page.
+ * @param {import('../../core/editor.js').Editor} editor
+ * @param {Pasted} record
+ * @param {{ pageId: string, comic: object, before: object }} fixing
+ */
+function restoreCard(editor, record, fixing) {
+  if (editor.comic !== fixing.comic) return; // another comic: the card is old news
+  if (!pasteIsLast(editor, record)) return;
+  const page = editor.currentPage;
+  if (!page || page.id !== fixing.pageId) return;
+  const object = page.objects.find((o) => o.id === record.id);
+  if (!sameState(object, fixing.before)) return;
+  // refreshCard draws it again only while this picture is the selected one.
+  pasted = record;
+  shownSignature = null;
+  refreshCard(editor);
+}
+
+/**
+ * The picture the step just made goes into the place of the one 🪄 Fix it was
+ * opened for: the same panel, the same box, the same layer — as ONE undo step,
+ * so one Ctrl+Z brings the original paste back and one Ctrl+Y the fixed one
+ * (piece R11).
+ *
+ * A picture character is re-cut in place: the very same character and the very
+ * same object stay on the page, so nothing is orphaned and the child's name is
+ * kept. Anything else (a plain picture, a background) has its object swapped
+ * for the new character at the same index, which is the same layer.
+ *
+ * The picture being fixed is checked first: if it was changed or deleted while
+ * the step was open it is NOT overwritten, the new picture is saved the way My
+ * stuff saves one, and the plain words below say why.
+ * @param {import('../../core/editor.js').Editor} editor
+ * @param {{ id: string, pageId: string, comic: object, before: Record<string, unknown>,
+ *   characterId: string, used: boolean }} fixing
+ * @param {{ name: string, poseName: string, entry: { hash: string, mime: string,
+ *   width: number, height: number } }} props
+ * @returns {boolean} true when the original was replaced
+ */
+function replacePasted(editor, fixing, { name, poseName, entry }) {
+  fixing.used = true; // the step has done something either way: no card back
+  const comic = editor.comic;
+  const page = comic === fixing.comic && editor.currentPageId === fixing.pageId
+    ? comic.pages.find((p) => p.id === fixing.pageId)
+    : null;
+  const old = page ? page.objects.find((o) => o.id === fixing.id) : null;
+  if (!old || !sameState(old, fixing.before) || !entry || !entry.hash) {
+    // Changed, deleted, on another page or in another comic: never overwrite it.
+    tell(FIX_CHANGED_TEXT);
+    return false;
+  }
+  const pose = { name: cleanLabel(poseName) || DEFAULT_POSE, hash: entry.hash };
+  const character = fixing.characterId
+    ? comic.characters.find((c) => c.id === fixing.characterId)
+    : null;
+  if (character) {
+    // The same character re-cut: its other poses stay, its name is the one the
+    // child chose, and the object on the page is not touched at all.
+    const poses = Array.isArray(character.poses) ? character.poses : [];
+    const fresh = {
+      ...character,
+      name: cleanLabel(name) || character.name,
+      poses: [pose, ...poses.slice(1)],
+    };
+    editor.stack.sealLast();
+    editor.stack.transaction('fix picture', () => {
+      // The new picture's entry, the character and (only when the pose name
+      // changed) the object that shows it: ONE step.
+      editor.stack.execute(addAssetCommand(comic, entry));
+      editor.stack.execute(putCharacter(comic, fresh, 'fix picture'));
+      if (old.expression !== pose.name) {
+        editor.stack.execute(updateObject(comic, fixing.pageId, old.id, { expression: pose.name }, 'fix picture'));
+      }
+    });
+    editor.stack.sealLast();
+    editor.select([old.id]);
+    tell(FIXED_TEXT, false);
+    return true;
+  }
+  // A plain picture or a background: the new character takes its box, its
+  // panel and its place in the page's own order (the layer it had).
+  const made = pictureCharacter({
+    id: newId('char'),
+    name: cleanLabel(name) || undefined,
+    hash: entry.hash,
+    poseName: pose.name,
+  });
+  const object = createObject('character', {
+    characterId: made.id,
+    expression: made.poses[0].name,
+    x: old.x,
+    y: old.y,
+    w: old.w,
+    h: old.h,
+    panelId: old.panelId === undefined ? null : old.panelId,
+    rotation: old.rotation || 0,
+    flipX: old.flipX === true,
+    flipY: old.flipY === true,
+    locked: old.locked === true,
+  });
+  const at = page.objects.indexOf(old);
+  editor.stack.sealLast();
+  editor.stack.transaction('fix picture', () => {
+    editor.stack.execute(addAssetCommand(comic, entry));
+    editor.stack.execute(putCharacter(comic, made, 'fix picture'));
+    editor.stack.execute(removeObject(comic, fixing.pageId, old.id));
+    editor.stack.execute(addObject(comic, fixing.pageId, object, at));
+  });
+  editor.stack.sealLast();
+  editor.select([object.id]);
+  tell(FIXED_TEXT, false);
+  return true;
 }
 
 /**

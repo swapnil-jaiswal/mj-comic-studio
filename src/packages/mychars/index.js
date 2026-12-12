@@ -1354,8 +1354,14 @@ async function fromDrawing() {
  * @param {'new' | 'pose' | 'drawing' | 'object' | 'background'} mode
  * @param {object | null} character for mode 'pose'
  * @param {Blob} [startingBlob] for mode 'drawing' or 'object'
+ * @param {{ replace?: (props: { name: string, poseName: string, entry: object }) => Promise<boolean> | boolean,
+ *   onClose?: () => void, characterId?: string } | null} [fix] 🪄 Fix it only (piece
+ *   R11): `replace` puts this picture in the place of the one the step was
+ *   opened for and answers true when it did; `onClose` hears that the step has
+ *   gone; `characterId` is the character the picture replaces, so its own name
+ *   is not a clash.
  */
-function showPictureStep(mode, character = null, startingBlob = null) {
+function showPictureStep(mode, character = null, startingBlob = null, fix = null) {
   if (!current) return;
   const { editor, body, title, dialog } = current;
   releaseStep();
@@ -1699,7 +1705,10 @@ function showPictureStep(mode, character = null, startingBlob = null) {
       nameField.input.value = step.name;
     }
     if (mode === 'new') {
-      const problem = characterNameProblem(step.name, comic.characters);
+      const others = fix && fix.characterId
+        ? comic.characters.filter((c) => c.id !== fix.characterId)
+        : comic.characters;
+      const problem = characterNameProblem(step.name, others);
       if (problem) { say(problem); step.note = problem; nameField.input.focus(); return; }
     }
     if (mode === 'pose') {
@@ -1736,6 +1745,15 @@ function showPictureStep(mode, character = null, startingBlob = null) {
         return;
       }
       if (mode === 'new' || mode === 'drawing') {
+        // 🪄 Fix it (piece R11): the caller puts this very picture where the
+        // picture the step was opened for stands, in ONE undo step of its own.
+        // Only when it answers no — that picture was changed or deleted while
+        // the step was open — does the normal save below run, and the caller
+        // has already said in plain words why.
+        if (fix && await fix.replace({ name: step.name, poseName: step.poseName, entry })) {
+          closeDialog();
+          return;
+        }
         // The picture entry, the character and the object are ONE undo step.
         const object = addPictureCharacter(editor, {
           name: step.name, poseName: step.poseName, entry, ...(where ? { where } : {}),
@@ -1826,6 +1844,9 @@ function showPictureStep(mode, character = null, startingBlob = null) {
     step.image = null;
     step.blob = null;
     taps = tapHistory();
+    // 🪄 Fix it (piece R11): the caller hears that the step has gone, so a
+    // cancel can put its paste card back exactly as it was.
+    if (fix && typeof fix.onClose === 'function') fix.onClose();
   };
 
   if (startingBlob) {
@@ -1863,13 +1884,18 @@ registry.register({
  * Open 🧺 My stuff on the ➕ New character picture step, with a picture already
  * in it. The paste card's "🪄 Fix it" hands the picture it just pasted here, so
  * a guessed picture can be put right without choosing it again.
+ *
+ * `fix` is the one addition piece R11 needs: the caller's own way of putting
+ * that picture in place of the one on the page, and its word that the step has
+ * gone. Without it this is exactly the step it always was.
  * @param {import('../../core/editor.js').Editor} editor
- * @param {{ file?: Blob | null, mode?: 'new' | 'object' | 'background' }} [options]
+ * @param {{ file?: Blob | null, mode?: 'new' | 'object' | 'background',
+ *   fix?: { replace: Function, onClose?: Function, characterId?: string } | null }} [options]
  */
-export function openPictureStep(editor, { file = null, mode = 'new' } = {}) {
+export function openPictureStep(editor, { file = null, mode = 'new', fix = null } = {}) {
   if (!current || current.editor !== editor) openDialog(editor);
   if (!current) return;
-  showPictureStep(mode, null, file || null);
+  showPictureStep(mode, null, file || null, fix);
 }
 
 // 🎭 My cast's store, for the paste card's "🎭 Keep for other comics".
