@@ -27,9 +27,9 @@ import {
   START_WORDS,
   endCardActions,
   fullscreenPossible,
-  penNameOf,
   signatureWords,
 } from './theEnd.js';
+import { penNameOf } from '../captions/fancy/pen.js';
 import '../../ui/w2-R1.css';
 
 const STYLE_ID = 'export-style';
@@ -1047,6 +1047,9 @@ function openReader(editor) {
     if (busy) return;
     busy = true;
     printBtn.disabled = true;
+    // The print sheet stands beside the reader, not inside it, so full screen
+    // would leave it out of what is printed.
+    leaveFullscreen();
     const sheet = el('div', 'export-print-sheet');
     sheet.setAttribute('aria-hidden', 'true');
     let done = false;
@@ -1132,16 +1135,12 @@ function openReader(editor) {
    *
    * The autosave only writes a comic that was edited since it last saved, so a
    * comic a child made and only read would otherwise be gone the moment the next
-   * episode takes its place. `saveNewComic` is the app's own write-and-read-back
-   * (src/save/backup.js, through editor.services), so it either really is in My
-   * comics or nothing was changed.
+   * episode takes its place. When it cannot be saved this throws, and the next
+   * episode does not start.
    */
   async function keepThisComic() {
-    const services = editor.services;
-    if (!services) return;
-    if (typeof services.saveNow === 'function') await services.saveNow();
-    if (typeof services.saveNewComic !== 'function') return;
-    await services.saveNewComic(editor.comic);
+    const keep = editor.services && editor.services.keepOpenComic;
+    if (typeof keep === 'function') await keep();
   }
 
   async function makeEpisode() {
@@ -1179,7 +1178,7 @@ function openReader(editor) {
     // Nothing keeps running, and nothing is left behind on the screen.
     stopMotion();
     stopReveal();
-    closeCard();
+    cardOpen = false;
     card = null;
     motionHost.remove();
     revealHost.remove();
@@ -1241,7 +1240,10 @@ function openReader(editor) {
     showPage(index - 1);
   });
   nextBtn.addEventListener('click', goNext);
-  startBtn.addEventListener('click', () => showPage(0));
+  startBtn.addEventListener('click', () => {
+    closeCard();
+    showPage(0);
+  });
   if (canFullscreen) {
     onFullscreenChange();
     fullBtn.addEventListener('click', () => {
@@ -1268,6 +1270,7 @@ function openReader(editor) {
     }
   });
   wholeBtn.addEventListener('click', () => {
+    closeCard();
     whole = !whole;
     buildReveal(editor.comic.pages[index]);
     // Whole page: everything moves. Panel by panel: only the panels on screen.

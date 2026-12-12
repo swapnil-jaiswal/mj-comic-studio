@@ -1,9 +1,8 @@
 /**
  * The End card, and the reader's two new buttons (plan C1, C27, C10).
  *
- * Plain data and one optional hook, so it can all be checked without a browser:
- * what the card says, which buttons it offers, and the pen name (C13) the cover
- * may keep inside this comic.
+ * Plain data, so it can all be checked without a browser: what the card says and
+ * which buttons it offers.
  *
  * Every button on the card runs an action the app already has — Read again is
  * the reader's own first page, Print is the reader's own sheet of pictures,
@@ -23,9 +22,6 @@ export const START_WORDS = '⏮ From the start';
 /** What the full screen button says. */
 export const FULLSCREEN_WORDS = '⛶ Full screen';
 
-/** The most letters a pen name may have before it is cut short. */
-export const MAX_PEN_NAME = 20;
-
 /**
  * The buttons the card offers, top to bottom. `id` is what the reader acts on,
  * and `kind` picks one of the app's own button styles — the card adds no style
@@ -44,33 +40,13 @@ export function endCardActions({ phone = false } = {}) {
 }
 
 /**
- * The pen name this comic's cover asks to be signed with (plan C13), or '' when
- * there is none. This is the ONE optional hook the card reads it through: the
- * cover keeps the name inside this comic, so the card asks here and nowhere
- * else, and a comic without one shows no credit line at all.
- *
- * R12 owns where the name is stored. When that is reported, only the two lines
- * below change; nothing else in the reader has to know.
- * @param {object} [comic]
- * @returns {string}
- */
-export function penNameOf(comic) {
-  const own = comic && comic.penName;
-  const cover = comic && comic.cover && comic.cover.penName;
-  return String(own || cover || '');
-}
-
-/**
- * The card's one credit line: "By Robin", or nothing at all when the pen name
- * is empty. A long name is cut short, so the line always fits the card.
+ * The card's one credit line: "By Robin", or nothing at all without a pen name.
+ * The name is already one short line (captions/fancy/pen.js).
  * @param {string} [name]
  * @returns {string}
  */
 export function signatureWords(name) {
-  const clean = String(name === undefined || name === null ? '' : name).replace(/\s+/g, ' ').trim();
-  if (!clean) return '';
-  if (clean.length <= MAX_PEN_NAME) return `By ${clean}`;
-  return `By ${clean.slice(0, MAX_PEN_NAME - 1).trimEnd()}…`;
+  return name ? `By ${name}` : '';
 }
 
 /**

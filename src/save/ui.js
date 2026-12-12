@@ -635,9 +635,15 @@ export async function setupSaving(editor, store, { say, onSavers }) {
     discardBackup: (id) => store.delete(id),
     saveNow: () => (saver ? saver.flush() : Promise.resolve()),
     saveNewComic: (comic) => saveNewComic(store, comic),
-    openComic: async (id) => {
+    // The open comic, into My comics under its own id: a plain save that throws
+    // when it cannot be written. Never saveNewComic here: that one takes a
+    // failed save away again, which is right for a new copy only.
+    keepOpenComic: async () => {
       if (saver) await saver.flush();
       await store.save(editor.comic);
+    },
+    openComic: async (id) => {
+      await editor.services.keepOpenComic();
       const comic = await store.load(id);
       if (!comic) throw new Error('That comic is gone.');
       await store.save(comic, { takeOutOfBin: true });

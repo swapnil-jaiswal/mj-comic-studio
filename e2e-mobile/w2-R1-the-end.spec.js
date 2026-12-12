@@ -268,3 +268,50 @@ test('there is no Full screen button where the browser has none', async ({ page 
   await expect(reader.getByRole('button', { name: '✖ Close' })).toBeVisible();
   await expect(reader.getByRole('button', { name: NEXT_WORDS })).toBeVisible();
 });
+
+test('when this comic cannot be saved, no episode starts and the saved comic stays', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /Read my comic/ })).toBeVisible({ timeout: 20000 });
+  await page.locator('.page-add').click();
+  await expect(page.locator('.page-thumb')).toHaveCount(4);
+  await page.waitForTimeout(2500); // the autosave waits a second after the last change
+  await page.locator('#my-comics').click();
+  const row = page.getByText(/JJ and Mikey · open now/);
+  await expect(row).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: /Read my comic/ }).click();
+  const reader = page.locator('.export-reader');
+  await (await readToTheEnd(reader)).click();
+  // A full disk: every write to the browser's store is refused.
+  await page.evaluate(() => {
+    globalThis.__put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); };
+  });
+  await reader.locator('.export-reader-end').getByRole('button', { name: '✨ Make another episode' }).click();
+  await page.locator('dialog.export-dialog').getByRole('button', { name: '✨ Yes, start it' }).click();
+  await expect(reader.getByText(/the new episode did not start/)).toBeVisible();
+  await expect(page.locator('.page-thumb')).toHaveCount(4);
+
+  // The comic saved before is still there after a fresh start.
+  await page.evaluate(() => { IDBObjectStore.prototype.put = globalThis.__put; });
+  await page.reload();
+  // (The sample has 3 pages: 4 is the stored comic, opened again.)
+  await expect(page.locator('.page-thumb')).toHaveCount(4);
+});
+
+test('the card signs the comic with its pen name, and From the start shuts it', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#tools button[data-tool="caption"]').click();
+  await page.locator('.captions-style').getByRole('button', { name: 'Fancy title' }).click();
+  const pen = page.getByLabel('Your pen name');
+  await pen.fill('Captain Ink');
+  await pen.press('Enter');
+  await page.getByRole('button', { name: /Read my comic/ }).click();
+  const reader = page.locator('.export-reader');
+  await (await readToTheEnd(reader)).click();
+  await expect(reader.locator('.export-end-by')).toHaveText('By Captain Ink');
+  await reader.getByRole('button', { name: '⏮ From the start' }).click();
+  await expect(reader.locator('.export-reader-end')).toHaveCount(0);
+  await expect(reader.locator('.export-reader-count')).toHaveText(/^Page 1 /);
+});

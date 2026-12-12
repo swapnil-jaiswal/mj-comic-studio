@@ -12,11 +12,9 @@ import {
   END_HEADING,
   END_WORDS,
   FULLSCREEN_WORDS,
-  MAX_PEN_NAME,
   START_WORDS,
   endCardActions,
   fullscreenPossible,
-  penNameOf,
   signatureWords,
 } from '../src/packages/export/theEnd.js';
 
@@ -49,35 +47,11 @@ describe('The End card', () => {
   });
 });
 
-describe('the pen name (C13), through one optional hook', () => {
-  it('is nothing at all when the comic has none', () => {
-    expect(penNameOf({})).toBe('');
-    expect(penNameOf(undefined)).toBe('');
-    expect(signatureWords(penNameOf({}))).toBe('');
-  });
-
-  it('is read from the comic, or from its cover', () => {
-    expect(penNameOf({ penName: 'Robin' })).toBe('Robin');
-    expect(penNameOf({ cover: { penName: 'Robin' } })).toBe('Robin');
-    // The comic's own name wins if both are there.
-    expect(penNameOf({ penName: 'Robin', cover: { penName: 'Someone else' } })).toBe('Robin');
-  });
-
-  it('is one plain credit line, and nothing when it is empty or only spaces', () => {
+describe('the pen name (C13)', () => {
+  it('is one plain credit line, and no line at all without a name', () => {
     expect(signatureWords('Robin')).toBe('By Robin');
-    expect(signatureWords('  Robin   the   Brave ')).toBe('By Robin the Brave');
     expect(signatureWords('')).toBe('');
-    expect(signatureWords('   ')).toBe('');
     expect(signatureWords(undefined)).toBe('');
-  });
-
-  it('is cut short so the longest name still fits the card', () => {
-    const long = 'Bartholomew Featherstonehaugh';
-    const line = signatureWords(long);
-    expect(line.startsWith('By ')).toBe(true);
-    expect(line.endsWith('…')).toBe(true);
-    // Never longer than the limit, plus the two letters of "By" and the dot dot.
-    expect(line.length).toBeLessThanOrEqual(3 + MAX_PEN_NAME);
   });
 });
 
