@@ -175,9 +175,10 @@ describe('on a phone the strip is a tray that opens from the Pages button', () =
     expect(el.querySelector('.pages-head')).toBeNull();
     expect(el.querySelector('.pages-done')).toBeNull();
     expect(el.querySelector('.pages-count')).toBeNull();
-    // The same five buttons, in the same order, with the same labels.
+    // The same five buttons, in the same order. C3 (owner-approved) put the
+    // direction on the two arrows' faces; the spoken names did not change.
     const labels = [...el.querySelectorAll('button')].map((b) => b.textContent.trim());
-    expect(labels).toEqual(['1', '2', '3', '➕ Page', '📄 Copy page', '⬅️', '➡️', '🗑️']);
+    expect(labels).toEqual(['1', '2', '3', '➕ Page', '📄 Copy page', '⬅️ Move', 'Move ➡️', '🗑️']);
   });
 });
 

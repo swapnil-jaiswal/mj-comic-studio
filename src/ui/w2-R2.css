@@ -1,0 +1,49 @@
+/* C3: the laptop page strip (src/canvas/pageStrip.js).
+ *
+ * The strip used to be one scrolling row: thumbnails and then ➕ Page, Copy,
+ * the two arrows and 🗑️, all in the same scroller. From about eleven pages the
+ * buttons sat off the right-hand edge and slid further away with every page the
+ * child added, so the way to change a page disappeared exactly when a comic
+ * grew. Now the pictures scroll on their own and those buttons are pinned at
+ * the right-hand end of the strip, always in the same place.
+ *
+ * A phone is not this: its tray is a grid in src/ui/mobile-pages.css, and every
+ * rule here sits inside the laptop's query -- the exact complement of
+ * PHONE_QUERY in src/canvas/pageStrip.js and of mobile-pages.css's own
+ * `(max-width: 700px), (max-height: 500px)`. So the tray is untouched.
+ *
+ * Layout only: no new colour, border, shadow or font, and every button keeps
+ * the size and the classes it had.
+ */
+
+@media (min-width: 700.02px) and (min-height: 500.02px) {
+  /* The strip keeps its own row; the scrolling happens in the box below, so
+     the buttons are never in the scrollport. */
+  #pages.pages { overflow-x: hidden; }
+
+  /* Only the pictures scroll, exactly as the row used to: same gap, same
+     4.6rem buttons, same height from the strip. */
+  #pages.pages .pages-scroll {
+    display: flex;
+    gap: 0.5rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  /* ➕ Page, Copy, the arrows and 🗑️: pinned at the right-hand end.
+     `--w2-R2-note` is the room the app's message line needs when it is on
+     screen over the strip's right-hand end (src/canvas/pageStrip.js watches
+     it), so the buttons stand beside a message instead of under it. */
+  #pages.pages .pages-pinned {
+    display: flex;
+    gap: 0.5rem;
+    flex: none;
+    margin-right: var(--w2-R2-note, 0px);
+  }
+
+  /* The gap above already separates the buttons from the pictures: the
+     adder's own left margin would inset it inside its new row instead. */
+  #pages.pages .pages-pinned .page-add { margin-left: 0; }
+}
