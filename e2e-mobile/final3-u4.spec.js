@@ -99,7 +99,11 @@ test.describe('the "This thing" panel at 1366x768', () => {
 
     expect(await barOrder(page)).toEqual([
       '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete',
-      '↔️ Flip', '↕️ Upside-down', '🔄 Turn', 'turn-pad', '➕ Bigger', '➖ Smaller', 'move',
+      '↔️ Flip', '↕️ Upside-down', '🔄 Turn', 'turn-pad', '➕ Bigger', '➖ Smaller',
+      // C20: offered last, and only while something is really underneath; this
+      // page's sticker lies on its panel's colour, which is not a thing to pick.
+      '🔎 Pick underneath', 'objects-under',
+      'move',
     ]);
 
     // No row has a heading of its own: "Layers" is gone from the panel.

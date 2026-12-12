@@ -28,6 +28,9 @@ import {
 } from './turns.js';
 // F3: 🎬 Move opens the picture tiles; ▶ Try it plays the page's moves once.
 import { buildMoveTiles, tryIt as tryMoveTiles } from './moveBar.js';
+// C20: 🔎 Pick underneath lists what the chosen thing is lying on, so the child
+// can reach something the page will not let them click (see underneath.js).
+import { mountUnderneath } from './underneath.js';
 // The "Add a pose" line asks the character request to open with a pose set, so
 // this package never imports the aipicture dialog itself.
 import { ADD_POSE_LINE, SIDE_POSE, askForPose } from '../aipicture/poseRequest.js';
@@ -615,6 +618,13 @@ export function setup(editor) {
   const smallerButton = addButton('➖ Smaller', () => sizeSelection(-1));
   smallerButton.title = 'Make the sticker smaller';
   smallerButton.setAttribute('aria-label', 'Make the sticker smaller');
+  // C20: 🔎 Pick underneath, the last of the buttons: it is offered only while
+  // one thing that can hide another is chosen, and only when something really
+  // is underneath it (refresh() and underneath.js decide). Its list goes right
+  // under it, and 🎬 Move stays the last row of the panel.
+  const underneathButton = addButton('🔎 Pick underneath', () => underneath.toggle());
+  underneathButton.hidden = true;
+  const underneath = mountUnderneath({ editor, button: underneathButton });
 
   /**
    * The Turn pad: the hint line first ("Tilt the cutout"), then one labelled
@@ -866,6 +876,8 @@ export function setup(editor) {
   /** Show, hide and label the bar from the current selection. */
   function refresh() {
     const chosen = selected();
+    // C20: is anything lying under the chosen thing? (nothing chosen: away it goes)
+    underneath.refresh();
     if (chosen.length === 0) {
       bar.hidden = true;
       return;
@@ -902,7 +914,13 @@ export function setup(editor) {
   /** Ctrl+C, Ctrl+V and Ctrl+D, guarded like the shortcuts in src/main.js. */
   function onKeyDown(event) {
     if (keysBlocked(event.target)) return;
-    // Escape closes the Turn pop-up, as every other small panel does.
+    // Escape closes the Turn pop-up, as every other small panel does. The
+    // "Pick underneath" list is the nearer thing first: it was opened last.
+    if (event.key === 'Escape' && underneath.isOpen()) {
+      event.preventDefault();
+      underneath.close();
+      return;
+    }
     if (event.key === 'Escape' && !turnPop.hidden) {
       event.preventDefault();
       setTurnOpen(false);
@@ -1042,6 +1060,7 @@ export function setup(editor) {
       stageEl.removeEventListener('zoom-changed', follow);
     }
     if (docked) docked.remove();
+    underneath.destroy(); // stops any little picture still being drawn
     bar.remove();
   };
 }
