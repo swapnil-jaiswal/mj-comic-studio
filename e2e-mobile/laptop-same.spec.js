@@ -298,6 +298,9 @@ function approvedChangeIsNew() {
 async function picture(page) {
   const hidden = ['.topbar-actions', ...(approvedChangeIsNew() ? CHANGED_PARTS : [])];
   await page.addStyleTag({ content: `${hidden.join(', ')} { visibility: hidden !important; }` });
+  // The click that opened this state rests where its tool was, and a tool may
+  // have moved a row: park the mouse, so neither side shows a hover.
+  await page.mouse.move(0, 0);
   return page.screenshot({ animations: 'disabled', caret: 'hide' });
 }
 

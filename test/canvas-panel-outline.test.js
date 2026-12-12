@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createComic, createObject } from '../src/format/comic.js';
 import { targetFrame } from '../src/core/placeInPanel.js';
 import { effectivePanels } from '../src/packages/panels/effective.js';
-import { forgetPanels, rememberedPanel } from '../src/packages/images/paste.js';
+import { forgetPanels, nextPanel, rememberPanel, rememberedPanel } from '../src/packages/images/paste.js';
 import { OUTLINE_COLOUR, OUTLINE_WIDTH, PanelOutline, drawingNow, noteTap, outlineFrame, screenBox } from '../src/canvas/panelOutline.js';
 
 /** A comic whose one page has two real panels, side by side. */
@@ -104,9 +104,9 @@ describe('which panel the line goes round', () => {
     const { comic, page } = twoPanels();
     const editor = { comic, currentPage: page, currentPageId: page.id };
     noteTap(editor, { x: 600, y: 300 });
-    expect(outlineFrame(comic, page, { rememberedId: rememberedPanel(page.id) }).id).toBe('panel_b');
+    expect(outlineFrame(comic, page, { rememberedId: nextPanel(page.id) }).id).toBe('panel_b');
     noteTap(editor, { x: 100, y: 300 });
-    expect(outlineFrame(comic, page, { rememberedId: rememberedPanel(page.id) }).id).toBe('panel_a');
+    expect(outlineFrame(comic, page, { rememberedId: nextPanel(page.id) }).id).toBe('panel_a');
   });
 
   it('names nothing once the remembered panel is gone', () => {
@@ -134,7 +134,7 @@ describe('which panel the line goes round', () => {
     const last = frames[frames.length - 1];
     expect(last.id).toBeNull();
     noteTap({ comic, currentPage: page, currentPageId: page.id }, { x: last.x + last.w / 2, y: last.y + last.h / 2 });
-    const rememberedId = rememberedPanel(page.id);
+    const rememberedId = nextPanel(page.id);
     expect(outlineFrame(comic, page, { rememberedId })).toEqual(last);
     expect(targetFrame(comic, page, { rememberedId })).toEqual(last);
   });
@@ -143,6 +143,19 @@ describe('which panel the line goes round', () => {
 describe('a tap', () => {
   beforeEach(() => forgetPanels());
 
+  it('never takes a picture away from the panel it was asked for', () => {
+    const { comic, page } = twoPanels();
+    const editor = { comic, currentPage: page, currentPageId: page.id };
+    rememberPanel(page.id, 'panel_b');
+    noteTap(editor, { x: 100, y: 300 });
+    expect(nextPanel(page.id)).toBe('panel_b');
+    expect(outlineFrame(comic, page, { rememberedId: nextPanel(page.id) }).id).toBe('panel_b');
+    expect(rememberedPanel(page.id)).toBe('panel_b');
+    // Asked for the whole page: the place is the app's own choice, and no line.
+    rememberPanel(page.id, null);
+    expect(nextPanel(page.id)).toBeNull();
+  });
+
   it('in the margin changes nothing, and a bad point is ignored', () => {
     const { comic, page } = twoPanels();
     const editor = { comic, currentPage: page, currentPageId: page.id };
@@ -150,7 +163,7 @@ describe('a tap', () => {
     noteTap(editor, { x: 2, y: 2 });
     noteTap(editor, null);
     noteTap(editor, { x: 'left', y: 2 });
-    expect(rememberedPanel(page.id)).toBe('panel_b');
+    expect(nextPanel(page.id)).toBe('panel_b');
   });
 });
 

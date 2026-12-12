@@ -253,3 +253,47 @@ test('with nothing chosen, a new caption goes into the panel the line names', as
   const doc = await comicDoc(page);
   expect(doc.pages[index].objects.at(-1).panelId).toBe(bottom.id);
 });
+
+test('a picture asked for one panel still lands there after a tap in another', async ({ page }) => {
+  await page.context().route('https://chatgpt.com/**', (route) => route.fulfill({
+    status: 200, contentType: 'text/html', body: '<p>stub</p>',
+  }));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const { panels, index } = await twoPanelPage(page);
+  const [top, bottom] = panels;
+
+  // Copy a request for the lower panel.
+  await page.locator('#tools button[data-tool="ai-picture"]').click();
+  const dialog = page.getByRole('dialog', { name: 'Make with ChatGPT' });
+  await dialog.locator('.aipic-card', { hasText: 'A scene' }).click();
+  await dialog.getByRole('button', { name: '🏞️ A place' }).click();
+  await dialog.getByRole('button', { name: '2', exact: true }).click();
+  const popup = page.waitForEvent('popup');
+  await dialog.getByRole('link', { name: /Copy and open ChatGPT/ }).click();
+  await (await popup).close();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  // Tap the upper panel: the line keeps showing where the next paste goes.
+  const box = await page.locator('#stage canvas.upper-canvas').boundingBox();
+  await page.mouse.click(box.x + top.x + top.w * 0.9, box.y + top.y + top.h * 0.5);
+  await drawn(page);
+  expect(panelOf(await blueLine(page), panels)?.id).toBe(bottom.id);
+
+  // Ctrl+V a picture: it lands in the panel it was asked for.
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 400;
+    c.height = 300;
+    const g = c.getContext('2d');
+    g.fillStyle = '#3366ff';
+    g.fillRect(0, 0, 400, 300);
+    const blob = await new Promise((done) => { c.toBlob(done, 'image/png'); });
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo paste picture');
+  const doc = await comicDoc(page);
+  expect(doc.pages[index].objects.at(-1).panelId).toBe(bottom.id);
+});

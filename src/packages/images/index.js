@@ -18,7 +18,7 @@ import { addAssetCommand } from '../../core/assetEdits.js';
 import { makePaperTransparent, paperToWhite } from './cleanup.js';
 import { checkPictureBytes, checkPictureFile } from './files.js';
 import { fitInside, placeOnPage } from './resize.js';
-import { hasAppMarker, objectsFallbackPasted, pastePlace, rememberedPanel } from './paste.js';
+import { hasAppMarker, objectsFallbackPasted, pastePlace, nextPanel } from './paste.js';
 import { placement, backIndex } from '../../core/placeInPanel.js';
 import { guessKind, pictureStats, suggestName } from './smartImport.js';
 import { cropPixelsToCover } from './cropCover.js';
@@ -1103,7 +1103,7 @@ async function pasteFromClipboard(editor, file, point = null, wanted = null) {
   const where = {
     point,
     selected: page.objects.filter((object) => editor.selection.includes(object.id)),
-    rememberedId: rememberedPanel(pageId),
+    rememberedId: nextPanel(pageId),
   };
   /** The checked reason the picture was refused, shown instead of a general line. */
   let reason = null;

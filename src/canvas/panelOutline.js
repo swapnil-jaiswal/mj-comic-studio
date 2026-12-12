@@ -18,7 +18,7 @@
  */
 import { effectivePanels } from '../packages/panels/effective.js';
 import { frameAt } from '../core/placeInPanel.js';
-import { panelForPaste, panelKey, rememberPanel } from '../packages/images/paste.js';
+import { panelForPaste, tapPanel } from '../packages/images/paste.js';
 
 /** The blue of a chosen thing (canvas/page.js): no new colour is invented. */
 export const OUTLINE_COLOUR = '#2f6fdf';
@@ -50,9 +50,9 @@ export function drawingNow() {
  * The frame the blue line goes round, or null when nothing names one.
  *
  * It is panelForPaste's own answer (images/paste.js), the one a pasted
- * background and a new caption use: the panel of the one chosen thing, else the
- * panel remembered for this page (the panel last tapped, or the one the AI
- * picture dialog asked for). With neither there is no line, and a remembered
+ * background and a new caption use: the panel of the one chosen thing, else
+ * nextPanel (the panel the last copied request was for, else the one last
+ * tapped). With neither there is no line, and a remembered
  * panel that is no longer on the page names nothing.
  *
  * @param {object} comic
@@ -66,9 +66,9 @@ export function outlineFrame(comic, page, { selected = [], rememberedId = null }
 
 /**
  * The child tapped the page at `point`: the panel under the finger is the panel
- * the next thing goes into, so it becomes the panel remembered for this page -
- * the same memory the AI picture dialog keeps (images/paste.js). A tap in the
- * margin names no panel and changes nothing.
+ * the next thing goes into, unless a request was copied for this page
+ * (images/paste.js nextPanel). A tap in the margin names no panel and changes
+ * nothing.
  *
  * @param {import('../core/editor.js').Editor} editor
  * @param {{ x: number, y: number } | null | undefined} point  page units
@@ -77,7 +77,7 @@ export function noteTap(editor, point) {
   const page = editor && editor.comic ? editor.currentPage : null;
   if (!page) return;
   const frame = frameAt(effectivePanels(editor.comic, page), point);
-  if (frame) rememberPanel(editor.currentPageId, panelKey(frame));
+  if (frame) tapPanel(editor.currentPageId, frame);
 }
 
 /**

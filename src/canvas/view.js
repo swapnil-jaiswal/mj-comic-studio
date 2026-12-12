@@ -12,7 +12,7 @@ import { ensureFonts } from '../core/fonts.js';
 import { buildDecorations, buildObject, updateObject, geometryPatch, renderContext } from './page.js';
 import { StageGestures, backingPixelRatio, isTouchScreen } from './gestures.js';
 import { PanelOutline, drawingNow, noteTap, outlineFrame } from './panelOutline.js';
-import { rememberedPanel } from '../packages/images/paste.js';
+import { NEXT_PANEL_EVENT, nextPanel } from '../packages/images/paste.js';
 import { continuedPanelIds, markPlace } from '../packages/aipicture/continuity/mark.js';
 
 /** Zoom steps, as multiples of "fit the page on screen". */
@@ -77,6 +77,8 @@ export class CanvasView {
     this.canvas.on('mouse:down', (opt) => this.onTap(opt));
     /** The blue line round the panel the next thing goes into. */
     this.panelOutline = new PanelOutline(this.canvas, () => this.outlineFrameNow());
+    // A tap, or a request copied for another panel: the line follows at once.
+    document.addEventListener(NEXT_PANEL_EVENT, () => this.panelOutline.refresh());
     // The line goes while a drawing tool owns the page, and comes back when the
     // child is done. The drawing package says so with one class on the body.
     if (typeof MutationObserver === 'function') {
@@ -409,7 +411,7 @@ export class CanvasView {
     const chosen = new Set(this.editor.selection);
     return outlineFrame(comic, page, {
       selected: page.objects.filter((o) => chosen.has(o.id)),
-      rememberedId: rememberedPanel(this.editor.currentPageId),
+      rememberedId: nextPanel(this.editor.currentPageId),
     });
   }
 
@@ -426,7 +428,6 @@ export class CanvasView {
     // selection then: the tap is not what names a panel.
     if (opt && opt.target) return;
     noteTap(this.editor, opt && opt.scenePoint);
-    this.panelOutline.refresh();
   }
 
   /** @param {string[]} ids */

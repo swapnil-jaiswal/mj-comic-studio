@@ -34,7 +34,7 @@ import {
 import { chooseInk } from './contrast.js';
 import { effectivePanels, frameOf } from '../panels/effective.js';
 import { readingOrder } from '../publish/panelOrder.js';
-import { panelForPaste, rememberedPanel } from '../images/paste.js';
+import { nextPanel, panelForPaste } from '../images/paste.js';
 import { buildFancyParts, fancyFontReady } from './fancy/render.js';
 import { mountFancyPanel } from './fancy/panel.js';
 import { coverTitleObjects } from './fancy/cover.js';
@@ -794,7 +794,7 @@ function snapFrame(editor, object) {
 
 /**
  * The frame a new caption starts in: the panel of the one selected thing, else
- * the panel last tapped (the blue line's), else the page's first panel in reading order, else the page inside its margin.
+ * the panel the next paste goes into (the blue line's), else the page's first panel in reading order, else the page inside its margin.
  *
  * The frames are effectivePanels' - the ones the child can see and the editor
  * lays objects out in - so a new caption is born inside a panel and not on the
@@ -813,9 +813,9 @@ function startFrame(editor) {
   const one = oneSelected(editor);
   let at = one && one.panelId ? frames.findIndex((frame) => frame.id === one.panelId) : -1;
   if (at < 0 && one) at = frameOf(one, frames);
-  // Else the panel last tapped: the one the blue line goes round.
+  // Else the panel the next paste goes into: the one the blue line goes round.
   if (at < 0) {
-    at = frames.indexOf(panelForPaste({ panels: frames }, one ? [one] : [], rememberedPanel(editor.currentPageId)));
+    at = frames.indexOf(panelForPaste({ panels: frames }, one ? [one] : [], nextPanel(editor.currentPageId)));
   }
   if (at < 0) at = readingOrder(frames)[0];
   return frames[at >= 0 ? at : 0];
