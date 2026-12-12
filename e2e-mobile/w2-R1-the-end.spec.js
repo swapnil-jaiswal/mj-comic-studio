@@ -296,7 +296,7 @@ test('when this comic cannot be saved, no episode starts and the saved comic sta
   // The comic saved before is still there after a fresh start.
   await page.evaluate(() => { IDBObjectStore.prototype.put = globalThis.__put; });
   await page.reload();
-  // (The sample has 3 pages: 4 is the stored comic, opened again.)
+  await page.getByRole('button', { name: 'Yes, open it' }).click();
   await expect(page.locator('.page-thumb')).toHaveCount(4);
 });
 
