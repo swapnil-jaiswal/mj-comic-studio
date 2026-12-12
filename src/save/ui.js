@@ -8,6 +8,10 @@ import { writeComicFile, readComicFile, comicFileName, discardPicturesWrittenBy 
 import {
   autoSave, prepareImport, renameComic, binCheckStep, BIN_DAYS, MAX_TITLE_CHARS, ComicStore,
 } from './projects.js';
+// The small page-1 picture and the page count each saved comic's row shows
+// (plan C6). The picture is drawn here, after a save has committed, and kept on
+// this device only.
+import { createComicPictures, pageCountText } from './comicThumb.js';
 import { keepCopy, saveNewComic } from './backup.js';
 import { setupDrive } from './drive/ui.js';
 import { createOpenComics } from './openComics.js';
@@ -641,6 +645,13 @@ export async function setupSaving(editor, store, { say, onSavers }) {
     },
   });
 
+  // The small page-1 picture each row of 📚 My comics shows (plan C6). It is
+  // handed to the store here because this is the first place that has both the
+  // store and the editor's pictures to draw with: every save from now on — an
+  // auto-save, a rename, a Drive write-back — makes one AFTER its row is
+  // written, one at a time, and no save ever waits for it (comicThumb.js).
+  store.pictures = createComicPictures({ store, assets: editor.assets });
+
   const startAnswer = await offerRecovery(editor, store, say);
 
   // From here on, this window says which comic it has open, so the bin in
@@ -746,9 +757,9 @@ function chooserIn(dialog, before, options = {}) {
 }
 
 /**
- * The little bit of layout the saved-comic rows need: the comic's own button
- * takes the width it can, and ✏️ Rename sits at the right of its row. It is
- * added once, the same way the shape chooser adds its own look.
+ * The little bit of layout the saved-comic rows need: the comic's picture, name
+ * and page count take the width they can, and ✏️ Rename sits at the right of its
+ * row. It is added once, the same way the shape chooser adds its own look.
  */
 const ROW_STYLE_ID = 'comic-row-style';
 function addRowStyle() {
@@ -761,9 +772,26 @@ function addRowStyle() {
    squeezing the name into one letter a line: every button keeps its words and
    its 44 px, and the name gets a line of its own. */
 .comic-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.4rem; }
-.comic-row > .comic-open, .comic-row > .comic-now { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.comic-row > .comic-now { align-self: center; font-weight: bold; text-align: left; }
+.comic-row > .comic-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.comic-row > .comic-main > .comic-open { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.comic-row > .comic-main > .comic-now { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: bold; text-align: left; }
 .comic-row > .comic-rename, .comic-row > .comic-bin { flex: 0 0 auto; min-height: 44px; }
+
+/* The comic's own page-1 picture (plan C6), and the empty box that keeps its
+   room until it is made: the box is the same size either way, so the rows never
+   jump as the pictures arrive. It is only a picture beside the comic's name, so
+   it takes no focus and no 44 px target.
+   The edge is the app's own: the 2 px ink border every page thumbnail and button
+   already has (src/ui/app.css .page-thumb), so a picture of a blank page still
+   reads as a page instead of as an empty space, and the box that waits for one
+   matches it exactly. The inside is the page colour the app already has. */
+.comic-row > .comic-pic { flex: 0 0 auto; width: 2.4rem; height: 3rem; display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 6px; background: var(--panel); overflow: hidden; }
+.comic-row > .comic-pic > img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.comic-row > .comic-pic > .comic-thumb-none { width: 100%; height: 100%; background: var(--bg); }
+
+/* How many pages the comic has: "1 page", "4 pages". A quiet line under the
+   name, the same size as the bin's own small print. */
+.comic-row .comic-pages { font-size: 0.85em; }
 
 /* My comics on a phone is one long page that scrolls, in the order a child
    reads it: the shape cards, the name, the list, the Drive block. Squeezed into
@@ -1598,6 +1626,20 @@ function setupMyComics(editor, store, saver, say, openComics) {
   const bin = makeBinSection(list);
 
   /**
+   * The small page-1 pictures: made after a save, and filled in one at a time
+   * while this list is open (comicThumb.js). A store that was handed no pictures
+   * service (a test's, or a page that never got that far) simply shows the empty
+   * boxes and the page counts.
+   */
+  const pictures = store.pictures || null;
+  /**
+   * The saved comics on screen right now, newest first: the list the pictures
+   * are filled in for. refreshLists sets it as it builds the rows.
+   * @type {import('./projects.js').SavedEntry[]}
+   */
+  let shown = [];
+
+  /**
    * True from the moment a bin button is pressed until its comic is really in
    * the bin (or the child cancels). A second press in that time does nothing:
    * a double tap must not ask the question twice, and must never bin twice
@@ -2196,10 +2238,60 @@ function setupMyComics(editor, store, saver, say, openComics) {
   }
 
   /**
-   * One saved comic's row: its name (or "open now"), then ✏️ Rename and 🗑️ Bin.
+   * The small page-1 picture of a saved comic, in the box that always holds its
+   * place (plan C6).
+   *
+   * The box is there whether the picture is or not, so the rows do not jump when
+   * the pictures arrive, and a comic saved before pictures existed looks the
+   * same as one whose picture has not been drawn yet. The picture is alt="" on
+   * purpose: the comic's own name is right beside it, and a picture that said
+   * the same thing again would be read out twice.
+   * @param {{ id: string, picture?: string }} entry
+   * @returns {HTMLElement}
+   */
+  function pictureSlot(entry) {
+    const slot = document.createElement('span');
+    slot.className = 'comic-pic';
+    // The row this box belongs to, so a picture made while the list is open can
+    // be put in it without building the whole list again.
+    slot.setAttribute('data-comic', entry.id);
+    putPicture(slot, entry.picture || '');
+    return slot;
+  }
+
+  /**
+   * A picture in a box: the picture when there is one, and the empty box that
+   * keeps its room when there is not.
+   * @param {HTMLElement} slot
+   * @param {string} url
+   */
+  function putPicture(slot, url) {
+    const picture = slot.querySelector('img');
+    const waiting = slot.querySelector('.comic-thumb-none');
+    if (!url) {
+      if (!waiting && !picture) {
+        const empty = document.createElement('span');
+        empty.className = 'comic-thumb-none';
+        slot.append(empty);
+      }
+      return;
+    }
+    if (waiting) waiting.remove();
+    const image = picture || document.createElement('img');
+    if (!picture) {
+      image.className = 'comic-thumb';
+      image.alt = '';
+      slot.append(image);
+    }
+    if (image.src !== url) image.src = url;
+  }
+
+  /**
+   * One saved comic's row: its page-1 picture and page count, its name (or
+   * "open now"), then ✏️ Rename and 🗑️ Bin.
    * Built and handed back, not put on the page: the list swaps its rows in one
    * go (refreshLists), so it is never empty while the store is read.
-   * @param {{ id: string, title?: string }} entry
+   * @param {{ id: string, title?: string, pageCount?: number, picture?: string }} entry
    * @returns {HTMLDivElement}
    */
   function savedRow(entry) {
@@ -2208,6 +2300,13 @@ function setupMyComics(editor, store, saver, say, openComics) {
     const isOpen = entry.id === editor.comic.id;
     const row = document.createElement('div');
     row.className = 'comic-row';
+    row.append(pictureSlot(entry));
+
+    // The name and the page count sit in one column beside the picture, so the
+    // row reads "picture, then what it is". Neither is inside the other: the
+    // open button and the "open now" line say exactly what they said before.
+    const main = document.createElement('div');
+    main.className = 'comic-main';
 
     /** The row's own text: the open comic's name, or its "open" button. */
     /** @type {HTMLElement} */
@@ -2216,7 +2315,7 @@ function setupMyComics(editor, store, saver, say, openComics) {
       const now = document.createElement('span');
       now.className = 'comic-now';
       now.textContent = `📖 ${entry.title || 'Untitled comic'} · open now`;
-      row.append(now);
+      main.append(now);
       label = now;
     } else {
       const open = document.createElement('button');
@@ -2232,9 +2331,16 @@ function setupMyComics(editor, store, saver, say, openComics) {
           say('That comic could not be opened.', { sticky: true });
         }
       });
-      row.append(open);
+      main.append(open);
       label = open;
     }
+
+    // "1 page" / "4 pages", from the count the store keeps beside the comic.
+    const count = document.createElement('span');
+    count.className = 'comic-pages';
+    count.textContent = pageCountText(entry.pageCount);
+    main.append(count);
+    row.append(main);
 
     // ✏️ Rename asks for the new name in the app's own small dialog, then
     // saves the comic under it (projects.js renameComic). The row shows the
@@ -2267,6 +2373,38 @@ function setupMyComics(editor, store, saver, say, openComics) {
   }
 
   /**
+   * Make the pictures the rows on screen are still missing, one at a time, while
+   * 📚 My comics is open (plan C6). A comic saved before pictures existed has
+   * none, and waiting for its next save would leave its row empty for ever.
+   *
+   * Nothing in here writes `savedAt` or `updatedAt`: the list keeps its order,
+   * the comic does not look newer to Drive, and the pass stops the moment the
+   * list closes. Each picture goes into its own row as it arrives, so the list is
+   * never built again (the focus and the words on screen stay put).
+   * @param {import('./projects.js').SavedEntry[]} entries the rows on screen
+   */
+  function fillPictures(entries) {
+    if (!pictures || !entries.length) return;
+    Promise.resolve(pictures.fill(entries, {
+      keepGoing: () => dialog.open,
+      onPicture: (id, url) => showPicture(id, url),
+    })).catch((e) => console.warn('The comic pictures were not all made:', e));
+  }
+
+  /**
+   * Put a picture into the row it was made for, without building the list again.
+   * @param {string} id
+   * @param {string} url
+   */
+  function showPicture(id, url) {
+    if (!url) return;
+    for (const slot of list.querySelectorAll('.comic-pic')) {
+      if (slot.getAttribute('data-comic') !== id) continue;
+      putPicture(/** @type {HTMLElement} */ (slot), url);
+    }
+  }
+
+  /**
    * Build the saved-comic list and the bin from the store. Called when My
    * comics opens and after every change to either, so the two always agree.
    * @param {boolean} [clockWrong] what this open made of the laptop's clock; it
@@ -2295,7 +2433,12 @@ function setupMyComics(editor, store, saver, say, openComics) {
     for (const row of rows) list.append(row);
     for (const row of old) row.remove();
     list.hidden = list.querySelectorAll('button').length === 0;
+    shown = saved;
     fillBin(bin, binned, usage, (id) => takeBackSaved(id), () => emptyTheBin());
+    // A list that is open already (a rename, a comic taken back out of the bin)
+    // fills in the pictures it is still missing; one that is not is filled when
+    // it opens (pressCheck, and the start-up check below).
+    if (dialog.open) fillPictures(saved);
     return binned;
   }
 
@@ -2426,6 +2569,9 @@ function setupMyComics(editor, store, saver, say, openComics) {
     pressDrew = true;
     drive.refresh();
     dialog.showModal();
+    // The list is open now, so the rows that are still missing a page-1 picture
+    // fill in, one at a time, until it closes (plan C6).
+    fillPictures(shown);
     nameInput.focus();
     if (expired) {
       say(`${comicCount(expired)} ${expired === 1 ? 'was' : 'were'} in the bin for ${BIN_DAYS} days, so ${expired === 1 ? 'it is' : 'they are'} gone now.`);
