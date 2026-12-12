@@ -101,6 +101,20 @@ describe('A2: a new caption finds its panel by position, not only by panelId', (
     expect(made.y).toBeGreaterThanOrEqual(frames[0].y + frames[0].h);
   });
 
+  it('keeps every caption in its panel and never exactly on another, even when the panel is full', () => {
+    const { page, editor, frames } = freshPage();
+    for (let i = 0; i < 10; i += 1) registry.get('caption').activate(editor);
+    const made = page.objects.filter((o) => o.type === 'caption');
+    expect(made).toHaveLength(10);
+    for (const one of made) {
+      expect(one.x).toBeGreaterThanOrEqual(frames[0].x);
+      expect(one.y).toBeGreaterThanOrEqual(frames[0].y);
+      expect(one.x + one.w).toBeLessThanOrEqual(frames[0].x + frames[0].w);
+      expect(one.y + one.h).toBeLessThanOrEqual(frames[0].y + frames[0].h);
+    }
+    expect(new Set(made.map((o) => `${o.x},${o.y}`)).size).toBe(10);
+  });
+
   it('stacks two new captions in a row instead of landing them on each other', () => {
     const { page, editor, frames } = freshPage();
 

@@ -221,7 +221,7 @@ test('A2: a new caption joins the panel of the selected thing, and the next one 
   expect(errors).toEqual([]);
 });
 
-test('A3: the No box pair and the Put it at row each fill the panel, on one line', async ({ page }) => {
+test('A3: the No box pair and the Put it at buttons fill the panel, no label broken over two lines', async ({ page }) => {
   await page.goto('./');
   await page.locator('#tools button[data-tool="caption"]').click();
   const style = page.locator('.captions-style');

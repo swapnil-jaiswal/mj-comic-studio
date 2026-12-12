@@ -9,10 +9,10 @@
  *
  * The panel is 302 px wide in the laptop's dock (1366x768), and the pair's two
  * labels need 363 px on one line: no equal-column row can hold them side by
- * side. So a button here is as wide as its own words need (`min-width:
- * max-content`) and the row wraps into as many lines as it must. A label is
- * never broken across two lines, and buttons that do fit together still read
- * across, as the Ready-made buttons do.
+ * side. So a button is as wide as its own words need, and a row that does not
+ * fit wraps between buttons.
+ * No button is ever wider than the panel: a Wide page leaves the dock narrower
+ * than the words, and there a label may take two lines, never run off screen.
  *
  * Layout only: no colour, border, shadow, font or letter size is set here, and
  * the buttons keep the panel's 44 px minimum height.
@@ -32,5 +32,6 @@
 .captions-style-row.final3-u2-pair > .captions-style-btn,
 .captions-style-row.final3-u2-trio > .captions-style-btn {
   flex: 1 1 auto;
-  min-width: max-content;
+  min-width: 0;
+  max-width: 100%;
 }

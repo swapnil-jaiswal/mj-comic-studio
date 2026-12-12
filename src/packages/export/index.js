@@ -545,10 +545,9 @@ function openReader(editor) {
     nextBtn.textContent = nextWords(left);
     wholeBtn.textContent = whole ? 'Panel by panel' : 'Whole page';
     wholeBtn.setAttribute('data-reading', whole ? 'whole' : 'panels');
-    // The switch carries its words for the eye, so its state goes to a screen
-    // reader instead: pressed while the panels are being uncovered one at a
-    // time, not pressed while the page is read whole.
-    wholeBtn.setAttribute('aria-pressed', whole ? 'false' : 'true');
+    // Its words are the action ("Whole page" while the panels are uncovered one
+    // at a time), so it carries no aria-pressed: "Whole page, pressed" would
+    // tell a screen reader the opposite of what is on screen.
     updateCounter();
   }
 

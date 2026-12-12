@@ -63,9 +63,8 @@ test('a row of the caption style panel gets the whole width, with its words unbr
   });
 
   // "No box" and "Best colour for me": one group across the panel, and each
-  // label on one line. Their words need 363 px together, which the laptop's
-  // 302 px dock cannot give them side by side (wave 1, A3), so the row takes
-  // the whole width and a button is as wide as its own words need.
+  // label on one line. Their words need 363 px together and the laptop's dock
+  // has 302, so they take a row each there (wave 1, A3).
   const noBox = await buttonBox(panel, 'Box shape none');
   const best = await buttonBox(panel, 'Best colour for me');
   expect(await linesOf('Box shape none'), 'No box keeps its words on one line').toBe(1);

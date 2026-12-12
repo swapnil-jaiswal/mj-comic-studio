@@ -278,8 +278,8 @@ const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
  * One approved difference, and only until it is merged. The owner agreed that
  * the dock's "This thing" and "Caption style" panels change in the final-check
  * fixes round (shorter labels, two buttons a row, clearer caption words), so
- * the inside of the dock is left out of the caption-dock picture while main
- * still has the old labels. The moment main says "Layer up" too, this answers
+ * those two panels are left out of the caption-dock picture while main
+ * still has the old labels; the dock's frame and its section heads stay in. The moment main says "Layer up" too, this answers
  * false and the whole picture is compared again, pixel for pixel: nobody has to
  * remember to take it out.
  */
@@ -289,7 +289,7 @@ async function dockChangeIsNew(mainPage) {
 
 async function picture(page, leaveDockOut = false) {
   await page.addStyleTag({ content: '.topbar-actions { visibility: hidden !important; }' });
-  if (leaveDockOut) await page.addStyleTag({ content: '.dock > * { visibility: hidden !important; } .dock > * * { visibility: hidden !important; }' });
+  if (leaveDockOut) await page.addStyleTag({ content: ['.dock .objects-bar', '.dock .objects-bar *', '.dock .captions-style', '.dock .captions-style *'].join(', ') + ' { visibility: hidden !important; }' });
   return page.screenshot({ animations: 'disabled', caret: 'hide' });
 }
 

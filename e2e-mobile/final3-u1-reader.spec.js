@@ -46,7 +46,8 @@ test('Read says where the child is, and Next says what it will do', async ({ pag
   // state itself is for a screen reader (A6).
   await expect(switchBtn).toHaveText('Panel by panel');
   await expect(switchBtn).toHaveAttribute('data-reading', 'whole');
-  await expect(switchBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(switchBtn).toHaveText('Panel by panel');
+  await expect(switchBtn).not.toHaveAttribute('aria-pressed', /.*/);
 
   // Page 2: a title bar, two pictures, the narration.
   await next.click();
@@ -57,7 +58,7 @@ test('Read says where the child is, and Next says what it will do', async ({ pag
   await switchBtn.click();
   await expect(switchBtn).toHaveText('Whole page');
   await expect(switchBtn).toHaveAttribute('data-reading', 'panels');
-  await expect(switchBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(switchBtn).toHaveText('Whole page');
   await expect(counter).toHaveText(/^Page 2 \/ \d+$/);
   // Three stops are still covered here: both pictures and the narration.
   await expect(covers).toHaveCount(3);

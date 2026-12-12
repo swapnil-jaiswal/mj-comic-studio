@@ -465,12 +465,17 @@ registry.register({
     // panel's id or only sit in it (A2: a fresh page's panels have no id).
     const place = startPlace(frame, h, captionsIn(editor, frames, frame), margin);
     const centred = frame.x + (frame.w - w) / 2;
+    // A full panel: the new caption still belongs in it, so it lies over the
+    // others, moved along until a part of each can be seen and tapped.
+    const spot = place.full
+      ? looseSpot(frame, w, place.h, editor.currentPage.objects || [], margin)
+      : { x: Math.round(Math.max(frame.x + margin, Math.min(centred, frame.x + frame.w - margin - w))), y: place.y };
     addAndSelect(editor, createObject('caption', {
       text: 'Meanwhile...',
       w,
       h: place.h,
-      x: Math.round(Math.max(frame.x + margin, Math.min(centred, frame.x + frame.w - margin - w))),
-      y: place.y,
+      x: spot.x,
+      y: spot.y,
       panelId: frame.id,
     }));
   },
@@ -872,7 +877,7 @@ function captionsIn(editor, frames, frame) {
  * @param {number} height the height the caption would like
  * @param {object[]} others the captions already in the frame
  * @param {number} margin the air kept between a caption and the frame's edge
- * @returns {{ y: number, h: number }}
+ * @returns {{ y: number, h: number, full?: boolean }} `full` when no free band is left
  */
 function startPlace(frame, height, others, margin) {
   const top = frame.y + margin;
@@ -898,12 +903,35 @@ function startPlace(frame, height, others, margin) {
   if (bottom - y > best.h) best = { y, h: bottom - y };
   const fits = Math.floor(best.h);
   // A sliver of a caption is no caption: when the panel has no room a child
-  // could read in, the caption goes under the last one instead, where it stays
-  // clear of it even though it reaches past the panel's foot.
-  if (fits < CAPTION_START_READABLE_H) {
-    return { y: Math.round(lowest + CAPTION_START_GAP), h: height };
-  }
+  // could read in, it is full, and looseSpot() finds a place over the others.
+  if (fits < CAPTION_START_READABLE_H) return { y: Math.round(top), h: height, full: true };
   return { y: Math.round(best.y), h: Math.max(1, Math.min(height, fits)) };
+}
+
+/**
+ * A place inside a full panel where a new caption is not exactly on another:
+ * the first spot, going down and then sideways in small steps, that has no
+ * caption starting within one step of it. Always inside the panel.
+ * @param {{ x: number, y: number, w: number, h: number }} frame
+ * @param {number} w
+ * @param {number} h
+ * @param {object[]} objects everything on the page
+ * @param {number} margin
+ * @returns {{ x: number, y: number }}
+ */
+function looseSpot(frame, w, h, objects, margin) {
+  const step = 30;
+  const left = Math.round(frame.x + margin);
+  const top = Math.round(frame.y + margin);
+  const right = Math.max(left, frame.x + frame.w - margin - w);
+  const bottom = Math.max(top, frame.y + frame.h - margin - h);
+  const captions = objects.filter((o) => o && o.type === 'caption');
+  for (let x = left; x <= right; x += step) {
+    for (let y = top; y <= bottom; y += step) {
+      if (!captions.some((o) => Math.abs(o.x - x) < step && Math.abs(o.y - y) < step)) return { x, y };
+    }
+  }
+  return { x: left, y: top };
 }
 
 /** Is the page on screen the comic's first page (the only one with a cover)? */
