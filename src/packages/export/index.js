@@ -322,7 +322,7 @@ function openReader(editor) {
   overlay.setAttribute('aria-label', 'Reading your comic');
 
   const top = el('div', 'export-reader-top');
-  const counter = el('span', 'export-reader-count', 'Page 1 of 1');
+  const counter = el('span', 'export-reader-count', 'Page 1 / 1');
   counter.setAttribute('aria-live', 'polite');
   const closeBtn = makeButton('✖ Close', 'export-pill');
   top.append(counter, closeBtn);
@@ -495,7 +495,7 @@ function openReader(editor) {
 
   /**
    * Say where the child is, in words a 10-year-old reads without asking:
-   * "Page 2 of 3", and " · Panel 1 of 3" while panel by panel is on.
+   * "Page 2 / 3", and " · Panel 1 of 3" while panel by panel is on.
    */
   function updateCounter() {
     const pages = editor.comic.pages.length;
@@ -504,8 +504,8 @@ function openReader(editor) {
     // because that is the picture coming next, never "panel 0".
     const at = place ? Math.max(1, Math.min(place.total, place.shown)) : 0;
     counter.textContent = place
-      ? `Page ${index + 1} of ${pages} · Panel ${at} of ${place.total}`
-      : `Page ${index + 1} of ${pages}`;
+      ? `Page ${index + 1} / ${pages} · Panel ${at} of ${place.total}`
+      : `Page ${index + 1} / ${pages}`;
   }
 
   /**
