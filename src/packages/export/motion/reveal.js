@@ -66,20 +66,43 @@ export function revealPlan(comic, page) {
   // whole or panel by panel exactly as before.
   const frames = effectivePanels(comic, copy) || [];
   const order = frames.length ? readingOrder(frames) : [];
-  let panelAt = 0;
   let panelStops = 0;
   for (const stop of Array.isArray(stops) ? stops : []) if (stop.kind === 'panel') panelStops += 1;
-  const fromFrames = order.length > 0 && panelStops === order.length;
   // A splash page is one picture edge to edge, drawn by readingStops() as the
   // whole page; its frame is inset by the page margin, so it keeps that stop.
-  const paintFrames = fromFrames && copy.layout !== 'splash';
+  // Fewer picture stops than pictures means the stops are not the pictures one
+  // by one (an unknown layout is read as one whole-page picture), so none of
+  // them may be paired — pairing anyway would put a picture's cover on the
+  // whole page. From one stop per picture on, each stop is paired on its own.
+  const paintFrames = order.length > 0 && panelStops >= order.length && copy.layout !== 'splash';
+  let panelAt = 0;
+  /**
+   * The frame the picture stop at `index` stands for, or null when it has none.
+   *
+   * A stop and a frame are paired one at a time, in reading order, so a stop
+   * with no frame left (a page whose reading stops outnumber its frames) or a
+   * frame with no area (a picture squeezed to nothing) only loses its own cover
+   * to the grown stop — never the whole page's: the other covers keep their own
+   * frames. All-or-nothing here would quietly bring the grown covers back, and
+   * with them the cover that reached back over the title bar.
+   * @param {number} index
+   * @returns {object | null}
+   */
+  function frameAt(index) {
+    const frame = frames[order[index]];
+    if (!frame) return null;
+    if (!(Number(frame.w) > 0) || !(Number(frame.h) > 0)) return null;
+    return frame;
+  }
   const rects = (Array.isArray(stops) ? stops : []).map((stop) => {
     if (paintFrames && stop.kind === 'panel') {
-      const frame = frames[order[panelAt]];
+      const frame = frameAt(panelAt);
       panelAt += 1;
-      return {
-        x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0, kind: stop.kind,
-      };
+      if (frame) {
+        return {
+          x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0, kind: stop.kind,
+        };
+      }
     }
     return {
       x: stop.x * width,
@@ -187,6 +210,19 @@ export function motionGroups(comic, page, opts = {}) {
   }
   if (!lowest.size) return { whole, groups: [], still: null };
 
+  // The stops that hold a slide: their bubbles arrive when it ends, wherever the
+  // page draws them. A bubble put under the sliding figure (an earlier layer) is
+  // still a bubble that waits, so it belongs to this picture's group and is kept
+  // out of the shared still picture — the layer above hides it until the slide
+  // finishes. Left there, it would be painted into the still image and be on
+  // screen before the slide even started.
+  /** @type {Set<number>} */
+  const slideStops = new Set();
+  for (const object of objects) {
+    if (!object || !moving.has(object.id)) continue;
+    if (typeof object.slideFrom === 'string' && object.slideFrom !== '') slideStops.add(stopOfThing(object));
+  }
+
   /** @type {Map<number, object[]>} */
   const groups = new Map();
   for (const stop of lowest.keys()) groups.set(stop, []);
@@ -197,12 +233,15 @@ export function motionGroups(comic, page, opts = {}) {
     const isMover = moving.has(object.id);
     const stop = stopOfThing(object);
     const list = groups.get(stop);
+    // A bubble that waits for this picture's slide, wherever it sits in page
+    // order: the layer above holds it back until the slide ends.
+    const waitsForSlide = !isMover && object.type === 'bubble' && slideStops.has(stop);
     // A thing the page draws before this picture's lowest mover is under it, so
     // it is left to the shared still picture (or to a picture read earlier). A
     // thing drawn after it — a bubble popping in after the slide, a character or
     // a word over a zooming background — travels with this picture and is drawn
     // after its movers, never under them.
-    if (!list || (!isMover && i < lowest.get(stop))) continue;
+    if (!list || (!isMover && i < lowest.get(stop) && !waitsForSlide)) continue;
     list.push(object);
     taken.add(object.id);
   }
