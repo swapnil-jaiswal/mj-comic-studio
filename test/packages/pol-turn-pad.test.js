@@ -159,8 +159,10 @@ describe('the Turn pad', () => {
     // thing after the button that opens it.
     const turn = button('🔄 Turn');
     expect(kids[kids.indexOf(turn) + 1]).toBe(document.getElementById('objects-turn'));
+    // C20 puts 🔎 Pick underneath after a sticker's own buttons and before the
+    // Move block, where it is hidden unless something really is underneath.
     expect(buttons.slice(6).map((b) => b.textContent)).toEqual([
-      '↔️ Flip', '↕️ Upside-down', '🔄 Turn', '➕ Bigger', '➖ Smaller',
+      '↔️ Flip', '↕️ Upside-down', '🔄 Turn', '➕ Bigger', '➖ Smaller', '🔎 Pick underneath',
     ]);
     expect(kids[kids.length - 1].classList.contains('objects-move-block')).toBe(true);
     // The layer buttons keep the words a protected laptop test presses.

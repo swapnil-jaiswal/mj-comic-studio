@@ -146,17 +146,38 @@ export function panelForPaste(page, selected, rememberedId) {
     }
   }
   if (rememberedId) {
-    for (const panel of panels) if (panel && panel.id === rememberedId) return panel;
+    for (const panel of panels) if (panel && panelKey(panel) === rememberedId) return panel;
   }
   return null;
 }
 
 /**
+ * What a panel is remembered by: its id, or its place on the page when it has
+ * none (a fresh page's panels come from its layout and carry no id).
+ * @param {{ id?: string | null, x: number, y: number, w: number, h: number }} panel
+ * @returns {string}
+ */
+export function panelKey(panel) {
+  return panel.id || `@${[panel.x, panel.y, panel.w, panel.h].join(',')}`;
+}
+
+/**
  * One panel per page, in memory only: nothing is stored and a reload forgets
- * it. The AI picture dialog sets it when it copies a request for a panel.
- * @type {Map<string, string>}
+ * it. The AI picture dialog sets it when it copies a request for a panel; null
+ * is a request for the whole page.
+ * @type {Map<string, string | null>}
  */
 const remembered = new Map();
+
+/** The panel last tapped on each page, by panelKey. @type {Map<string, string>} */
+const tapped = new Map();
+
+/** Says that nextPanel may answer differently now (the blue line listens). */
+export const NEXT_PANEL_EVENT = 'comic:next-panel';
+
+function sayNextPanel() {
+  if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent(NEXT_PANEL_EVENT));
+}
 
 /**
  * Remember the panel this page should paste into. A null or empty id forgets it.
@@ -165,8 +186,31 @@ const remembered = new Map();
  */
 export function rememberPanel(pageId, panelId) {
   if (typeof pageId !== 'string' || !pageId) return;
-  if (typeof panelId === 'string' && panelId) remembered.set(pageId, panelId);
-  else remembered.delete(pageId);
+  remembered.set(pageId, typeof panelId === 'string' && panelId ? panelId : null);
+  sayNextPanel();
+}
+
+/**
+ * The child tapped a panel of this page.
+ * @param {string} pageId
+ * @param {{ id?: string | null, x: number, y: number, w: number, h: number }} panel
+ */
+export function tapPanel(pageId, panel) {
+  tapped.set(pageId, panelKey(panel));
+  sayNextPanel();
+}
+
+/**
+ * The panel the next paste or new caption goes into when nothing is selected,
+ * as a panelKey: the one the last copied request was for. A tap decides only on
+ * a page nothing was asked for yet, so a picture that comes back from ChatGPT
+ * always lands in the panel it was made for, wherever the child tapped since.
+ * @param {string | null | undefined} pageId
+ * @returns {string | null}
+ */
+export function nextPanel(pageId) {
+  if (typeof pageId !== 'string' || !pageId) return null;
+  return (remembered.has(pageId) ? remembered.get(pageId) : tapped.get(pageId)) || null;
 }
 
 /**
@@ -199,11 +243,11 @@ export function objectsFallbackPasted() {
  */
 export function rememberedPanel(pageId) {
   if (typeof pageId !== 'string' || !pageId) return null;
-  const panelId = remembered.get(pageId);
-  return panelId === undefined ? null : panelId;
+  return remembered.get(pageId) || null;
 }
 
 /** Forget every page's panel (tests, and a comic being closed). */
 export function forgetPanels() {
   remembered.clear();
+  tapped.clear();
 }

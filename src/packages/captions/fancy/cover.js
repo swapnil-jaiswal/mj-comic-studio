@@ -4,6 +4,7 @@
  */
 import { createObject } from '../../../format/comic.js';
 import { defaultFancy } from './looks.js';
+import { bylineObject, findByline, penNameOf } from './pen.js';
 
 /** What the title says when the comic has none. */
 const FALLBACK_TITLE = 'My Comic';
@@ -13,13 +14,14 @@ const MAX_TITLE = 60;
 const DEFAULT_FRAME = { x: 0, y: 0, w: 1240, h: 800 };
 
 /**
- * The two caption objects of a cover: [heroCaption, ribbonCaption].
- * They are plain captions with `fancy` fields; the caller adds them (one undo
- * step) to the page.
- * @param {{ title?: string }} comic
- * @param {object} [page] unused for now; the frame decides the place
+ * The caption objects of a cover: [heroCaption, ribbonCaption] and, when the
+ * comic has a pen name, the byline ("By Ada") as a third. They are plain
+ * captions with `fancy` fields; the caller adds them (one undo step) to the
+ * page.
+ * @param {{ title?: string, pages?: object[] }} comic
+ * @param {object} [page] page 1: a byline already on it is not made twice
  * @param {{ x: number, y: number, w: number, h: number }} [panelFrame] the page-1 panel
- * @returns {object[]} [heroCaption, ribbonCaption]
+ * @returns {object[]} [heroCaption, ribbonCaption] (and the byline, when named)
  */
 export function coverTitleObjects(comic, page, panelFrame) {
   const f = panelFrame && Number.isFinite(panelFrame.w) && Number.isFinite(panelFrame.h)
@@ -56,5 +58,12 @@ export function coverTitleObjects(comic, page, panelFrame) {
     align: 'center',
     fancy: defaultFancy('ribbon'),
   });
-  return [hero, ribbon];
+  // A comic that already has a pen name (the Fancy panel's "Your pen name" box,
+  // C13) gets its byline with the title, unless the page already carries one:
+  // the byline is the cover's own third line, an ordinary caption that draws
+  // "By Ada" on the gold banner at the bottom of the same panel.
+  const made = [hero, ribbon];
+  const pen = penNameOf(comic);
+  if (pen && !findByline(page)) made.push(bylineObject(pen, f, page && page.objects));
+  return made;
 }

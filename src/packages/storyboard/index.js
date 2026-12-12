@@ -10,6 +10,7 @@
  * editor.stack.execute(), inside one transaction, so undo works.
  */
 import { registry } from '../../core/registry.js';
+import '../../ui/w2-R6.css';
 import { LIMITS, createObject, createPage, newId } from '../../format/comic.js';
 import { shapeOf } from '../../format/shapes.js';
 import { CastStore } from '../../core/castStore.js';
@@ -24,9 +25,11 @@ import { cropToCover } from '../images/cropCover.js';
 import { ensureMycharsStyles } from '../mychars/index.js';
 import { MAX_NAME, PICTURE_STYLE, cleanLabel } from '../mychars/poses.js';
 import { makeStoryboardPages } from './build.js';
+import { IDEA_STORAGE_KEY, ideaFrom, parseBag } from './ideas.js';
 import {
   adventureBoard, freeKitCrops, kitArt, kitHeroOf, kitHeroes, kitPlaces, readableCastHero,
 } from './kit.js';
+import { dressPick } from './kitPick.js';
 import {
   DEFAULT_PANELS_PER_PAGE,
   MAX_BEATS,
@@ -47,20 +50,40 @@ const STYLE_ID = 'storyboard-style';
  * The count line in the footer. With no beats yet "0 beats → 0 pages" says
  * nothing a child can act on, so it says what to do first.
  * "0 beats" counts beats with something typed in them, as summaryText does.
- * The 4-page adventure has its own "Pick a hero and a place first." line under
- * its grey button, so while it is open this line says the beats' own words
- * instead and the same sentence is never in the dialog twice.
+ * The line is hidden while the 4-page adventure is open: that has its own
+ * "Pick a hero and a place first." under its grey button.
  * @param {Parameters<typeof summaryText>[0]} board
- * @param {boolean} [adventure] the 4-page adventure is open
  * @returns {string}
  */
-function summaryLine(board, adventure = false) {
-  if (pageCount(board) !== 0) return summaryText(board);
-  return adventure ? 'Write a beat first.' : 'Pick a hero and a place first.';
+function summaryLine(board) {
+  return pageCount(board) !== 0 ? summaryText(board) : 'Write a beat first.';
 }
 
 /** The draft of one comic, so two comics never share a storyboard. */
 const DRAFT_PREFIX = 'comic-studio:storyboard:';
+
+/**
+ * The story starters this browser has already given (C9). Kept beside the
+ * drafts, not in the comic: an idea is a help for the child, not part of their
+ * story. A blocked store only means an idea may come round again sooner.
+ * @returns {number[]} the ideas not yet given
+ */
+function readIdeaBag() {
+  try {
+    return parseBag(window.localStorage.getItem(IDEA_STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+/** @param {number[]} bag the ideas not yet given */
+function writeIdeaBag(bag) {
+  try {
+    window.localStorage.setItem(IDEA_STORAGE_KEY, JSON.stringify(bag));
+  } catch {
+    // The next press may repeat an idea; nothing else changes.
+  }
+}
 
 /** @type {null | { open: () => void, close: () => void, destroy: () => void }} */
 let ui = null;
@@ -491,6 +514,23 @@ function createUI(editor) {
     if (last && typeof last.focus === 'function') last.focus();
   });
 
+  /** The lines box the child typed in last: a cast name goes where they are (C22). */
+  let lastLinesBeat = '';
+  /** This render's two boxes, per beat, so a button types into the live one. */
+  const boxesOf = new Map();
+
+  // ------------------------------------- 🎲 Give me an idea (C9) ---
+  // The idea and the add button share one row, so the dialog is no taller than
+  // it was and both are reached without scrolling on a phone.
+  const actions = element('div', 'storyboard-actions');
+  const ideaButton = document.createElement('button');
+  ideaButton.type = 'button';
+  ideaButton.className = 'storyboard-idea';
+  ideaButton.textContent = '🎲 Give me an idea';
+  ideaButton.title = 'Put a story idea in the next empty panel';
+  ideaButton.addEventListener('click', () => { giveIdea(); });
+  actions.append(addButton, ideaButton);
+
   // ------------------------------------------- 📖 4-page adventure ---
   /** The hero and the place the kit will use: a character id here, or cast:<id>. */
   let kitHero = '';
@@ -549,10 +589,11 @@ function createUI(editor) {
     kitPanel.style.display = on ? '' : 'none';
     countRow.style.display = on ? 'none' : '';
     list.style.display = on ? 'none' : '';
+    actions.style.display = on ? 'none' : '';
     addButton.style.display = on ? 'none' : '';
     makeButton.style.display = on ? 'none' : '';
     summary.style.display = on ? 'none' : '';
-    summary.textContent = summaryLine(board, on);
+    summary.textContent = summaryLine(board);
     kitButton.setAttribute('aria-expanded', String(on));
   }
 
@@ -566,21 +607,49 @@ function createUI(editor) {
   });
 
   /**
-   * A pick: the same look as the panel-count buttons, pressed when chosen.
+   * A pick: the same look as the panel-count buttons, pressed when chosen, with
+   * a picture of what it will paint and a tick on the chosen one (R9).
    * `key` is the pick itself, so a rebuilt row can find the chip again and keep
    * the focus on it (review C2-6).
+   * @param {{ label: string, key: string, hash?: string }} choice
+   * @param {boolean} pressed
+   * @param {() => void} onPick
    */
-  function kitChip(label, pressed, onPick, key = '') {
+  /**
+   * The picks' pictures while the dialog is open, by hash: one read each, however
+   * often the rows are drawn. Closing the dialog gives their URLs back, also one
+   * that arrives afterwards, as My stuff does with its own.
+   * @type {Map<string, Promise<string | null>>}
+   */
+  const kitUrls = new Map();
+  const kitPictures = {
+    url(hash) {
+      if (!kitUrls.has(hash)) kitUrls.set(hash, Promise.resolve(editor.assets ? editor.assets.url(hash) : null));
+      return kitUrls.get(hash);
+    },
+  };
+  dialog.addEventListener('close', () => {
+    for (const [hash, url] of kitUrls) {
+      const free = () => { if (!kitUrls.has(hash) && editor.assets) editor.assets.release(hash); };
+      url.then(free, free);
+    }
+    kitUrls.clear();
+  });
+
+  function kitChip(choice, pressed, onPick) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'storyboard-toggle';
-    button.textContent = label;
+    button.className = 'storyboard-toggle storyboard-pick';
+    // The name is the chip's own words, so the row's words never change; the
+    // picture (alt="") and the tick (aria-hidden) add nothing for a screen
+    // reader, and the chosen state is aria-pressed, below.
+    dressPick(button, { label: choice.label, hash: choice.hash, assets: kitPictures });
     button.setAttribute('aria-pressed', String(Boolean(pressed)));
     // A press reads and cuts the place for a moment; the two picks cannot be
     // moved under it, so the pages that are made are the ones on the screen
     // when the button went down (review S6).
     if (kitBusy) button.disabled = true;
-    if (key) button.dataset.key = key;
+    if (choice.key) button.dataset.key = choice.key;
     button.addEventListener('click', onPick);
     return button;
   }
@@ -611,10 +680,16 @@ function createUI(editor) {
     heroRow.textContent = '';
     heroRow.append(element('span', 'storyboard-count-label', '🦸 Pick your hero'));
     for (const hero of heroes) {
-      heroRow.append(kitChip(hero.label, kitHero === hero.key, () => {
+      heroRow.append(kitChip({
+        label: hero.label,
+        key: hero.key,
+        // The picture the pages will get: the hero's first pose, here or in My
+        // cast (R9).
+        hash: heroPictureHash(editor.comic, hero.key, hero.castId),
+      }, kitHero === hero.key, () => {
         kitHero = hero.key;
         renderKit({ row: heroRow, key: hero.key });
-      }, hero.key));
+      }));
     }
     heroNote.hidden = heroes.length > 0;
     heroNote.textContent = heroes.length ? '' : 'Make a character with 🧺 My stuff first.';
@@ -622,10 +697,16 @@ function createUI(editor) {
     placeRow.textContent = '';
     placeRow.append(element('span', 'storyboard-count-label', '🏞️ Pick a place'));
     for (const entry of places) {
-      placeRow.append(kitChip(entry.label || '🏞️', kitPlace === entry.hash, () => {
+      placeRow.append(kitChip({
+        label: entry.label || '🏞️',
+        key: entry.hash,
+        // The place's own picture: the kit cuts it to each panel when it makes
+        // the pages (R9).
+        hash: entry.hash,
+      }, kitPlace === entry.hash, () => {
         kitPlace = entry.hash;
         renderKit({ row: placeRow, key: entry.hash });
-      }, entry.hash));
+      }));
     }
     placeNote.hidden = places.length > 0;
     placeNote.textContent = places.length ? '' : 'Paste or drop a background picture first.';
@@ -898,7 +979,7 @@ function createUI(editor) {
   makeButton.addEventListener('click', () => makePages());
   foot.append(summary, closeButton, makeButton);
 
-  dialog.append(head, countRow, list, addButton, kitButton, kitPanel, message, foot);
+  dialog.append(head, countRow, list, actions, kitButton, kitPanel, message, foot);
 
   function save() {
     if (boardComicId !== editor.comic.id) return;
@@ -931,7 +1012,7 @@ function createUI(editor) {
   }
 
   function refresh() {
-    summary.textContent = summaryLine(board, kitPanel.style.display !== 'none');
+    summary.textContent = summaryLine(board);
     for (const toggle of toggles) {
       const on = Number(toggle.dataset.count) === board.panelsPerPage;
       toggle.setAttribute('aria-pressed', String(on));
@@ -949,6 +1030,147 @@ function createUI(editor) {
   function commitAndRender() {
     save();
     render();
+  }
+
+  /**
+   * The words typed in one beat's lines box, however this beat was made: the
+   * box's own text is the truth when it has one, so a half-written line is
+   * counted as well as a finished one.
+   * @param {import('./plan.js').Beat} beat
+   * @returns {string}
+   */
+  function typedLines(beat) {
+    return typeof beat.text === 'string' ? beat.text : formatLines(beat.lines);
+  }
+
+  /** A beat with none of the child's words in it: the only kind an idea may fill. */
+  function beatIsEmpty(beat) {
+    if (!beat) return false;
+    const what = typeof beat.what === 'string' ? beat.what.trim() : '';
+    return what === '' && spokenLineCount(typedLines(beat)) === 0;
+  }
+
+  /**
+   * 🎲 Give me an idea (C9): a story starter goes into the next beat with
+   * nothing in it. A beat that already holds any of the child's words is never
+   * touched; when every beat has words a new empty one is added instead, so
+   * pressing the button never overwrites anything.
+   */
+  function giveIdea() {
+    let beat = board.beats.find((one) => beatIsEmpty(one)) || null;
+    if (!beat) {
+      if (board.beats.length >= MAX_BEATS) {
+        message.textContent = 'Every panel has words. Press 🗑️ on one to make room for an idea.';
+        return;
+      }
+      beat = newBeat();
+      board.beats.push(beat);
+    }
+    const drawn = ideaFrom(readIdeaBag());
+    beat.what = drawn.text.slice(0, MAX_WHAT);
+    writeIdeaBag(drawn.bag);
+    message.textContent = '';
+    commitAndRender();
+    // The idea is the child's now: the box it landed in has the focus, and the
+    // list scrolls to it.
+    const box = boxesOf.get(beat.id);
+    if (box && box.what && typeof box.what.focus === 'function') box.what.focus();
+  }
+
+  /**
+   * Tap a cast name (C22): "Name: " is typed on a new line of the lines box the
+   * child used last, through that box's own input handler, so the draft and the
+   * warning follow exactly as if they had typed it. Nothing already typed is
+   * taken away.
+   * @param {string} name
+   */
+  function addName(name) {
+    const remembered = lastLinesBeat ? boxesOf.get(lastLinesBeat) : null;
+    const firstBeat = board.beats[0];
+    let box = (remembered && remembered.lines) || (firstBeat && boxesOf.get(firstBeat.id) ? boxesOf.get(firstBeat.id).lines : null);
+    if (!box) {
+      if (board.beats.length >= MAX_BEATS) {
+        message.textContent = 'There is no room for another panel.';
+        return;
+      }
+      const beat = newBeat();
+      board.beats.push(beat);
+      commitAndRender();
+      const made = boxesOf.get(beat.id);
+      box = made && made.lines ? made.lines : null;
+      if (!box) return;
+    }
+    const typed = typeof box.value === 'string' ? box.value : '';
+    // Only an empty line at the end is dropped: a half-typed "JJ: " keeps its
+    // own words and its space.
+    const kept = typed.replace(/[\r\n]+$/, '');
+    box.value = kept ? `${kept}\n${name}: ` : `${name}: `;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    if (typeof box.focus === 'function') box.focus();
+    try {
+      box.setSelectionRange(box.value.length, box.value.length);
+    } catch {
+      // A field that cannot place the caret still keeps the words.
+    }
+  }
+
+  /**
+   * ✂️ Move extra lines to a new panel (C16): a panel holds four lines, so the
+   * fifth and later ones move into a beat of their own, right after this one,
+   * with their words exactly as typed. Nothing is thrown away and the draft is
+   * saved as it always is.
+   * @param {import('./plan.js').Beat} beat
+   */
+  function moveExtraLines(beat) {
+    const index = board.beats.indexOf(beat);
+    if (index < 0) return;
+    const raw = typedLines(beat).split('\n').map((line) => line.trim()).filter(Boolean);
+    if (raw.length <= MAX_LINES_PER_BEAT) return;
+    if (board.beats.length >= MAX_BEATS) {
+      message.textContent = `This story already has ${MAX_BEATS} panels, and that is the most it can have.`;
+      return;
+    }
+    beat.text = raw.slice(0, MAX_LINES_PER_BEAT).join('\n');
+    beat.lines = parseLines(beat.text);
+    const next = newBeat();
+    next.text = raw.slice(MAX_LINES_PER_BEAT).join('\n');
+    next.lines = parseLines(next.text);
+    board.beats.splice(index + 1, 0, next);
+    message.textContent = '';
+    commitAndRender();
+    const box = boxesOf.get(next.id);
+    if (box && box.lines && typeof box.lines.focus === 'function') box.lines.focus();
+  }
+
+  /**
+   * The cast's names, one button each (C22), above the beats: a tap types that
+   * name in the lines box the child is working in, so a name is never spelled
+   * wrong and a character is never lost from the page by a typo.
+   * @returns {HTMLElement}
+   */
+  function castNames() {
+    const row = element('div', 'storyboard-cast');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Tap a name to put it in the words');
+    const characters = (Array.isArray(editor.comic.characters) ? editor.comic.characters : [])
+      .filter((one) => one && typeof one.name === 'string' && one.name.trim() !== '');
+    if (!characters.length) {
+      row.append(element('p', 'storyboard-empty', 'Make a character with 🧺 My stuff, then tap their name here.'));
+      return row;
+    }
+    row.append(element('span', 'storyboard-cast-label', 'Tap a name:'));
+    for (const character of characters) {
+      const name = character.name.trim().slice(0, MAX_NAME);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'storyboard-cast-btn';
+      button.textContent = name;
+      button.title = `Put ${name} in the words`;
+      button.setAttribute('aria-label', `Put ${name} in the words`);
+      button.addEventListener('click', () => { addName(name); });
+      row.append(button);
+    }
+    return row;
   }
 
   /** @param {import('./plan.js').Beat} beat @param {number} index */
@@ -997,7 +1219,7 @@ function createUI(editor) {
     what.addEventListener('input', () => {
       beat.what = what.value;
       save();
-      summary.textContent = summaryLine(board, kitPanel.style.display !== 'none');
+      summary.textContent = summaryLine(board);
     });
 
     const linesId = `storyboard-lines-${beat.id}`;
@@ -1005,26 +1227,48 @@ function createUI(editor) {
     linesLabel.htmlFor = linesId;
     const lines = document.createElement('textarea');
     lines.id = linesId;
-    lines.className = 'storyboard-field';
+    lines.className = 'storyboard-field storyboard-lines';
     lines.rows = 3;
     lines.value = typeof beat.text === 'string' ? beat.text : formatLines(beat.lines);
     lines.setAttribute('placeholder', 'JJ: Look, a map!');
-    const tooMany = element('p', 'storyboard-warn', `Only ${MAX_LINES_PER_BEAT} lines fit in one panel. ✂️`);
-    tooMany.hidden = spokenLineCount(lines.value) <= MAX_LINES_PER_BEAT;
+    // One panel holds four lines: past that, say so and offer the one press
+    // that keeps every line in a panel of their own (C16). A line is never
+    // thrown away without the child being told.
+    const tooMany = element('p', 'storyboard-warn', `Only ${MAX_LINES_PER_BEAT} lines fit in one panel.`);
+    const moveExtra = document.createElement('button');
+    moveExtra.type = 'button';
+    moveExtra.className = 'storyboard-more-btn';
+    moveExtra.textContent = '✂️ Move extra lines to a new panel';
+    moveExtra.addEventListener('click', () => { moveExtraLines(beat); });
+    const more = element('div', 'storyboard-more');
+    more.append(tooMany, moveExtra);
+    /** Over the limit: the line, and the button that fixes it, appear together. */
+    const showOverflow = () => {
+      const over = spokenLineCount(lines.value) > MAX_LINES_PER_BEAT;
+      tooMany.hidden = !over;
+      moveExtra.hidden = !over;
+    };
+    showOverflow();
+    lines.addEventListener('focus', () => { lastLinesBeat = beat.id; });
     lines.addEventListener('input', () => {
       beat.text = lines.value;
       beat.lines = parseLines(lines.value);
-      tooMany.hidden = spokenLineCount(lines.value) <= MAX_LINES_PER_BEAT;
+      lastLinesBeat = beat.id;
+      showOverflow();
       save();
-      summary.textContent = summaryLine(board, kitPanel.style.display !== 'none');
+      summary.textContent = summaryLine(board);
     });
 
-    card.append(headRow, whatLabel, what, linesLabel, lines, tooMany);
+    boxesOf.set(beat.id, { what, lines });
+    card.append(headRow, whatLabel, what, linesLabel, lines, more);
     return card;
   }
 
   function render() {
     list.textContent = '';
+    boxesOf.clear();
+    // The cast's names come first, so a name is one tap away from the box.
+    list.append(castNames());
     board.beats.forEach((beat, index) => list.append(beatCard(beat, index)));
     if (board.beats.length === 0) {
       list.append(element('p', 'storyboard-empty', 'No beats yet. Press “➕ Add a beat” to start.'));
@@ -1035,6 +1279,17 @@ function createUI(editor) {
   function makePages() {
     if (pageCount(board) === 0) {
       message.textContent = 'Write a beat first, then press “📄 Make pages”. ✍️';
+      return;
+    }
+    // A panel holds four lines: a fifth one would be dropped without a word.
+    // Nothing is made until the child has moved the extra lines, so no line is
+    // ever lost (C16). The panel that needs the press is brought into view.
+    const overflow = board.beats.find((beat) => spokenLineCount(typedLines(beat)) > MAX_LINES_PER_BEAT);
+    if (overflow) {
+      message.textContent = 'A panel has more lines than fit. Press “✂️ Move extra lines to a new panel” there first, so nothing is lost.';
+      const card = list.querySelector(`.storyboard-beat[data-beat="${overflow.id}"]`);
+      const move = card ? card.querySelector('.storyboard-more-btn') : null;
+      if (move && typeof move.focus === 'function') move.focus();
       return;
     }
     message.textContent = '';

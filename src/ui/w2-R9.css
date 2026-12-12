@@ -1,0 +1,35 @@
+/* R9 (C21): a pick in the 4-page adventure — a small picture of the hero or
+   place beside its name, and a tick on the chosen one.
+
+   Layout only. The chip's colours, border, radius and font are the storyboard
+   sheet's own (.storyboard-toggle), so nothing here is a new look: the picture
+   and the tick sit inside the room the chip already had (54 px tall), and the
+   tick keeps its room whether or not it is shown, so a row never jumps when a
+   pick is made. */
+.storyboard-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 8px;
+}
+.storyboard-pick-picture {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.storyboard-pick-name {
+  white-space: nowrap;
+}
+.storyboard-pick-tick {
+  flex: 0 0 auto;
+  width: 20px;
+  font-size: 20px;
+  text-align: center;
+}
+/* The tick is there for the eye only, and the eye sees it on the chosen chip
+   alone; it keeps its room on the others so the name never moves. */
+.storyboard-toggle[aria-pressed='false'] .storyboard-pick-tick {
+  visibility: hidden;
+}

@@ -1,0 +1,89 @@
+/*
+ * Wave 2, piece R6: the three helpers the storyboard grew (C9, C16, C22).
+ *
+ * The dialog's own look lives in the storyboard package's style block; these
+ * rules only place the new buttons and reuse the colours, borders and letters
+ * that dialog already uses:
+ *   #f2f2f2 the grey button, #e8f1ff the pale blue chip (the panel number),
+ *   #e6f0ff the hover, #222222 the border, #141414 the text.
+ * Nothing new is added to the palette, and every target is at least 44 px.
+ */
+
+/* "➕ Add a beat" and "🎲 Give me an idea" share one row, so the dialog does
+   not grow taller than it was. */
+.storyboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 0 24px;
+}
+
+.storyboard-actions > .storyboard-add { margin: 4px 0 8px; }
+
+.storyboard-idea {
+  min-height: 54px;
+  margin: 4px 0 8px;
+  padding: 0 18px;
+  font: 700 18px/1 system-ui, sans-serif;
+  color: #141414;
+  background: #f2f2f2;
+  border: 3px solid #222222;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.storyboard-idea:hover { background: #e6f0ff; }
+.storyboard-idea:focus-visible { outline: 3px solid #2f6bd8; outline-offset: 1px; }
+
+/* The cast's names, one button each: a tap types "Name: " on a new line. */
+.storyboard-cast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.storyboard-cast-label {
+  margin: 0;
+  font-weight: 700;
+}
+
+.storyboard-cast-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  font: 700 18px/1 system-ui, sans-serif;
+  color: #141414;
+  background: #e8f1ff;
+  border: 2px solid #222222;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.storyboard-cast-btn:hover { background: #e6f0ff; }
+.storyboard-cast-btn:focus-visible { outline: 3px solid #2f6bd8; outline-offset: 1px; }
+
+/* Too many lines for one panel: the warning and the one press that keeps them. */
+.storyboard-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.storyboard-more-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font: 700 16px/1.2 system-ui, sans-serif;
+  color: #141414;
+  background: #f2f2f2;
+  border: 2px solid #222222;
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.storyboard-more-btn:hover { background: #e6f0ff; }
+.storyboard-more-btn:focus-visible { outline: 3px solid #2f6bd8; outline-offset: 1px; }
+.storyboard-more-btn[hidden] { display: none; }

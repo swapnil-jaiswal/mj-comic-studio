@@ -11,12 +11,27 @@ import { createPage } from '../format/comic.js';
 import { addPage, movePage, removePage } from '../core/edits.js';
 import { duplicatePage } from '../core/pageCopy.js';
 import { renderPageImage } from './view.js';
+// C3: the laptop strip's own layout (the pinned buttons and the scrolling row
+// of pictures). Every rule in it sits inside the laptop's query, so a phone
+// gets none of it.
+import '../ui/w2-R2.css';
 // The phone tray's look (src/ui/mobile-pages.css) arrives with every other
 // mobile stylesheet from src/main.js's one eager glob, in a known order; a
 // laptop gets none of it, because every rule sits inside the phone query.
 
 /** A phone as the stylesheets mean it: a narrow screen or a short one. */
 export const PHONE_QUERY = '(max-width: 700px), (max-height: 500px)';
+
+/**
+ * Has the child asked the system for less movement? A page strip that slides
+ * itself into view is a jump instead of a glide when they have.
+ * @returns {boolean}
+ */
+function prefersLessMotion() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : false;
+}
 
 /**
  * Is this window a phone? Never the user agent, and never a thrown error: a
@@ -75,6 +90,9 @@ export function prevPage(editor) {
   return true;
 }
 
+/** The room two page pictures need in the strip, with its gaps, in pixels. */
+const TWO_PAGES = 190;
+
 export class PageStrip {
   /**
    * @param {import('../core/editor.js').Editor} editor
@@ -90,6 +108,20 @@ export class PageStrip {
     this.timer = 0;
     this.lastKey = '';
     this.queue = Promise.resolve();
+    /** Makes room for the message line (watchStatusLine). @type {(() => void) | null} */
+    this.placeNote = null;
+    /**
+     * The laptop's scrolling row of pictures (C3); null on a phone, whose tray
+     * scrolls as a whole. The pinned buttons are never inside it.
+     * @type {HTMLElement | null}
+     */
+    this.scroller = null;
+    /** Where those pictures are scrolled to, kept over a rebuild of the row. */
+    this.scrollLeft = 0;
+    /** The page the strip was last scrolled to, so a rebuild does not move it. */
+    this.lastCurrent = '';
+    /** True once the message line is being watched (a laptop only). */
+    this.statusWatched = false;
     /** True when this window is a phone, so the strip is a tray. */
     this.mobile = looksLikePhone();
     /** True while the tray is open (a phone only; always false on a laptop). */
@@ -142,7 +174,55 @@ export class PageStrip {
       this.closeTray();
     });
     this.watchPhone();
+    // The app's message line (src/ui/app.css: `.status`) is fixed over the
+    // right-hand end of the strip, which is now where the page buttons are:
+    // while it is on screen they stand beside it rather than under it (C3).
+    if (!this.mobile) this.watchStatusLine();
     this.render();
+  }
+
+  /**
+   * Keep the pinned buttons clear of the app's message line (C3).
+   *
+   * The line is drawn by src/main.js and sits over the strip's own row, so a
+   * sticky message would cover the buttons exactly when a child most wants
+   * them. Its width is the browser's to decide (the words in it), so it is
+   * measured and the room comes back as `--w2-R2-note` on the strip
+   * (src/ui/w2-R2.css). Nothing is read while it is hidden, and a line drawn
+   * somewhere else (while drawing, it rides above the bar) asks for no room.
+   */
+  watchStatusLine() {
+    if (this.statusWatched) return;
+    if (typeof document === 'undefined' || typeof MutationObserver !== 'function') return;
+    const line = document.getElementById('status');
+    if (!line) return;
+    this.statusWatched = true;
+    const place = () => {
+      const strip = this.el.getBoundingClientRect();
+      const box = line.hidden ? null : line.getBoundingClientRect();
+      const over = box && box.width > 0 && box.bottom > strip.top && box.top < strip.bottom;
+      let room = over ? Math.max(0, Math.ceil(strip.right - box.left)) : 0;
+      // Only where the pictures keep room for two pages beside it: on a narrow
+      // tablet stepping aside would squeeze every page off the strip, so there
+      // the message covers the buttons until it goes, as it always did.
+      const pinned = this.el.querySelector('.pages-pinned');
+      const buttons = pinned ? pinned.getBoundingClientRect().width : 0;
+      if (strip.width - buttons - room < TWO_PAGES) room = 0;
+      this.el.style.setProperty('--w2-R2-note', `${room}px`);
+    };
+    this.placeNote = place;
+    new MutationObserver(place).observe(line, {
+      attributes: true,
+      attributeFilter: ['hidden'],
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    // The line keeps its box, but its words change its width.
+    if (typeof ResizeObserver === 'function') new ResizeObserver(place).observe(line);
+    // A narrower window moves the line too (it is fixed to the right edge).
+    if (typeof window !== 'undefined') window.addEventListener('resize', place);
+    place();
   }
 
   /** Follow the media query the phone stylesheet uses, so a turned tablet is right. */
@@ -172,6 +252,8 @@ export class PageStrip {
     this.el.dataset.open = 'false';
     this.lastKey = '';
     if (wasOpen) this.announceClosed();
+    // A window turned from a phone into a laptop gets the strip's own habits.
+    if (!next) this.watchStatusLine();
     this.render();
   }
 
@@ -317,6 +399,17 @@ export class PageStrip {
       actionsBox = document.createElement('div');
       actionsBox.className = 'pages-actions';
       this.el.append(pagesBox);
+    } else {
+      // The laptop's two halves (C3): the pictures scroll on their own, and the
+      // buttons that change the pages are pinned at the right-hand end, where
+      // the length of a comic cannot push them off the screen.
+      pagesBox = document.createElement('div');
+      pagesBox.className = 'pages-scroll';
+      actionsBox = document.createElement('div');
+      actionsBox.className = 'pages-pinned';
+      this.el.append(pagesBox, actionsBox);
+      this.scroller = pagesBox;
+      pagesBox.addEventListener('scroll', () => { this.scrollLeft = pagesBox.scrollLeft; }, { passive: true });
     }
     comic.pages.forEach((page, i) => {
       const b = document.createElement('button');
@@ -356,8 +449,9 @@ export class PageStrip {
       return b;
     };
     // On a phone the words on the button are the button's name (a screen
-    // reader reads "Move left"); the laptop keeps its short glyphs and the
-    // spoken names it always had.
+    // reader reads "Move left"); the laptop shows "⬅️ Move" / "Move ➡️" and
+    // keeps the spoken names it always had, which are also its tooltips (C3:
+    // a child looking for the arrows should be able to read which way they go).
     const words = this.mobile;
     action(words ? '➕ New page' : '➕ Page', null, () => {
       const page = createPage('story', '1');
@@ -372,16 +466,55 @@ export class PageStrip {
       this.editor.setCurrentPage(page.id);
       this.closeTray();
     }, false, 'copy');
-    action(words ? '⬅️ Move left' : '⬅️', words ? null : 'Move this page left', () => {
+    action(words ? '⬅️ Move left' : '⬅️ Move', words ? null : 'Move this page left', () => {
       this.editor.stack.execute(movePage(comic, currentPageId, at - 1));
     }, at <= 0, 'left');
-    action(words ? '➡️ Move right' : '➡️', words ? null : 'Move this page right', () => {
+    action(words ? '➡️ Move right' : 'Move ➡️', words ? null : 'Move this page right', () => {
       this.editor.stack.execute(movePage(comic, currentPageId, at + 1));
     }, at >= comic.pages.length - 1, 'right');
     action(words ? '🗑️ Delete page' : '🗑️', words ? null : 'Delete this page', () => this.confirmDelete(at), comic.pages.length <= 1, 'delete');
     if (words) {
       action('↩️ Undo', null, () => this.editor.stack.undo(), !this.editor.stack.canUndo, 'undo');
     }
+    if (!this.mobile) {
+      // A rebuild must not jump the pictures back to the first page: they go
+      // back where the child left them, and only a page they moved to is
+      // brought into view (C3).
+      if (this.placeNote) this.placeNote(); // the buttons' width is known now
+      pagesBox.scrollLeft = this.scrollLeft;
+      if (currentPageId !== this.lastCurrent) this.scrollToCurrent();
+      this.lastCurrent = currentPageId;
+    }
+  }
+
+  /**
+   * Slide the laptop strip so the current page's picture is on screen (C3).
+   *
+   * Only the pictures move: the pinned buttons are outside the scrolling row.
+   * A child who has asked for less movement gets the jump, not the glide.
+   */
+  scrollToCurrent() {
+    const scroller = this.scroller;
+    if (!scroller) return;
+    const thumb = scroller.querySelector('.page-thumb[aria-current="true"]');
+    if (!thumb) return;
+    const box = scroller.getBoundingClientRect();
+    const mine = thumb.getBoundingClientRect();
+    // A picture already whole on screen stays exactly where it is.
+    if (mine.left >= box.left - 1 && mine.right <= box.right + 1) return;
+    const gap = 8;
+    const most = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    const wanted = mine.left < box.left
+      ? scroller.scrollLeft + (mine.left - box.left) - gap
+      : scroller.scrollLeft + (mine.right - box.right) + gap;
+    const target = Math.min(most, Math.max(0, wanted));
+    const smooth = !prefersLessMotion();
+    if (typeof scroller.scrollTo === 'function') {
+      scroller.scrollTo({ left: target, behavior: smooth ? 'smooth' : 'auto' });
+    } else {
+      scroller.scrollLeft = target;
+    }
+    this.scrollLeft = target;
   }
 
   /** Deleting a page needs a "yes" first (plan B3). */

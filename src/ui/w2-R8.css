@@ -1,0 +1,50 @@
+/* C20 "Pick underneath": the list of things under the chosen one (plan round 4).
+
+   Layout and sizes only. Every class here is either an existing one or a plain
+   marker class added to an element by src/packages/objects/index.js and its new
+   underneath.js; every colour, border, shadow and font comes from the ones the
+   bar already has (.objects-button), and the words are set by the package. */
+
+/* The button takes the panel's whole width instead of sitting alone in half of
+   the dock's two-column grid, where it would read as half of a pair. */
+.dock-panel.objects-bar > .objects-under-button { grid-column: 1 / -1; }
+.objects-bar > .objects-under { width: 100%; }
+
+/* The list is a column of rows under the button. The dock lays the bar out as a
+   two-column grid, so the list takes both columns, like 🎬 Move and the Turn
+   pad do. */
+.objects-under {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.dock-panel.objects-bar > .objects-under { grid-column: 1 / -1; }
+.objects-under[hidden] { display: none; }
+
+/* One thing under the chosen one: its picture, then its name. 44 px tall
+   whatever the row holds, so it is a fingertip target like every other button
+   in the bar. */
+.objects-under-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 8px;
+  text-align: left;
+}
+.objects-under-row:focus-visible { outline: 3px solid #2f6fdf; }
+
+/* A square slot of its own, so the row does not grow when the picture arrives
+   and a row without one is still the same row. */
+.objects-under-pic {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+.objects-under-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}

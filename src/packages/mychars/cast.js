@@ -26,7 +26,7 @@ import { addAssetCommand } from '../../core/assetEdits.js';
 import { addObject, putCharacter } from '../../core/edits.js';
 import { chargeGrowth, guardGrowth, jsonBytes } from '../../core/sizeBudget.js';
 import { stripLocationFromBlob } from '../../core/stripLocation.js';
-import { panelForPaste, rememberedPanel } from '../images/paste.js';
+import { panelForPaste, nextPanel } from '../images/paste.js';
 import {
   MAX_NAME, MAX_POSE_NAME, PICTURE_STYLE, cleanLabel, characterNameProblem, placeSize,
 } from './poses.js';
@@ -391,7 +391,7 @@ function placeCastShelfItem(editor, item, page) {
   const selected = page.id === editor.currentPageId
     ? editor.selection.map((id) => page.objects.find((o) => o.id === id)).filter(Boolean)
     : [];
-  const panel = panelForPaste(page, selected, rememberedPanel(page.id));
+  const panel = panelForPaste(page, selected, nextPanel(page.id));
   const place = item.kind === 'background'
     ? backgroundPlace(entry.width, entry.height, comic.page, panel)
     : objectPlace(entry.width, entry.height, comic.page, panel);

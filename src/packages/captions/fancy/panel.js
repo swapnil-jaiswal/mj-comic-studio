@@ -2,10 +2,21 @@
  * The "🌟 Fancy title" panel: four big look tiles, five colour sets, a three
  * step curve control, a "Make it pop" switch and (page 1 only) a button that
  * makes a cover title. Plain buttons with the existing caption style classes.
+ *
+ * Each look tile also carries a small "WOW" drawn in that look by the app's own
+ * title renderer (fancy/lookPreview.js, C28): the child sees the look before
+ * choosing it, and the look's name stays as the button's own words.
+ *
+ * The page-1 section holds the pen name box too (fancy/pen.js, C13) when the
+ * caller hands over the `pen` hook: the name a comic is signed with, saved in
+ * this comic only.
  */
 import { FANCY_LOOKS, FANCY_COLOURS, defaultFancy } from './looks.js';
+import { lookPreviewPicture } from './lookPreview.js';
+import { PEN_HINT, PEN_LABEL, PEN_MAX, cleanPen } from './pen.js';
 import { fancyWidthPatch } from '../noBox.js';
 import '../../../ui/final3-U3.css';
+import '../../../ui/w2-R12.css';
 
 /** The three curve steps, in words (no numbers for a child). */
 const CURVE_LABELS = ['Flat', 'Arch', 'Big arch'];
@@ -13,6 +24,15 @@ const CURVE_LABELS = ['Flat', 'Arch', 'Big arch'];
 const COLOUR_NAMES = {
   red: 'Red', blue: 'Blue', green: 'Green', purple: 'Purple', gold: 'Gold',
 };
+/**
+ * How long the pen name box waits after a letter before it writes (C13), in
+ * milliseconds: long enough that a typed name is one Undo step, short enough
+ * that a child who stops typing has already saved it.
+ */
+const PEN_WRITE_WAIT = 500;
+/** The pen name box and its hint, so the label can point at both. */
+const PEN_BOX_ID = 'w2-r12-pen-name';
+const PEN_HINT_ID = 'w2-r12-pen-hint';
 
 /**
  * The fancy settings of an object, or the first look's defaults when it has
@@ -28,6 +48,11 @@ function fancyOf(object) {
 /**
  * Show the fancy title controls inside `container`.
  * `onCover` is only passed on page 1; without it there is no cover button.
+ * `pen` (also page 1 only, and only when the caller has one) is the comic's pen
+ * name: `{ name: () => string, change: (raw) => void }` from
+ * fancy/pen.js (`penHook(editor)`). One function reads the name this comic
+ * saved, the other writes it as one Undo step. Without the hook the box is not
+ * drawn at all, so a panel mounted by an older caller looks exactly as it did.
  * `frame` is the panel (or page) the caption sits in: with it, the first look
  * picked on a caption narrower than FANCY_WIDTH_SHARE of that frame also widens
  * the caption and centres it left to right, in the same undo step as the look.
@@ -39,11 +64,12 @@ function fancyOf(object) {
  * the whole new fancy object, so one tap is one undo step.
  * @param {HTMLElement} container
  * @param {{ object: object, onChange: (patch: object) => void, onCover?: () => void,
+ *   pen?: { name: () => string, change: (raw: unknown) => boolean },
  *   frame?: ({ x: number, y: number, w: number, h: number } | null
  *     | (() => ({ x: number, y: number, w: number, h: number } | null))) }} opts
  * @returns {{ update: (object: object) => void, destroy: () => void }}
  */
-export function mountFancyPanel(container, { object, onChange, onCover, frame }) {
+export function mountFancyPanel(container, { object, onChange, onCover, pen, frame }) {
   let current = object;
 
   /**
@@ -110,7 +136,17 @@ export function mountFancyPanel(container, { object, onChange, onCover, frame })
 
   const looks = group('Look', true);
   for (const look of FANCY_LOOKS) {
-    button(looks, `${look.emoji} ${look.label}`, look.label, { look: look.id }, (f) => f.look === look.id);
+    const tile = button(looks, `${look.emoji} ${look.label}`, look.label, { look: look.id }, (f) => f.look === look.id);
+    // The tiles are the one row in this panel the child picks a picture from, so
+    // each carries the word WOW drawn in that look (C28). The look's name stays
+    // the button's own text, for the screen reader and for the specs that read
+    // it; the picture sits under it and says nothing (alt="").
+    tile.classList.add('w2-r12-look');
+    const words = document.createElement('span');
+    words.className = 'w2-r12-look-words';
+    words.textContent = tile.textContent;
+    tile.textContent = '';
+    tile.append(words, lookPreviewPicture(look.id));
   }
 
   const colours = group('Colours', true);
@@ -150,7 +186,109 @@ export function mountFancyPanel(container, { object, onChange, onCover, frame })
     makes.append(b);
   }
 
+  // ------------------------------------------------------------- the pen ---
+  // "✍️ Your pen name" (C13): the name a cover is signed with, saved in this
+  // comic only (fancy/pen.js). One box, one hint, and nothing at all until the
+  // child types: a name is never guessed and never filled in for them.
+  const penHook = pen && typeof pen === 'object' && typeof pen.name === 'function'
+    && typeof pen.change === 'function' ? pen : null;
+  /** What the comic last saved, so a box that still says it writes nothing. */
+  let penSaved = '';
+  /** @type {HTMLInputElement | null} */
+  let penBox = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let penWait = null;
+  /** Set once the panel is gone: a late timer must not write to another comic. */
+  let dead = false;
+  const nameIn = () => cleanPen(penBox ? penBox.value : '');
+  const penNameNow = () => {
+    try {
+      return cleanPen(penHook ? penHook.name() : '');
+    } catch {
+      return '';
+    }
+  };
+  const writePen = () => {
+    if (dead || !penBox || !penHook) return;
+    const name = nameIn();
+    if (name === penSaved) return;
+    penSaved = name;
+    try {
+      penHook.change(name);
+    } catch {
+      // The name stays in the box, so the child can try the same one again.
+      penSaved = penNameNow();
+    }
+  };
+  const stopPenWait = () => {
+    if (penWait !== null) {
+      clearTimeout(penWait);
+      penWait = null;
+    }
+  };
+  // Typing writes once the child pauses, so a word of eight letters is one Undo
+  // step and not eight (C13). Enter, leaving the box and closing the panel all
+  // write at once, so nothing typed is ever left behind.
+  const waitThenWritePen = () => {
+    stopPenWait();
+    penWait = setTimeout(() => {
+      penWait = null;
+      writePen();
+    }, PEN_WRITE_WAIT);
+  };
+
+  if (penHook && typeof onCover === 'function') {
+    penSaved = penNameNow();
+    const cell = document.createElement('div');
+    cell.className = 'captions-style-group captions-style-wide w2-r12-pen';
+    const label = document.createElement('label');
+    label.className = 'captions-style-label';
+    label.htmlFor = PEN_BOX_ID;
+    label.textContent = `✍️ ${PEN_LABEL}`;
+    penBox = document.createElement('input');
+    penBox.type = 'text';
+    penBox.id = PEN_BOX_ID;
+    penBox.className = 'captions-input w2-r12-pen-box';
+    penBox.maxLength = PEN_MAX;
+    penBox.autocomplete = 'off';
+    penBox.setAttribute('autocapitalize', 'words');
+    penBox.setAttribute('aria-describedby', PEN_HINT_ID);
+    // The comic's own name, or an empty box: never prefilled with anything else.
+    penBox.value = penSaved;
+    const hint = document.createElement('p');
+    hint.className = 'captions-note';
+    hint.id = PEN_HINT_ID;
+    hint.textContent = PEN_HINT;
+    penBox.addEventListener('input', waitThenWritePen);
+    penBox.addEventListener('change', () => {
+      stopPenWait();
+      writePen();
+    });
+    penBox.addEventListener('blur', () => {
+      stopPenWait();
+      writePen();
+    });
+    penBox.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      stopPenWait();
+      writePen();
+    });
+    cell.append(label, penBox, hint);
+    root.append(cell);
+  }
+
+  // Undo, or the byline deleted on the page: the box says what the comic says,
+  // but never while a typed name is still waiting to be written.
+  const syncPen = () => {
+    if (!penBox || penWait !== null) return;
+    const name = penNameNow();
+    if (name === penSaved) return;
+    penSaved = name;
+    penBox.value = name;
+  };
+
   const refresh = () => {
+    syncPen();
     const fancy = fancyOf(current);
     for (const mark of marks) mark.el.setAttribute('aria-pressed', String(mark.on(fancy)));
   };
@@ -165,6 +303,12 @@ export function mountFancyPanel(container, { object, onChange, onCover, frame })
       refresh();
     },
     destroy() {
+      // A name the child typed and left in the box is written before the panel
+      // goes: closing the panel must never lose the name (C13).
+      stopPenWait();
+      writePen();
+      dead = true;
+      penBox = null;
       root.remove();
       marks.length = 0;
     },

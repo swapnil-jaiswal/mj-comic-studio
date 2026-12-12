@@ -70,6 +70,8 @@ export function duplicateObject(object, offset = DUPLICATE_OFFSET, page = PAGE_S
   copy.x = keepOnPage(copy.x + offset, page.width - copy.w);
   copy.y = keepOnPage(copy.y + offset, page.height - copy.h);
   delete copy.joinId;
+  // A copy of "By Ada" is plain words: the pen name is signed once (C13).
+  delete copy.byline;
   return copy;
 }
 

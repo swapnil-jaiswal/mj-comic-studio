@@ -52,7 +52,7 @@ import {
 } from './batch.js';
 import { runSceneCommands } from './sceneRecord.js';
 import { checkPictureBytes, checkPictureFile } from './files.js';
-import { rememberedPanel } from './paste.js';
+import { nextPanel } from './paste.js';
 import { fitInside } from './resize.js';
 import { KIND_LABELS, guessKind, pictureStats, suggestName } from './smartImport.js';
 
@@ -929,7 +929,7 @@ async function useBatch(editor, rows, ctx) {
   const objectFrame = targetFrame(comic, page, {
     point,
     selected,
-    rememberedId: rememberedPanel(page.id),
+    rememberedId: nextPanel(page.id),
   });
   // One background per EMPTY panel: a panel that already shows a picture is
   // not covered again (src/packages/storyboard/kit.js's own cover test).

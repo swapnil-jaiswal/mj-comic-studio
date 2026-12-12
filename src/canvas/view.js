@@ -11,6 +11,8 @@ import { updateObject as updateObjectCmd } from '../core/edits.js';
 import { ensureFonts } from '../core/fonts.js';
 import { buildDecorations, buildObject, updateObject, geometryPatch, renderContext } from './page.js';
 import { StageGestures, backingPixelRatio, isTouchScreen } from './gestures.js';
+import { PanelOutline, drawingNow, noteTap, outlineFrame } from './panelOutline.js';
+import { NEXT_PANEL_EVENT, nextPanel } from '../packages/images/paste.js';
 import { continuedPanelIds, markPlace } from '../packages/aipicture/continuity/mark.js';
 
 /** Zoom steps, as multiples of "fit the page on screen". */
@@ -71,6 +73,18 @@ export class CanvasView {
     this.canvas.on('selection:updated', () => this.pushSelection());
     this.canvas.on('selection:cleared', () => this.pushSelection());
     this.canvas.on('object:modified', (e) => this.onModified(e.target));
+    // A tap on the page says which panel the next thing goes into (C7).
+    this.canvas.on('mouse:down', (opt) => this.onTap(opt));
+    /** The blue line round the panel the next thing goes into. */
+    this.panelOutline = new PanelOutline(this.canvas, () => this.outlineFrameNow());
+    // A tap, or a request copied for another panel: the line follows at once.
+    document.addEventListener(NEXT_PANEL_EVENT, () => this.panelOutline.refresh());
+    // The line goes while a drawing tool owns the page, and comes back when the
+    // child is done. The drawing package says so with one class on the body.
+    if (typeof MutationObserver === 'function') {
+      this.drawingWatch = new MutationObserver(() => this.panelOutline.refresh());
+      this.drawingWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
 
     editor.on('comic', () => {
       this.refitIfPageChanged();
@@ -382,6 +396,38 @@ export class CanvasView {
     } finally {
       this.syncingSelection = false;
     }
+  }
+
+  /**
+   * The panel the blue line goes round right now: the panel of the chosen
+   * thing, else the panel last tapped (canvas/panelOutline.js). Read from the
+   * model every time, so the line is always about the page as it is now.
+   * @returns {{ id: string | null, x: number, y: number, w: number, h: number } | null}
+   */
+  outlineFrameNow() {
+    const comic = this.editor.comic;
+    const page = comic ? this.editor.currentPage : null;
+    if (!page) return null;
+    const chosen = new Set(this.editor.selection);
+    return outlineFrame(comic, page, {
+      selected: page.objects.filter((o) => chosen.has(o.id)),
+      rememberedId: nextPanel(this.editor.currentPageId),
+    });
+  }
+
+  /**
+   * A tap on the page: the panel under the finger is the one the next thing
+   * goes into, so the line goes round it. A member of the drawing package owns
+   * the page at the time (body.drawing-on) and a stroke is what the child
+   * wants, so a tap then is not about panels at all.
+   * @param {{ scenePoint?: { x: number, y: number }, target?: object } | null} [opt]
+   */
+  onTap(opt) {
+    if (drawingNow()) return;
+    // A tap that lands on something chooses it, and the line follows the
+    // selection then: the tap is not what names a panel.
+    if (opt && opt.target) return;
+    noteTap(this.editor, opt && opt.scenePoint);
   }
 
   /** @param {string[]} ids */

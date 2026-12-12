@@ -34,7 +34,10 @@ test('Read says where the child is, and Next says what it will do', async ({ pag
   const reader = page.locator('.export-reader');
   await expect(reader).toBeVisible();
   const counter = reader.locator('.export-reader-count');
-  const next = reader.getByRole('button', { name: /^Next (page|panel) ▶$/ });
+  // "The end ▶" is the third thing Next can say: on the last page, with nothing
+  // left to uncover, it opens The End card (wave 2, C1), so it is asked for here
+  // as well — the label rules under test are unchanged.
+  const next = reader.getByRole('button', { name: /^(Next page ▶|Next panel ▶|The end ▶)$/ });
   const switchBtn = reader.locator('.export-reader-bar [data-reading]');
   /** The covers over the stops this page has not shown yet. */
   const covers = reader.locator('[data-reveal-cover]');
@@ -46,7 +49,6 @@ test('Read says where the child is, and Next says what it will do', async ({ pag
   // state itself is for a screen reader (A6).
   await expect(switchBtn).toHaveText('Panel by panel');
   await expect(switchBtn).toHaveAttribute('data-reading', 'whole');
-  await expect(switchBtn).toHaveText('Panel by panel');
   await expect(switchBtn).not.toHaveAttribute('aria-pressed', /.*/);
 
   // Page 2: a title bar, two pictures, the narration.
@@ -58,7 +60,7 @@ test('Read says where the child is, and Next says what it will do', async ({ pag
   await switchBtn.click();
   await expect(switchBtn).toHaveText('Whole page');
   await expect(switchBtn).toHaveAttribute('data-reading', 'panels');
-  await expect(switchBtn).toHaveText('Whole page');
+  await expect(switchBtn).not.toHaveAttribute('aria-pressed', /.*/);
   await expect(counter).toHaveText(/^Page 2 \/ \d+$/);
   // Three stops are still covered here: both pictures and the narration.
   await expect(covers).toHaveCount(3);
@@ -89,8 +91,10 @@ test('Read says where the child is, and Next says what it will do', async ({ pag
   await expect(counter).toHaveText(/^Page 3 \/ \d+$/);
   await expect(switchBtn).toHaveText('Panel by panel');
 
-  // The last page has nowhere left to go.
-  await expect(next).toBeDisabled();
+  // The last page has nowhere left to go: Next stops offering a page turn and
+  // says The End instead, which opens the reader's End card (wave 2, C1).
+  await expect(next).toHaveText('The end ▶');
+  await expect(next).toBeEnabled();
 });
 
 test('a press that says "Next page" never stays on the same page', async ({ page }) => {
@@ -105,7 +109,7 @@ test('a press that says "Next page" never stays on the same page', async ({ page
 
   const reader = page.locator('.export-reader');
   const counter = reader.locator('.export-reader-count');
-  const next = reader.getByRole('button', { name: /^Next (page|panel) ▶$/ });
+  const next = reader.getByRole('button', { name: /^(Next page ▶|Next panel ▶|The end ▶)$/ });
   const switchBtn = reader.locator('.export-reader-bar [data-reading]');
   await expect(reader).toBeVisible();
 
@@ -119,6 +123,9 @@ test('a press that says "Next page" never stays on the same page', async ({ page
 
   for (let press = 0; press < 60; press += 1) {
     if (await next.isDisabled()) return;
+    // "The end ▶" is the promise that nothing at all is left: it opens the End
+    // card rather than turning anything, so the walk is over (wave 2, C1).
+    if ((await next.textContent()) === 'The end ▶') return;
     // Each new page starts read whole, so ask it again for every page.
     if ((await switchBtn.textContent()) === 'Panel by panel') await switchBtn.click();
     const label = (await next.textContent()) || '';

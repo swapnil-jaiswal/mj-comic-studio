@@ -19,6 +19,7 @@ export function duplicatePage(page) {
   }
   for (const object of copy.objects) {
     object.id = newId('obj');
+    delete object.byline; // a copy of the pen name is plain words (C13)
     if (object.panelId) object.panelId = panelIds.get(object.panelId) || null;
   }
   // Each join on the copied page gets an id of its own, so the two pages never

@@ -1,0 +1,85 @@
+/**
+ * Wave 2, piece R1: The End card, "From the start" and Full screen, in the
+ * reader only (plan C1, C27, C10).
+ *
+ * Every rule starts with .export-reader, so nothing here can reach the page a
+ * child is drawing on: the reader overlay is the only place these classes
+ * exist, and the main screen is not one pixel different with the reader closed.
+ *
+ * The card is the app's own light paper box (.export-dialog) with the app's own
+ * buttons (.export-big, .export-pill, .export-small). No colour, border, shadow
+ * or font is new: the few values written out below are the ones .export-dialog
+ * and .export-small already use, repeated because the reader's dark pills would
+ * otherwise paint light words on the card's yellow ones.
+ */
+
+/* The top bar: the counter at the left, then "From the start" and "Full screen"
+   pushed to the right beside Close, so the laptop keeps one row. */
+.export-reader .export-reader-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
+}
+.export-reader-top-actions .export-pill { min-height: 44px; }
+/* A hidden button takes no room, however the pill is drawn. */
+.export-reader .export-pill[hidden] { display: none; }
+/* A narrow laptop window wraps the top bar rather than running the reader off
+   the side of it. (A phone keeps its own top bar: counter and Close only.) */
+@media (max-width: 720px) {
+  .export-reader .export-reader-top { flex-wrap: wrap; row-gap: 8px; }
+  /* The bar's pills get a little less side padding, so "From the start" and
+     "Full screen" share a row on a 390 px phone instead of taking one each.
+     The words and the 44 px height are untouched. */
+  .export-reader .export-reader-bar .export-pill { padding-left: 12px; padding-right: 12px; }
+}
+
+/* The End: a card over the page picture, so the reader's own bar — Back, Next
+   and Close — stays in reach underneath it. The width is given outright: a
+   box placed with left/top 50% would otherwise be squeezed into the half of
+   the stage beside its own left edge, and its buttons would break over two
+   lines on a phone. */
+.export-reader .export-reader-end {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, 92%);
+  margin: 0;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  text-align: center;
+}
+.export-reader .export-reader-end .export-dialog-text { margin: 0 0 4px; }
+.export-reader .export-end-by { margin: 0 0 12px; font-size: 18px; color: #2f2a3f; }
+.export-reader .export-end-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.export-reader .export-end-buttons .export-big,
+.export-reader .export-end-buttons .export-pill {
+  width: 100%;
+  margin: 0;
+  min-height: 44px;
+}
+/* The reader's pills are white words on dark; the card's are the app's own
+   yellow paper buttons, with the app's own colours and borders. */
+.export-reader .export-reader-end .export-pill {
+  background: #fff3b0;
+  color: #2f2a3f;
+  border-color: #2f2a3f;
+}
+.export-reader .export-reader-end .export-pill:hover { background: #ffd43b; }
+.export-reader .export-reader-end .export-big {
+  background: #ffe066;
+  color: #2f2a3f;
+}
+.export-reader .export-reader-end .export-big:hover { background: #ffd43b; }
+.export-reader .export-reader-end .export-small {
+  margin-top: 12px;
+  min-height: 44px;
+  color: #5a5470;
+}

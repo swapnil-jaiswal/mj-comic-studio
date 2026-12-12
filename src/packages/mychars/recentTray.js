@@ -17,7 +17,7 @@
  * picture off its shelf, one whose pose picture was swept) is never listed:
  * recent.js simply does not find it. Nothing in the bin comes back.
  */
-import { rememberedPanel } from '../images/paste.js';
+import { nextPanel } from '../images/paste.js';
 import { cropToCover } from '../images/cropCover.js';
 import { KIND_LABELS } from '../images/smartImport.js';
 import { ensureMycharsStyles } from './index.js';
@@ -64,7 +64,7 @@ function nameOf(item) {
 function whereNow(editor) {
   const objects = editor.currentPage ? editor.currentPage.objects : [];
   const selected = editor.selection.map((id) => objects.find((o) => o.id === id)).filter(Boolean);
-  return { selected, rememberedId: rememberedPanel(editor.currentPageId) };
+  return { selected, rememberedId: nextPanel(editor.currentPageId) };
 }
 
 /** Take the popover away and free the thumbnails it was showing. */

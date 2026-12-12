@@ -15,7 +15,7 @@
  * Pure checks and one fetch; no other network, no state kept between picks.
  */
 import { SHELF_TAGS } from '../../format/comic.js';
-import { panelForPaste, rememberedPanel } from '../images/paste.js';
+import { panelForPaste, nextPanel } from '../images/paste.js';
 
 /** The most starter pictures the tab will ever show. */
 export const STARTER_MAX = 24;
@@ -134,7 +134,7 @@ export async function importStarter(editor, item, deps = {}) {
   const selected = page && Array.isArray(page.objects)
     ? page.objects.filter((object) => editor.selection.includes(object.id))
     : [];
-  const target = page ? panelForPaste(page, selected, rememberedPanel(editor.currentPageId)) : null;
+  const target = page ? panelForPaste(page, selected, nextPanel(editor.currentPageId)) : null;
   const response = await fetch(starterPath(checked.file));
   if (!response || !response.ok) throw new Error('That starter picture could not be found.');
   const blob = await response.blob();

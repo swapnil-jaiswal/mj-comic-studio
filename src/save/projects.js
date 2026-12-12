@@ -58,14 +58,18 @@ function nextSavedAt() {
 export class ComicStore {
   /**
    * @param {IDBDatabase} db
-   * @param {{ requests?: import('../packages/aipicture/history.js').HistoryStorage | null }} [options]
+   * @param {{ requests?: import('../packages/aipicture/history.js').HistoryStorage | null,
+   *   pictures?: import('./comicThumb.js').ComicPictures | null }} [options]
    *   `requests` is where the AI request history lives (localStorage in the
    *   browser). It is forgotten with the comic, so a deleted comic leaves no
-   *   list behind.
+   *   list behind. `pictures` makes the small page-1 picture My comics shows
+   *   after each save (comicThumb.js); the save code sets it once the editor,
+   *   and the pictures it draws with, exist.
    */
-  constructor(db, { requests = defaultRequestStorage() } = {}) {
+  constructor(db, { requests = defaultRequestStorage(), pictures = null } = {}) {
     this.db = db;
     this.requests = requests;
+    this.pictures = pictures;
   }
 
   /**
@@ -93,12 +97,28 @@ export class ComicStore {
       title: comic.title,
       updatedAt: comic.updatedAt,
       savedAt: nextSavedAt(),
+      // How many pages the comic has, so My comics can say "4 pages" without
+      // reading and parsing the whole comic every time the list opens (plan
+      // C6). A number beside the comic, not part of it: the .comic file, the
+      // Drive copy and a backup are made from `json` alone.
+      pageCount: pageCountIn(comic),
       json: JSON.stringify(comic),
     };
     await writeInOneTransaction(this.db, (store, done) => {
       const get = store.get(row.id);
       get.onsuccess = () => {
         const before = get.result;
+        if (before) {
+          // The small page-1 picture is this device's own copy of the comic's
+          // first page: it is NOT in the comic, so writing a whole new row
+          // would lose it. It is carried forward in the SAME transaction that
+          // writes the row, so a rename, an auto-save or a Drive write-back
+          // keeps the picture its row already has.
+          if (typeof before.picture === 'string' && before.picture) {
+            row.picture = before.picture;
+            if (typeof before.pictureAt === 'string') row.pictureAt = before.pictureAt;
+          }
+        }
         if (before && before.binnedAt && !takeOutOfBin) {
           row.binnedAt = before.binnedAt;
           // The time it has already counted in the bin belongs to the bin, not
@@ -113,6 +133,18 @@ export class ComicStore {
         done(row.savedAt);
       };
     });
+    // The picture for the row that has just been written, made AFTER the commit
+    // and one at a time (comicThumb.js). It is queued, never awaited: a save
+    // must not be slower because of it, and a save that worked is saved even if
+    // no picture can be drawn.
+    const pictures = this.pictures;
+    if (pictures && typeof pictures.afterSave === 'function') {
+      try {
+        pictures.afterSave(comic, row.savedAt);
+      } catch (e) {
+        console.warn('A comic picture was not asked for:', e);
+      }
+    }
     return row.savedAt;
   }
 
@@ -122,15 +154,76 @@ export class ComicStore {
     return row ? JSON.parse(row.json) : null;
   }
 
-  /** @returns {Promise<{ id: string, title: string, updatedAt: string, savedAt: string }[]>} newest first */
+  /** @returns {Promise<SavedEntry[]>} newest first */
   async list() {
     const rows = await this.tx('readonly', (store) => store.getAll());
     return rows
       // A binned comic is out of My comics but still in the browser: it is
       // listed by binList instead, and nothing is deleted until it expires.
       .filter((row) => !row.binnedAt)
-      .map(({ id, title, updatedAt, savedAt }) => ({ id, title, updatedAt, savedAt }))
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        updatedAt: row.updatedAt,
+        savedAt: row.savedAt,
+        // "4 pages", from the count written beside the comic. A comic saved
+        // before that count existed has its JSON read ONCE to count its pages
+        // (never every comic's, every time the list opens), and the count is
+        // written back with its picture (comicThumb.js).
+        pageCount: pageCountInRow(row),
+        // The small page-1 picture, drawn on this device. '' when there is none
+        // yet: the row keeps the room for it, and it follows while the list is
+        // open.
+        picture: typeof row.picture === 'string' ? row.picture : '',
+      }))
       .sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
+  }
+
+  /**
+   * Keep a small page-1 picture beside a saved comic, for My comics to show.
+   *
+   * The picture is this device's own: it sits beside the comic in its row, and
+   * never inside `json`, so it is not in the .comic file, the Drive copy or a
+   * backup. It is written on its own, touching nothing else: `savedAt` and
+   * `updatedAt` stay exactly as they were, so a picture can never move a comic
+   * in the list or make it look newer to Drive. It leaves with the comic when
+   * the comic is deleted for good, and a rename or a trip through the bin keeps
+   * it (save carries it forward; the bin only adds a stamp).
+   *
+   * @param {string} id
+   * @param {string} picture a small JPEG data URL
+   * @param {{ at?: string | null, pageCount?: number }} [options] `at` is the
+   *   `savedAt` the picture was drawn from when it was drawn after a save: a
+   *   picture always wins over an older one and never over a newer one. `null`
+   *   is the lazy pass over comics saved before pictures existed, and only fills
+   *   an empty place.
+   * @returns {Promise<boolean>} whether the picture was kept
+   */
+  async setPicture(id, picture, { at = null, pageCount = 0 } = {}) {
+    if (typeof picture !== 'string' || !picture) return false;
+    const kept = await writeInOneTransaction(this.db, (store, done) => {
+      const get = store.get(id);
+      get.onsuccess = () => {
+        const row = get.result;
+        // The comic has been deleted for good (or binned and emptied) since it
+        // was drawn: the picture goes with it, and nothing is written.
+        if (!row) return done(false);
+        const drawnAt = typeof row.pictureAt === 'string' ? row.pictureAt : '';
+        const older = at ? Boolean(drawnAt) && at < drawnAt : Boolean(row.picture);
+        if (older) return done(false);
+        row.picture = picture;
+        if (at) row.pictureAt = at;
+        // A row saved before page counts were written gets one here too, with
+        // the comic that was just read for its picture: the next open of the
+        // list then counts nothing at all.
+        if (!Number.isInteger(row.pageCount) && Number.isFinite(pageCount) && pageCount > 0) {
+          row.pageCount = Math.floor(pageCount);
+        }
+        store.put(row);
+        done(true);
+      };
+    });
+    return Boolean(kept);
   }
 
   /**
@@ -431,6 +524,40 @@ export class ComicStore {
       t.onerror = (event) => reject(transactionError(t, req, event));
       t.onabort = (event) => reject(transactionError(t, req, event));
     });
+  }
+}
+
+/**
+ * @typedef {{ id: string, title: string, updatedAt: string, savedAt: string,
+ *   pageCount: number, picture: string }} SavedEntry
+ *   `pageCount` is how many pages the saved comic has ("4 pages" in My comics);
+ *   `picture` is the small page-1 picture drawn on THIS device, or '' when there
+ *   is none yet (comicThumb.js)
+ */
+
+/**
+ * How many pages a comic has, for the count written beside its row.
+ * @param {any} comic
+ * @returns {number}
+ */
+function pageCountIn(comic) {
+  const pages = comic && comic.pages;
+  return Array.isArray(pages) ? pages.length : 0;
+}
+
+/**
+ * How many pages a stored row's comic has: the count written with it, or the
+ * comic's own JSON read once for a row saved before counts existed (a damaged
+ * row counts as none rather than throwing the whole list away).
+ * @param {any} row
+ * @returns {number}
+ */
+function pageCountInRow(row) {
+  if (Number.isInteger(row && row.pageCount) && row.pageCount >= 0) return row.pageCount;
+  try {
+    return pageCountIn(JSON.parse(row.json));
+  } catch {
+    return 0;
   }
 }
 

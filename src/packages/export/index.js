@@ -20,6 +20,17 @@ import { offerFile, isPhoneView } from '../../core/shareFile.js';
 import { mountMotion, pageHasMotion } from './motion/layer.js';
 import { createReveal, motionGroups } from './motion/reveal.js';
 import { prefersReducedMotion, watchHidden } from './motion/presets.js';
+import {
+  END_HEADING,
+  END_WORDS,
+  FULLSCREEN_WORDS,
+  START_WORDS,
+  endCardActions,
+  fullscreenPossible,
+  signatureWords,
+} from './theEnd.js';
+import { penNameOf } from '../captions/fancy/pen.js';
+import '../../ui/w2-R1.css';
 
 const STYLE_ID = 'export-style';
 
@@ -358,8 +369,25 @@ function openReader(editor) {
   const top = el('div', 'export-reader-top');
   const counter = el('span', 'export-reader-count', 'Page 1 / 1');
   counter.setAttribute('aria-live', 'polite');
+  // Back to the first page, once the child has left it (C27). It takes no room
+  // on page 1, so the reader opens exactly as it always did.
+  const startBtn = makeButton(START_WORDS, 'export-pill');
+  startBtn.title = 'Go back to the first page';
+  startBtn.hidden = true;
+  // Full screen, only where the browser really has it (C10): an iPhone's
+  // browser cannot, and gets no button rather than one that does nothing.
+  const canFullscreen = fullscreenPossible(document);
+  const fullBtn = makeButton(FULLSCREEN_WORDS, 'export-pill');
   const closeBtn = makeButton('✖ Close', 'export-pill');
-  top.append(counter, closeBtn);
+  // A phone's top bar keeps the counter and Close, exactly as it always had: a
+  // second row of words there would squeeze the page. The two new buttons join
+  // the reader's own bar instead, where the reading buttons already wrap. On the
+  // laptop both fit beside Close in its one row.
+  const onPhone = isPhoneView();
+  const newButtons = [startBtn, ...(canFullscreen ? [fullBtn] : [])];
+  const topActions = el('div', 'export-reader-top-actions');
+  topActions.append(...newButtons);
+  top.append(counter, ...(onPhone ? [] : [topActions]), closeBtn);
 
   const stage = el('div', 'export-reader-stage');
   const img = document.createElement('img');
@@ -389,7 +417,8 @@ function openReader(editor) {
   // there rather than shown and unable to do anything.
   bar.append(
     backBtn, nextBtn, pauseBtn, replayBtn, wholeBtn,
-    ...(isPhoneView() ? [] : [printBtn]), episodeBtn,
+    ...(onPhone ? [] : [printBtn]), episodeBtn,
+    ...(onPhone ? newButtons : []),
   );
 
 
@@ -534,21 +563,111 @@ function openReader(editor) {
   }
 
   /**
-   * The Next button says what it will do next — uncover the next panel, or turn
-   * the page — and the switch says what pressing it will do. It waits for the
-   * last panel on the last page.
+   * The Next button says what it will do next — uncover the next panel, turn
+   * the page, or (on the last page, with nothing left) open The End — and the
+   * switch says what pressing it will do.
    */
   function updateNext() {
     const last = editor.comic.pages.length - 1;
     const left = panelsLeft();
-    nextBtn.disabled = index === last && !left;
-    nextBtn.textContent = nextWords(left);
+    // The very end is a place to stop, not a dead button (C1): on the last page,
+    // once nothing is left to uncover there, Next offers the card instead.
+    nextBtn.disabled = false;
+    nextBtn.textContent = index === last && !left ? END_WORDS : nextWords(left);
     wholeBtn.textContent = whole ? 'Panel by panel' : 'Whole page';
     wholeBtn.setAttribute('data-reading', whole ? 'whole' : 'panels');
     // Its words are the action ("Whole page" while the panels are uncovered one
     // at a time), so it carries no aria-pressed: "Whole page, pressed" would
     // tell a screen reader the opposite of what is on screen.
+    updateStart();
     updateCounter();
+  }
+
+  /** "From the start" is there only after the first page (C27). */
+  function updateStart() {
+    startBtn.hidden = index === 0;
+  }
+
+  // --- The End: a card at the end of the comic (C1) -----------------------
+
+  /** The card's element, made the first time it is opened, or null. */
+  let card = null;
+  /** Is the card the child is looking at on screen now? */
+  let cardOpen = false;
+
+  /**
+   * The card, made once and then kept. Every button on it runs an action the
+   * app already has, so a press here does exactly what the reader's own bar
+   * does — nothing is copied.
+   */
+  function buildCard() {
+    if (card) return card;
+    const box = el('div', 'export-dialog export-reader-end');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'The End');
+    box.append(el('h2', 'export-dialog-text', END_HEADING));
+    // The pen name, read through one optional hook (C13). A comic without one
+    // shows no line at all, rather than an empty "By".
+    const by = el('p', 'export-end-by', signatureWords(penNameOf(editor.comic)));
+    by.hidden = !by.textContent;
+    box.append(by);
+    const buttons = el('div', 'export-end-buttons');
+    for (const action of endCardActions({ phone: isPhoneView() })) {
+      const b = makeButton(action.label, action.kind === 'big' ? 'export-big' : 'export-pill');
+      b.addEventListener('click', () => runEndAction(action.id));
+      buttons.append(b);
+    }
+    box.append(buttons);
+    // A way back for a finger as well as a keyboard, without hunting for the bar.
+    const cardBack = makeButton('◀ Back to the page', 'export-small');
+    cardBack.addEventListener('click', closeCard);
+    box.append(cardBack);
+    card = box;
+    return card;
+  }
+
+  /** Do what a card button says, through the action the app already has. */
+  function runEndAction(id) {
+    if (id === 'again') {
+      // The same first page the reader opens on, with the same rules for it.
+      closeCard();
+      showPage(0);
+      return;
+    }
+    if (id === 'print') {
+      // The reader's own sheet of pictures, exactly as its 🖨️ button makes it.
+      printAll();
+      return;
+    }
+    if (id === 'pdf') {
+      // The rail's own 📄 Save PDF: one press of that tile, with no second copy
+      // of what it does.
+      const tool = registry.get('export-pdf');
+      if (tool && tool.activate) tool.activate(editor);
+      return;
+    }
+    if (id === 'episode') makeEpisode();
+  }
+
+  /** Show the card over the last page; the reader's own bar stays in reach. */
+  function openCard() {
+    if (closed || cardOpen) return;
+    cardOpen = true;
+    // Nothing carries on moving behind the card, as when the tab is hidden.
+    pauseMotions();
+    stage.append(buildCard());
+    note.textContent = '';
+    const first = card.querySelector('button');
+    if (first) first.focus();
+  }
+
+  /** Shut the card: the child is back on the last page, where they were. */
+  function closeCard() {
+    if (!cardOpen) return;
+    cardOpen = false;
+    if (card) card.remove();
+    if (!userPaused) playMotions();
+    overlay.focus();
   }
 
   /** Cover this page's panels again, from the top (or show it whole). */
@@ -851,9 +970,15 @@ function openReader(editor) {
 
   /**
    * Next uncovers one more panel, and only turns the page once this page has
-   * nothing left to show. The whole page goes on to the next page at once.
+   * nothing left to show. The whole page goes on to the next page at once. On
+   * the last page, with nothing left, it opens The End (C1) — and the same
+   * button shuts the card again.
    */
   function goNext() {
+    if (cardOpen) {
+      closeCard();
+      return;
+    }
     if (!whole && reveal) {
       // `next()` uncovers one panel and says whether there was one to uncover.
       if (reveal.next()) {
@@ -863,6 +988,11 @@ function openReader(editor) {
         updateNext();
         return;
       }
+    }
+    // Nowhere further to go: this is The End.
+    if (index >= editor.comic.pages.length - 1) {
+      openCard();
+      return;
     }
     showPage(index + 1);
   }
@@ -878,7 +1008,6 @@ function openReader(editor) {
     stopMotion();
     stopReveal();
     backBtn.disabled = at === 0;
-    nextBtn.disabled = at === last;
     buildPlayButtons(comic.pages[at]);
     if (!quiet) {
       note.textContent = '';
@@ -918,6 +1047,9 @@ function openReader(editor) {
     if (busy) return;
     busy = true;
     printBtn.disabled = true;
+    // The print sheet stands beside the reader, not inside it, so full screen
+    // would leave it out of what is printed.
+    leaveFullscreen();
     const sheet = el('div', 'export-print-sheet');
     sheet.setAttribute('aria-hidden', 'true');
     let done = false;
@@ -998,20 +1130,41 @@ function openReader(editor) {
     });
   }
 
+  /**
+   * Put the comic on screen into My comics, whole, before anything replaces it.
+   *
+   * The autosave only writes a comic that was edited since it last saved, so a
+   * comic a child made and only read would otherwise be gone the moment the next
+   * episode takes its place. When it cannot be saved this throws, and the next
+   * episode does not start.
+   */
+  async function keepThisComic() {
+    const keep = editor.services && editor.services.keepOpenComic;
+    if (typeof keep !== 'function') throw new Error('This browser is not keeping comics.');
+    await keep();
+  }
+
+  /** Is an episode being started? Saving takes a moment, and one press is one episode. */
+  let starting = false;
+
   async function makeEpisode() {
-    if (busy) return;
-    const current = editor.comic;
-    const number = nextEpisodeNumber(current.title);
-    const yes = await askAboutEpisode(number);
-    if (!yes) return;
+    if (busy || starting) return;
+    starting = true;
     try {
+      const yes = await askAboutEpisode(nextEpisodeNumber(editor.comic.title));
+      if (!yes) return;
+      // This comic is kept, whole, before the next episode takes its place: the
+      // child can open it again from My comics (C1, "Make another episode").
+      await keepThisComic();
       // Build it from the comic as it is right now, not from a saved copy.
       const nextComic = nextEpisodeComic(editor.comic);
       close();
       editor.loadComic(nextComic);
     } catch (e) {
       console.error(e);
-      note.textContent = 'Sorry, the new episode did not start. Please try again.';
+      note.textContent = 'Sorry, the new episode did not start, because this comic could not be saved. It is still open. Please try again.';
+    } finally {
+      starting = false;
     }
   }
 
@@ -1023,9 +1176,15 @@ function openReader(editor) {
     token += 1;
     clearTimeout(resizeTimer);
     window.removeEventListener('resize', onResize);
+    document.removeEventListener('fullscreenchange', onFullscreenChange);
+    // Leaving the reader leaves full screen too, so the browser's own bar never
+    // stays behind with nothing in it (C10).
+    leaveFullscreen();
     // Nothing keeps running, and nothing is left behind on the screen.
     stopMotion();
     stopReveal();
+    cardOpen = false;
+    card = null;
     motionHost.remove();
     revealHost.remove();
     overlay.remove();
@@ -1038,9 +1197,64 @@ function openReader(editor) {
   }
   closeReaderOverlay = close;
 
+  /** Is the reader the thing in full screen right now? Nothing else may be. */
+  function inFullscreen() {
+    return !!document.fullscreenElement;
+  }
+
+  /** Come out of full screen if we are in it: never throws into the reader. */
+  function leaveFullscreen() {
+    if (!inFullscreen()) return;
+    try {
+      const done = document.exitFullscreen();
+      if (done && typeof done.catch === 'function') done.catch(() => {});
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  /**
+   * Full screen on and off (C10). The button's name is the thing it makes
+   * happen, so aria-pressed says whether it is happening: "Full screen,
+   * pressed" is a reader filling the screen, which is exactly what is on it.
+   */
+  async function toggleFullscreen() {
+    try {
+      if (inFullscreen()) await document.exitFullscreen();
+      else await overlay.requestFullscreen();
+    } catch (e) {
+      console.error(e);
+      note.textContent = 'Sorry, full screen did not work on this browser.';
+    }
+    onFullscreenChange();
+  }
+
+  /** Keep the button's pressed state true to the screen. */
+  function onFullscreenChange() {
+    fullBtn.setAttribute('aria-pressed', String(inFullscreen()));
+  }
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+
   closeBtn.addEventListener('click', close);
-  backBtn.addEventListener('click', () => showPage(index - 1));
+  backBtn.addEventListener('click', () => {
+    // Back from the card returns to the last page, not to the page before it.
+    if (cardOpen) {
+      closeCard();
+      return;
+    }
+    showPage(index - 1);
+  });
   nextBtn.addEventListener('click', goNext);
+  startBtn.addEventListener('click', () => {
+    closeCard();
+    showPage(0);
+  });
+  if (canFullscreen) {
+    onFullscreenChange();
+    fullBtn.addEventListener('click', () => {
+      toggleFullscreen();
+    });
+  }
   pauseBtn.addEventListener('click', () => {
     if (!motions.length) return;
     userPaused = true;
@@ -1061,6 +1275,7 @@ function openReader(editor) {
     }
   });
   wholeBtn.addEventListener('click', () => {
+    closeCard();
     whole = !whole;
     buildReveal(editor.comic.pages[index]);
     // Whole page: everything moves. Panel by panel: only the panels on screen.
@@ -1080,13 +1295,27 @@ function openReader(editor) {
     e.stopPropagation();
     if (e.key === 'Escape') {
       e.preventDefault();
+      // Full screen first, then the card, then the reader (C10, C1): one press
+      // undoes one thing, innermost first.
+      if (inFullscreen()) {
+        leaveFullscreen();
+        return;
+      }
+      if (cardOpen) {
+        closeCard();
+        return;
+      }
       close();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
+      // Back from the card returns to the last page, as the button does.
+      if (cardOpen) {
+        closeCard();
+        return;
+      }
       showPage(index - 1);
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      if (nextBtn.disabled) return;
       goNext();
     }
   });
@@ -1096,6 +1325,9 @@ function openReader(editor) {
     placePlayButtons();
     placeLayers();
     resizeTimer = setTimeout(() => {
+      // Behind The End the page stays as it was read: drawing it again would
+      // cover its panels and start its moving things under the card.
+      if (cardOpen) return;
       cache.clear();
       showPage(index, { quiet: true });
     }, 250);

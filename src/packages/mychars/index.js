@@ -26,7 +26,7 @@ import { checkPictureBytes, checkPictureFile } from '../images/files.js';
 import { cropToCover } from '../images/cropCover.js';
 import { suggestName } from '../images/smartImport.js';
 import { fitInside } from '../images/resize.js';
-import { clipboardPicture, panelForPaste, rememberedPanel } from '../images/paste.js';
+import { clipboardPicture, panelForPaste, nextPanel } from '../images/paste.js';
 import {
   WAND_LABELS, WAND_ORDER, WAND_STRENGTHS, backgroundProblem, removeBackground, tapHistory, tapRemove, trimTransparent,
 } from './background.js';
@@ -979,7 +979,7 @@ function selectedImage(editor) {
  */
 function landingWhere(editor) {
   const selected = selectedObjects(editor);
-  const rememberedId = rememberedPanel(editor.currentPageId);
+  const rememberedId = nextPanel(editor.currentPageId);
   if (!selected.length && !rememberedId) return null;
   return { selected, rememberedId };
 }
@@ -1174,7 +1174,7 @@ async function putOnPage(hash, shelf) {
   const page = editor.currentPage;
   const pageId = editor.currentPageId;
   const comic = editor.comic;
-  const panel = panelForPaste(page, selectedObjects(editor), rememberedPanel(pageId));
+  const panel = panelForPaste(page, selectedObjects(editor), nextPanel(pageId));
   // Where the child is working, for a background too. With nothing chosen the
   // picture keeps the place and the shape it has always had.
   const where = landingWhere(editor);
@@ -1354,8 +1354,14 @@ async function fromDrawing() {
  * @param {'new' | 'pose' | 'drawing' | 'object' | 'background'} mode
  * @param {object | null} character for mode 'pose'
  * @param {Blob} [startingBlob] for mode 'drawing' or 'object'
+ * @param {{ replace?: (props: { name: string, poseName: string, entry: object }) => Promise<boolean> | boolean,
+ *   onClose?: () => void, characterId?: string } | null} [fix] 🪄 Fix it only (piece
+ *   R11): `replace` puts this picture in the place of the one the step was
+ *   opened for and answers true when it did; `onClose` hears that the step has
+ *   gone; `characterId` is the character the picture replaces, so its own name
+ *   is not a clash.
  */
-function showPictureStep(mode, character = null, startingBlob = null) {
+function showPictureStep(mode, character = null, startingBlob = null, fix = null) {
   if (!current) return;
   const { editor, body, title, dialog } = current;
   releaseStep();
@@ -1374,7 +1380,9 @@ function showPictureStep(mode, character = null, startingBlob = null) {
     alwaysTrim: mode === 'drawing',
     // A child can press Save at once: the name is already filled in with one
     // nobody in this comic has (images/smartImport.js), and selected.
-    name: mode === 'new' || mode === 'drawing' ? suggestName(editor.comic.characters) : '',
+    // 🪄 Fix it starts from the name the character already has.
+    name: (fix && fix.name)
+      || (mode === 'new' || mode === 'drawing' ? suggestName(editor.comic.characters) : ''),
     poseName: mode === 'pose' ? freePoseName(character) : DEFAULT_POSE,
     busy: false,
     /** true when a refresh was asked for while one was already running */
@@ -1686,6 +1694,9 @@ function showPictureStep(mode, character = null, startingBlob = null) {
     }
   }
 
+  /** true once this step was left (Back, another tab, the dialog closed). */
+  let left = false;
+
   async function savePicture() {
     // A tap or an Undo that is still turning into a picture is the newest
     // picture: wait for it, so a Save pressed at once never keeps the old one.
@@ -1699,7 +1710,10 @@ function showPictureStep(mode, character = null, startingBlob = null) {
       nameField.input.value = step.name;
     }
     if (mode === 'new') {
-      const problem = characterNameProblem(step.name, comic.characters);
+      const others = fix && fix.characterId
+        ? comic.characters.filter((c) => c.id !== fix.characterId)
+        : comic.characters;
+      const problem = characterNameProblem(step.name, others);
       if (problem) { say(problem); step.note = problem; nameField.input.focus(); return; }
     }
     if (mode === 'pose') {
@@ -1722,7 +1736,8 @@ function showPictureStep(mode, character = null, startingBlob = null) {
       fresh = !(await editor.assets.has(await hashBlob(step.blob)));
       entry = await editor.assets.put(step.blob, { width: step.image.width, height: step.image.height });
       // The child may have changed page or opened another comic while saving.
-      if (!current || editor.comic !== comic || !comic.pages.some((p) => p.id === pageId)) {
+      // Leaving 🪄 Fix it is a cancel, even with its Save still running.
+      if (!current || (fix && left) || editor.comic !== comic || !comic.pages.some((p) => p.id === pageId)) {
         // Nothing will show this picture: do not leave its bytes behind — but
         // only the bytes this save just wrote, never a shared older copy, and
         // never one 🧺 My cast holds or is saving right now.
@@ -1736,6 +1751,15 @@ function showPictureStep(mode, character = null, startingBlob = null) {
         return;
       }
       if (mode === 'new' || mode === 'drawing') {
+        // 🪄 Fix it (piece R11): the caller puts this very picture where the
+        // picture the step was opened for stands, in ONE undo step of its own.
+        // Only when it answers no — that picture was changed or deleted while
+        // the step was open — does the normal save below run, and the caller
+        // has already said in plain words why.
+        if (fix && await fix.replace({ name: step.name, poseName: step.poseName, entry })) {
+          closeDialog();
+          return;
+        }
         // The picture entry, the character and the object are ONE undo step.
         const object = addPictureCharacter(editor, {
           name: step.name, poseName: step.poseName, entry, ...(where ? { where } : {}),
@@ -1818,6 +1842,7 @@ function showPictureStep(mode, character = null, startingBlob = null) {
 
   // Free the working pixels when this step is left or the dialog closes.
   current.release = () => {
+    left = true;
     dialog.removeEventListener('paste', onPaste);
     preview.width = 0;
     preview.height = 0;
@@ -1826,6 +1851,9 @@ function showPictureStep(mode, character = null, startingBlob = null) {
     step.image = null;
     step.blob = null;
     taps = tapHistory();
+    // 🪄 Fix it (piece R11): the caller hears that the step has gone, so a
+    // cancel can put its paste card back exactly as it was.
+    if (fix && typeof fix.onClose === 'function') fix.onClose();
   };
 
   if (startingBlob) {
@@ -1863,13 +1891,18 @@ registry.register({
  * Open 🧺 My stuff on the ➕ New character picture step, with a picture already
  * in it. The paste card's "🪄 Fix it" hands the picture it just pasted here, so
  * a guessed picture can be put right without choosing it again.
+ *
+ * `fix` is the one addition piece R11 needs: the caller's own way of putting
+ * that picture in place of the one on the page, and its word that the step has
+ * gone. Without it this is exactly the step it always was.
  * @param {import('../../core/editor.js').Editor} editor
- * @param {{ file?: Blob | null, mode?: 'new' | 'object' | 'background' }} [options]
+ * @param {{ file?: Blob | null, mode?: 'new' | 'object' | 'background',
+ *   fix?: { replace: Function, onClose?: Function, characterId?: string } | null }} [options]
  */
-export function openPictureStep(editor, { file = null, mode = 'new' } = {}) {
+export function openPictureStep(editor, { file = null, mode = 'new', fix = null } = {}) {
   if (!current || current.editor !== editor) openDialog(editor);
   if (!current) return;
-  showPictureStep(mode, null, file || null);
+  showPictureStep(mode, null, file || null, fix);
 }
 
 // 🎭 My cast's store, for the paste card's "🎭 Keep for other comics".
