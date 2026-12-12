@@ -1,0 +1,55 @@
+/**
+ * Wave 2, piece R12 (C28 and C13): two small layout rules for the Fancy title
+ * panel, so a look tile can hold a picture over its words and the pen name box
+ * gets a line of its own.
+ *
+ * Layout only: no colour, border, shadow or font of its own. Every tile keeps
+ * the caption package's `.captions-style-btn` look and every box keeps
+ * `.captions-input`'s, so the laptop's picture of the panel changes in one way
+ * only - a picture inside each tile - and only while the panel is open.
+ */
+
+/* One look tile: the look's name on top, its own "WOW" under it. */
+.captions-style-btn.w2-r12-look {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+/* The look's name: the button's own words, never wrapped. */
+.w2-r12-look-words {
+  display: block;
+  white-space: nowrap;
+}
+
+/* The drawn "WOW": as wide as the tile's words, and never taller than a finger. */
+.w2-r12-look-pic {
+  display: block;
+  width: 100%;
+  max-width: 132px;
+  height: 46px;
+  object-fit: contain;
+}
+
+/* An empty picture (not drawn yet) takes no room of its own beyond its box. */
+.w2-r12-look-pic:not([src]) {
+  opacity: 0;
+}
+
+/* "✍️ Your pen name": the label, the box and the hint, stacked. */
+.w2-r12-pen {
+  gap: 4px;
+}
+
+/* The box is a phone-friendly height, like every other word box. */
+.w2-r12-pen-box {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* The hint under the box is a sentence, not a heading. */
+.w2-r12-pen .captions-note {
+  margin: 0;
+  font-weight: normal;
+}
