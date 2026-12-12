@@ -118,14 +118,23 @@ test('one chat per comic: ask, refuse, keep, follow, undo, forget, nothing sent'
   //     the child can paste because the first message has been sent.
   await reopenDialog(page);
   await expect(chat).toHaveAttribute('data-chat', 'asking');
-  await expect(chat).toContainText('Keep using this ChatGPT chat for this comic?');
-  await chat.locator('input[name=aipic-chat-link]').fill('https://example.com/c/nope');
+  // The whole question is one pressable line: the box and the steps arrive
+  // only when the child opens it, so the form keeps room for Pose and Style.
+  const line = chat.locator('summary');
+  await expect(line).toHaveText('📌 Use the same chat for this comic (optional) ▸');
+  const link = chat.locator('input[name=aipic-chat-link]');
+  await expect(link).toBeHidden();
+  await line.click();
+  await expect(link).toBeVisible();
+  await link.fill('https://example.com/c/nope');
   await chat.getByRole('button', { name: '📌 Keep this chat' }).click();
   await expect(chat.locator('.aipic-message')).toContainText('That is not a ChatGPT chat link');
+  // A sentence to read is never hidden inside the fold.
+  await expect(link).toBeVisible();
 
   // (c) a right paste is kept (query stripped) and saved in the comic
-  await chat.locator('input[name=aipic-chat-link]').fill(`${CHAT}?model=gpt-4o`);
-  await chat.locator('input[name=aipic-chat-link]').press('Enter');
+  await link.fill(`${CHAT}?model=gpt-4o`);
+  await link.press('Enter');
   await expect(chat).toHaveAttribute('data-chat', 'saved');
   await expect(chat).toContainText('💬 This comic has its own ChatGPT chat ✓');
   await expect.poll(() => savedChatUrl(page), { timeout: 10000 }).toBe(CHAT);

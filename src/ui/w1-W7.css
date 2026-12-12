@@ -1,0 +1,12 @@
+/* "➕ Add a page" and "Stay here": the two answers of the last-panel question
+   sit in one row, two equal columns. The same rule is in My stuff's own sheet;
+   it is repeated here so the row never depends on that sheet being injected
+   first. */
+.mychars-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .6rem;
+}
+.mychars-pair > * {
+  min-width: 0;
+}

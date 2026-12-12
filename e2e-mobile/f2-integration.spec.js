@@ -1,6 +1,7 @@
 /**
  * F2 joined (after B1..B4): the character form opens empty until ⭐; ⭐ then a
- * successful copy makes "last" the next start; chips; Start blank; Forget;
+ * successful copy makes "last" the next start; chips under "Ones I made before:";
+ * Empty the boxes; Forget;
  * never in the saved comic. Laptop only.
  */
 /* global indexedDB, localStorage */
@@ -64,7 +65,7 @@ test('empty until ⭐, then the last request of this comic', async ({ page }) =>
   await expect(page.getByRole('combobox', { name: /pose/i })).toHaveValue('standing');
   await expect(page.getByRole('combobox', { name: /style/i })).toHaveValue('cartoon');
   await who(page).fill('a robot');
-  await page.getByRole('button', { name: '⭐ Keep as my start' }).click();
+  await page.getByRole('button', { name: '⭐ Remember this character' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('comic-studio:ai-character-star') || ''), { timeout: 5000 }).toContain('a robot');
   await who(page).fill('a dragon');
   await page.getByRole('link', { name: /Copy and open ChatGPT/ }).click();
@@ -72,16 +73,22 @@ test('empty until ⭐, then the last request of this comic', async ({ page }) =>
   await openCharacterForm(page);
   await expect(who(page)).toHaveValue('a dragon');
   // the who words are selected after a fill: typing replaces them
-  await page.getByRole('button', { name: 'Use ⭐ start' }).click();
+  await page.getByRole('button', { name: '⭐ Use my remembered one' }).click();
   await page.keyboard.type('a cat');
   await expect(who(page)).toHaveValue('a cat');
-  // chips
+  // chips, under their own small heading
   await expect(page.locator('[data-chip]').first()).toHaveText(/a dragon/);
-  await page.getByRole('button', { name: '🧹 Start blank' }).click();
+  await expect(page.locator('.aipic-start-recents')).toContainText('Ones I made before:');
+  await page.getByRole('button', { name: '🧹 Empty the boxes' }).click();
   await expect(who(page)).toHaveValue('');
   // never in the comic
   await expect.poll(async () => JSON.stringify(await savedComic(page) || {}), { timeout: 10000 }).not.toContain('a dragon');
   await page.getByRole('button', { name: 'Forget my saved character details' }).click();
+  // It asks first (plan B4): the star is still there while the question is.
+  const ask = page.getByRole('dialog', { name: 'Forget my saved character details' });
+  await expect(ask).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('comic-studio:ai-character-star'))).not.toBeNull();
+  await ask.getByRole('button', { name: 'Forget them' }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('comic-studio:ai-character-star')), { timeout: 5000 }).toBeNull();
   expect(outside).toBe(0);
 });

@@ -35,9 +35,9 @@ describe('format 6', () => {
     expect(createComic('x').version).toBe(7);
   });
 
-  it('moves a sticker a quarter-turn at a time, no further than 60 degrees', () => {
+  it('moves a sticker 30 degrees a press, no further than 60 degrees', () => {
     expect(STICKER_TURNS).toEqual(['turnY', 'tipX']);
-    expect(STICKER_TURN_STEP).toBe(15);
+    expect(STICKER_TURN_STEP).toBe(30);
     expect(STICKER_TURN_LIMIT).toBe(60);
   });
 

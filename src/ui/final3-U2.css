@@ -1,0 +1,27 @@
+/**
+ * Caption style panel: the two rows a child picks from (Fable 9).
+ *
+ * The panel was one long scroll of single-button rows, so "No box" and "Best
+ * colour for me" sat on two rows and Top, Bottom and Corner on three. They are
+ * one choice each, so they read across, in the grid the Ready-made buttons
+ * already use (`.captions-style-presets`). No new colour, border, shadow or
+ * font: only how the buttons of a row are laid out.
+ *
+ * Each rule is written with the row's own class in front of it
+ * (`.captions-style-row.final3-u2-pair`), so it wins over the package's
+ * injected `.captions-style-row { display: flex }` whichever stylesheet the
+ * browser reads last.
+ */
+.captions-style-row.final3-u2-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}
+
+.captions-style-row.final3-u2-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}

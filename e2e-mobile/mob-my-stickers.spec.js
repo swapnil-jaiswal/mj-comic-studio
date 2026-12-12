@@ -133,8 +133,8 @@ test('a made sticker is kept in 🌟 My stickers and comes back from the library
   const before = await savedPictureStickers(page);
   expect(before.stickers).toHaveLength(2);
 
-  // 🔄 Turn it once: one press of 15 degrees, on a sticker that really holds a
-  // picture (STICKER_TURN_STEP in src/format/comic.js).
+  // 🔄 Turn it once: one press of 30 degrees (B1), on a sticker that really
+  // holds a picture (STICKER_TURN_STEP in src/format/comic.js).
   await barButton(page, '🔄 Turn').click();
   await expect(page.locator('#objects-turn')).toBeVisible();
   await page.locator('#objects-turn [data-turn="turnY"][data-direction="1"]').click();
@@ -142,7 +142,7 @@ test('a made sticker is kept in 🌟 My stickers and comes back from the library
 
   const saved = await savedPictureStickers(page);
   const turned = saved.stickers[saved.stickers.length - 1];
-  expect(turned.turnY).toBe(15);
+  expect(turned.turnY).toBe(30);
   expect(turned.assetHash).toBe(before.stickers[before.stickers.length - 1].assetHash);
   // The picture itself is in the comic, so the sticker opens anywhere.
   expect(saved.comic.assets[turned.assetHash]).toBeTruthy();

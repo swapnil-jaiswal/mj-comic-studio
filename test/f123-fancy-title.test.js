@@ -40,6 +40,12 @@ function fakeFabric() {
 const RED = FANCY_COLOURS.red;
 const GREEN = FANCY_COLOURS.green;
 const GOLD = FANCY_COLOURS.gold;
+/**
+ * A hero title on the red set, written out rather than taken from defaultFancy:
+ * since B5 a NEW hero title starts on gold, while the drawing checks below are
+ * about the red set's own face, outline and steps.
+ */
+const HERO_RED = Object.freeze({ look: 'hero', colours: 'red', curve: 1, pop: false });
 
 /** The parts of one caption, drawn into a box. */
 function partsOf(text, fancy, w = 420, h = 140) {
@@ -90,7 +96,8 @@ describe('the fancy looks', () => {
 
 describe('defaultFancy', () => {
   it('starts each look on its own colour set, so the first tap already looks right', () => {
-    expect(defaultFancy('hero')).toEqual({ look: 'hero', colours: 'red', curve: 1, pop: false });
+    // B5: a new Hero title starts on the gold swatch (dark outline), not red on red.
+    expect(defaultFancy('hero')).toEqual({ look: 'hero', colours: 'gold', curve: 1, pop: false });
     expect(defaultFancy('ribbon')).toEqual({ look: 'ribbon', colours: 'gold', curve: 0, pop: false });
     expect(defaultFancy('spooky')).toEqual({ look: 'spooky', colours: 'green', curve: 1, pop: false });
     expect(defaultFancy('cool')).toEqual({ look: 'cool', colours: 'blue', curve: 0, pop: false });
@@ -99,8 +106,8 @@ describe('defaultFancy', () => {
   it('falls back to the first look, and hands out a fresh object each time', () => {
     expect(defaultFancy('nonsense').look).toBe('hero');
     const first = defaultFancy('hero');
-    first.colours = 'gold';
-    expect(defaultFancy('hero').colours).toBe('red');
+    first.colours = 'red';
+    expect(defaultFancy('hero').colours).toBe('gold');
   });
 });
 
@@ -120,7 +127,7 @@ describe('normalizeFancy', () => {
 
 describe('buildFancyParts', () => {
   it('draws a hero title with a face, a light inner line and a thick outer line', () => {
-    const parts = partsOf('HERO', defaultFancy('hero'));
+    const parts = partsOf('HERO', HERO_RED);
     const faces = parts.filter((part) => part.fill === RED.face);
     const outers = parts.filter((part) => part.fill === RED.outer && part.stroke === RED.outer);
     expect(faces).toHaveLength(4);
@@ -138,7 +145,7 @@ describe('buildFancyParts', () => {
   });
 
   it('stands the letters on five solid steps, down and to the right', () => {
-    const parts = partsOf('HERO', defaultFancy('hero'));
+    const parts = partsOf('HERO', HERO_RED);
     const steps = parts.filter((part) => part.fill === RED.extrude);
     expect(steps).toHaveLength(20);
     const face = parts.find((part) => part.fill === RED.face && part.text === 'H');
@@ -153,7 +160,7 @@ describe('buildFancyParts', () => {
   it('shrinks a long title until the whole thing is inside the box', () => {
     const w = 420;
     const h = 140;
-    const parts = partsOf('A VERY LONG COVER TITLE THAT KEEPS GOING', defaultFancy('hero'), w, h);
+    const parts = partsOf('A VERY LONG COVER TITLE THAT KEEPS GOING', HERO_RED, w, h);
     expect(parts.length).toBeGreaterThan(0);
     for (const part of parts.filter((part) => part.type === 'text')) {
       const box = extentOf(part);
@@ -163,7 +170,7 @@ describe('buildFancyParts', () => {
       expect(box.maxY).toBeLessThan(h + 0.5);
     }
     // A long title is smaller than a short one in the same box.
-    const shortSize = partsOf('HI', defaultFancy('hero'), w, h).find((part) => part.fill === RED.face).fontSize;
+    const shortSize = partsOf('HI', HERO_RED, w, h).find((part) => part.fill === RED.face).fontSize;
     const longSize = parts.find((part) => part.fill === RED.face).fontSize;
     expect(longSize).toBeLessThan(shortSize);
   });

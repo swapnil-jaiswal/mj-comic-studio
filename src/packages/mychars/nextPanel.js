@@ -17,6 +17,11 @@ import { createPage, newId } from '../../format/comic.js';
 import { effectivePanels, frameOf } from '../panels/effective.js';
 import { readingOrder } from '../publish/panelOrder.js';
 
+/** What the bar says at the last panel, and its two answers (same behaviour as Yes / No). */
+export const LAST_PANEL_LINE = 'That was the last panel on this page.';
+export const ADD_PAGE_YES = '➕ Add a page';
+export const ADD_PAGE_NO = 'Stay here';
+
 /** @typedef {{ id: string | null, x: number, y: number, w: number, h: number }} Frame */
 /** @typedef {{ x: number, y: number, w: number, h: number, panelId: string | null }} Box */
 

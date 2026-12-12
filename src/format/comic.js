@@ -48,8 +48,13 @@ export const FORMAT_VERSION = 7;
 export const STICKER_TURNS = Object.freeze(['turnY', 'tipX']);
 /** The most a sticker may turn or tip either way, in degrees. */
 export const STICKER_TURN_LIMIT = 60;
-/** One press of the Turn or Tip button moves a sticker by this many degrees. */
-export const STICKER_TURN_STEP = 15;
+/**
+ * One press of the Turn or Tip button moves an object by this many degrees
+ * (B1: stickers go 30, 60 … to their limit; a character goes 30 then its own
+ * limit of 45). The same step serves both, so a press always means the same
+ * amount and a value saved before this round (a 15° turn) stays as it was.
+ */
+export const STICKER_TURN_STEP = 30;
 
 /**
  * The default page size in page units (A4 at 150 dpi), kept under its old name

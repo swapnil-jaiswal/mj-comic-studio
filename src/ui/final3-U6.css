@@ -1,0 +1,53 @@
+/* U6: the ✨ "A character" form at 1366 x 768.
+ *
+ * Layout only: the ⭐ row and its chips are part of the form that scrolls (not
+ * the fixed footer), and the "keep this chat" question folds to one line. No
+ * colour, border, shadow or font of its own — everything here reuses the
+ * dialog's own words, gaps and sizes.
+ */
+
+/* The ⭐ row: the same wrap and gap as the dialog's .aipic-actions, under a
+   class of its own so the dialog's footer rule (which lifts .aipic-actions out
+   of the scrolling part) leaves it where it is. */
+.aipic-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+
+/* "Ones I made before:" and the chips under it, on a line of their own. */
+.aipic-start-recents {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  flex-basis: 100%;
+}
+
+.aipic-start-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+/* The folded chat question: one pressable line, the dialog's own question
+   words. The browser's own triangle is replaced by the ▸/▾ in the words, which
+   card.js turns with the fold. `display:block` alone is not enough: WebKit
+   (iPad) still draws `<summary>::-webkit-details-marker` beside the words, so
+   that one is hidden here too, and the standard marker is emptied. */
+.aipic-chat summary {
+  display: block;
+  cursor: pointer;
+}
+
+.aipic-chat summary::-webkit-details-marker {
+  display: none;
+}
+
+.aipic-chat summary::marker {
+  content: '';
+}
+
+.aipic-chat details[open] > summary {
+  margin-bottom: .3rem;
+}

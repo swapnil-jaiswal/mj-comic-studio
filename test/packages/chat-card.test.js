@@ -2,7 +2,7 @@
 /* global document, KeyboardEvent, Event */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  renderChatCard, ASK_TITLE, ASK_STEPS, PASTE_LABEL, KEEP_LABEL, NOT_NOW_LABEL, SAVED_LINE, NEW_CHAT_LABEL,
+  renderChatCard, ASK_TITLE, askTitle, ASK_STEPS, PASTE_LABEL, KEEP_LABEL, NOT_NOW_LABEL, SAVED_LINE, NEW_CHAT_LABEL,
   PROJECT_HELP, SAVED_CHAT_TIP,
 } from '../../src/packages/aipicture/chat/card.js';
 import { renderContinueBox } from '../../src/packages/aipicture/continuity/box.js';
@@ -19,6 +19,32 @@ describe('renderChatCard', () => {
     expect(renderChatCard(model(), handlers())).toBeNull();
   });
 
+  it('asking: the whole question is one folded line until it is pressed', () => {
+    expect(ASK_TITLE).toBe('📌 Use the same chat for this comic (optional) ▸');
+    // Nothing typed: a draft opens the fold by itself (A8, chat-card-fold.test.js).
+    const root = renderChatCard(model({ asking: true }), handlers());
+    document.body.append(root);
+    const fold = root.querySelector('details');
+    expect(fold).toBeTruthy();
+    expect(fold.open, 'the form starts short: one line, not a box and a list').toBe(false);
+    expect(fold.querySelector('summary').textContent).toBe(ASK_TITLE);
+    // The parts are in there, behind the fold, under the one line.
+    expect(fold.querySelector('input[name=aipic-chat-link]')).toBeTruthy();
+    expect(fold.querySelectorAll('ol li')).toHaveLength(ASK_STEPS.length);
+    expect(buttonNamed(fold, KEEP_LABEL)).toBeTruthy();
+    expect(buttonNamed(fold, NOT_NOW_LABEL)).toBeTruthy();
+    expect(root.querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it('asking: a sentence to read is never hidden inside the fold', () => {
+    const msg = 'That is not a ChatGPT chat link.';
+    const root = renderChatCard(model({ asking: true, message: msg }), handlers());
+    document.body.append(root);
+    const fold = root.querySelector('details');
+    expect(fold.open).toBe(true);
+    expect(fold.querySelector('p.aipic-message').textContent).toBe(msg);
+  });
+
   it('asking: the friendly card', () => {
     const h = handlers();
     const root = renderChatCard(model({ asking: true, draft: 'https://chatgpt.com/c/x' }), h);
@@ -26,7 +52,8 @@ describe('renderChatCard', () => {
     expect(root.tagName).toBe('SECTION');
     expect(root.classList.contains('aipic-chat')).toBe(true);
     expect(root.dataset.chat).toBe('asking');
-    expect(root.querySelector('.aipic-question').textContent).toBe(ASK_TITLE);
+    // A draft in the box: the fold holds it open, so its arrow says ▾ (A8).
+    expect(root.querySelector('.aipic-question').textContent).toBe(askTitle(true));
     expect([...root.querySelectorAll('ol li')].map((li) => li.textContent)).toEqual([...ASK_STEPS]);
     const box = root.querySelector('input[name=aipic-chat-link]');
     expect(box.type).toBe('text');

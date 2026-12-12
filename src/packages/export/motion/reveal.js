@@ -57,13 +57,61 @@ export function revealPlan(comic, page) {
   const copy = { ...page };
   const stops = readingStops(comic, copy);
   const { width, height } = pageSizeOf(comic);
-  const rects = (Array.isArray(stops) ? stops : []).map((stop) => ({
-    x: stop.x * width,
-    y: stop.y * height,
-    w: stop.w * width,
-    h: stop.h * height,
-    kind: stop.kind,
-  }));
+  // The covers are painted from these rectangles, so a picture's cover is its
+  // own frame — not the reading stop, which is that frame grown to hold what is
+  // drawn in it (a bubble's tail, a figure's whole box). Grown, the cover
+  // reaches into the stop before it: the title bar's bottom disappears under
+  // panel 1's cover, and panel 1's bottom stays under panel 2's. The growth is
+  // still what publish/panelOrder.js checks coverage with, so the page is read
+  // whole or panel by panel exactly as before.
+  const frames = effectivePanels(comic, copy) || [];
+  const order = frames.length ? readingOrder(frames) : [];
+  let panelStops = 0;
+  for (const stop of Array.isArray(stops) ? stops : []) if (stop.kind === 'panel') panelStops += 1;
+  // A splash page is one picture edge to edge, drawn by readingStops() as the
+  // whole page; its frame is inset by the page margin, so it keeps that stop.
+  // Fewer picture stops than pictures means the stops are not the pictures one
+  // by one (an unknown layout is read as one whole-page picture), so none of
+  // them may be paired — pairing anyway would put a picture's cover on the
+  // whole page. From one stop per picture on, each stop is paired on its own.
+  const paintFrames = order.length > 0 && panelStops >= order.length && copy.layout !== 'splash';
+  let panelAt = 0;
+  /**
+   * The frame the picture stop at `index` stands for, or null when it has none.
+   *
+   * A stop and a frame are paired one at a time, in reading order, so a stop
+   * with no frame left (a page whose reading stops outnumber its frames) or a
+   * frame with no area (a picture squeezed to nothing) only loses its own cover
+   * to the grown stop — never the whole page's: the other covers keep their own
+   * frames. All-or-nothing here would quietly bring the grown covers back, and
+   * with them the cover that reached back over the title bar.
+   * @param {number} index
+   * @returns {object | null}
+   */
+  function frameAt(index) {
+    const frame = frames[order[index]];
+    if (!frame) return null;
+    if (!(Number(frame.w) > 0) || !(Number(frame.h) > 0)) return null;
+    return frame;
+  }
+  const rects = (Array.isArray(stops) ? stops : []).map((stop) => {
+    if (paintFrames && stop.kind === 'panel') {
+      const frame = frameAt(panelAt);
+      panelAt += 1;
+      if (frame) {
+        return {
+          x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0, kind: stop.kind,
+        };
+      }
+    }
+    return {
+      x: stop.x * width,
+      y: stop.y * height,
+      w: stop.w * width,
+      h: stop.h * height,
+      kind: stop.kind,
+    };
+  });
   return { whole: copy.uncovered === true, rects };
 }
 
@@ -162,6 +210,19 @@ export function motionGroups(comic, page, opts = {}) {
   }
   if (!lowest.size) return { whole, groups: [], still: null };
 
+  // The stops that hold a slide: their bubbles arrive when it ends, wherever the
+  // page draws them. A bubble put under the sliding figure (an earlier layer) is
+  // still a bubble that waits, so it belongs to this picture's group and is kept
+  // out of the shared still picture — the layer above hides it until the slide
+  // finishes. Left there, it would be painted into the still image and be on
+  // screen before the slide even started.
+  /** @type {Set<number>} */
+  const slideStops = new Set();
+  for (const object of objects) {
+    if (!object || !moving.has(object.id)) continue;
+    if (typeof object.slideFrom === 'string' && object.slideFrom !== '') slideStops.add(stopOfThing(object));
+  }
+
   /** @type {Map<number, object[]>} */
   const groups = new Map();
   for (const stop of lowest.keys()) groups.set(stop, []);
@@ -172,12 +233,15 @@ export function motionGroups(comic, page, opts = {}) {
     const isMover = moving.has(object.id);
     const stop = stopOfThing(object);
     const list = groups.get(stop);
+    // A bubble that waits for this picture's slide, wherever it sits in page
+    // order: the layer above holds it back until the slide ends.
+    const waitsForSlide = !isMover && object.type === 'bubble' && slideStops.has(stop);
     // A thing the page draws before this picture's lowest mover is under it, so
     // it is left to the shared still picture (or to a picture read earlier). A
     // thing drawn after it — a bubble popping in after the slide, a character or
     // a word over a zooming background — travels with this picture and is drawn
     // after its movers, never under them.
-    if (!list || (!isMover && i < lowest.get(stop))) continue;
+    if (!list || (!isMover && i < lowest.get(stop) && !waitsForSlide)) continue;
     list.push(object);
     taken.add(object.id);
   }
@@ -231,6 +295,24 @@ export function createReveal(opts = {}) {
   /** The covers, one per stop that is not the first: covers[i] covers rects[i + 1]. */
   const covers = [];
   let visible = whole ? total : total > 0 ? 1 : 0;
+
+  /**
+   * The pictures on this page: how many the child can see now, and how many
+   * there are. The title bar is not a picture, so a page that has just opened
+   * on its title reads "panel 0 of 2" to a caller that counts at once; the
+   * reader says "panel 1 of 2" there, because that is the panel coming next.
+   * @returns {{ shown: number, total: number }}
+   */
+  function panelCount() {
+    let seen = 0;
+    let all = 0;
+    for (let i = 0; i < total; i++) {
+      if (!rects[i] || rects[i].kind !== 'panel') continue;
+      all += 1;
+      if (i < visible) seen += 1;
+    }
+    return { shown: seen, total: all };
+  }
 
   // The page picture is the host's child; the covers sit on top of it in one
   // wrapper that never takes a tap meant for the page.
@@ -317,6 +399,10 @@ export function createReveal(opts = {}) {
     /** How many stops the page has in all. */
     total() {
       return total;
+    },
+    /** How many of this page's pictures are on screen now, and how many there are. */
+    panels() {
+      return panelCount();
     },
     /** Take every cover away and leave the host as it was found. */
     destroy() {

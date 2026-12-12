@@ -20,8 +20,8 @@ export const MOVE_TYPES = Object.freeze(['character', 'sticker', 'image', 'sfx',
 export const SLIDE_TYPES = Object.freeze(['character', 'sticker', 'image']);
 /** Object types that may carry `camera` (a background picture). */
 export const CAMERA_TYPES = Object.freeze(['image']);
-/** Character turns (F1): 15 degree steps, 45 degrees (3 presses) each way. */
-export const CHARACTER_TURN_STEP = 15;
+/** Character turns (F1): 30 degree steps to a 45 degree limit, so the stops are 0, 30, 45. */
+export const CHARACTER_TURN_STEP = 30;
 export const CHARACTER_TURN_LIMIT = 45;
 /**
  * The sticker's limit, in this table so turnLimitFor is the one place that says

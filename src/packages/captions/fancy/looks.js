@@ -103,21 +103,36 @@ const COLOUR_IDS = Object.freeze(/** @type {FancyColourId[]} */ (Object.keys(FAN
 
 /**
  * What a fresh title of each look starts as, so the first tap already looks
- * like the picture on the tile: a red arched hero title, a gold straight
+ * like the picture on the tile: a gold arched hero title, a gold straight
  * ribbon, green wavy letters and cool blue letters.
+ *
+ * The hero starts on the gold swatch, not red (B5): the caption's own words are
+ * already red, so red letters with a red solid edge read as one red blob, while
+ * gold letters with the set's dark outline read from across the room. The set
+ * is the one the panel already shows as "Gold", so nothing new is drawn.
  * @type {Record<FancyLookId, Readonly<{ colours: FancyColourId, curve: 0 | 1 | 2 }>>}
  */
 const START = Object.freeze({
-  hero: Object.freeze({ colours: 'red', curve: 1 }),
+  hero: Object.freeze({ colours: 'gold', curve: 1 }),
   ribbon: Object.freeze({ colours: 'gold', curve: 0 }),
   spooky: Object.freeze({ colours: 'green', curve: 1 }),
   cool: Object.freeze({ colours: 'blue', curve: 0 }),
 });
 
 /**
+ * The colours a STORED title falls back to when its own colour set is missing
+ * or unknown. A title saved before B5 moved the hero's start to gold was drawn
+ * red, so it keeps red: opening an old comic must not change its pixels. Only
+ * the hero differs; every other look kept its start colours.
+ * @type {Partial<Record<FancyLookId, FancyColourId>>}
+ */
+const KEPT_COLOURS = Object.freeze({ hero: 'red' });
+
+/**
  * The fancy field a caption gets when the child picks a look: the look, the
- * colour set and curve it starts with, and no burst yet. A new object every
- * time, so the panel and undo never share one.
+ * colour set and curve it starts with, and no burst yet. A new Hero title
+ * starts on gold with the set's dark outline (B5); see START above. A new
+ * object every time, so the panel and undo never share one.
  * @param {string} lookId
  * @returns {Fancy}
  */
@@ -132,6 +147,11 @@ export function defaultFancy(lookId) {
  * anything missing or unknown from that look's starting point. The checker
  * still refuses a bad value in a comic file; this only keeps a drawing from
  * breaking on a value an older copy of the app may have written.
+ *
+ * A stored title keeps the colours it was saved with, so an old comic draws
+ * exactly as it did: only a part that is missing or unknown falls back, and for
+ * the hero that fallback is the red it drew before B5 (KEPT_COLOURS), never the
+ * gold a NEW title starts on.
  * @param {unknown} raw
  * @returns {Fancy}
  */
@@ -139,7 +159,8 @@ export function normalizeFancy(raw) {
   const fancy = raw !== null && typeof raw === 'object' ? raw : {};
   const known = LOOK_IDS.includes(fancy.look) ? fancy.look : LOOK_IDS[0];
   const start = START[known];
-  const colours = COLOUR_IDS.includes(fancy.colours) ? fancy.colours : start.colours;
+  const first = KEPT_COLOURS[known] || start.colours;
+  const colours = COLOUR_IDS.includes(fancy.colours) ? fancy.colours : first;
   const curve = CURVES.includes(fancy.curve) ? fancy.curve : start.curve;
   return { look: known, colours, curve, pop: fancy.pop === true };
 }

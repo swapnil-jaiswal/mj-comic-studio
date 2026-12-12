@@ -1,0 +1,35 @@
+/* U4 (final check 3): where each row of the "This thing" panel sits, and how
+   wide the rows that own a line of their own are.
+
+   A-decision (a): the panel is compact again. Every button but 🎬 Move is an
+   ordinary cell of the dock's two-column grid, so the six buttons every thing
+   offers pair up two to a row ("📄 Copy | 🔒 Lock", "⬆️ Layer up | ⬇️ Layer
+   down", "🧲 Snap | 🗑️ Delete") and no row has a heading of its own. That is
+   what keeps the panel for a caption no taller than it was on main.
+
+   Layout and sizes only. Every class here is an existing one, or a plain
+   marker class added to an existing element by src/packages/objects/index.js;
+   no colour, border, shadow or font is introduced, and the words are not
+   touched from here (the package sets them). */
+
+/* 🎬 Move spans the panel from edge to edge (moveBar.js shapes what is in it).
+   It is the one row of the panel that is not a pair. */
+.objects-bar > .objects-move-block { width: 100%; }
+
+/* The dock lays the bar out as a two-column grid: Move takes both columns, so
+   it is a whole row and never half a row. */
+.dock-panel.objects-bar > .objects-move-block {
+  grid-column: 1 / -1;
+}
+
+/* The character's "Tilt the cutout" line sits above the arrows, on a line of
+   its own, so it reads as the pad's first line rather than a stray word. */
+.objects-turn-hint {
+  flex: 1 1 100%;
+  text-align: center;
+  font: 15px/1.2 system-ui, sans-serif;
+}
+
+/* The word in place of the number ("straight", "a lot") is wider than "0°",
+   so it gets the room a word needs and still lines the rows up. */
+.objects-turn .objects-turn-angle { min-width: 4.6em; }

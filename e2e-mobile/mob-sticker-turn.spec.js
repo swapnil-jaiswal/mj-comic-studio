@@ -9,10 +9,11 @@
  * Turn pad must sit inside the screen with a 44 px finger target on each
  * button.
  *
- * The pad is one labelled row per axis — "Turn" with its two arrows and the
- * angle it shows, "Tip" with its own two arrows and its angle, then "Flat
- * again" — and each row is a whole line at the laptop's dock and the phone's
- * sheet, never split across two lines. One 15° step has to be visible as a
+ * The pad is one labelled row per axis — "Turn left / right" with its two
+ * arrows and how far it is turned in words, "Tip up / down" with its own two
+ * arrows and its word, then "↩️ Back to normal" — and each row is a whole line
+ * at the laptop's dock and the phone's
+ * sheet, never split across two lines. One 30° step has to be visible as a
  * change in the picture, so that is measured on the canvas's own pixels.
  *
  * The laptop's own specs live in e2e/ and stay untouched; this file runs in
@@ -243,8 +244,8 @@ for (const size of SIZES) {
       const ref = await placeSticker(page);
 
       // ↕️ Flip: one press turns the sticker upside-down.
-      await expect(barButton(page, '↕️ Flip')).toBeVisible();
-      await barButton(page, '↕️ Flip').click();
+      await expect(barButton(page, '↕️ Upside-down')).toBeVisible();
+      await barButton(page, '↕️ Upside-down').click();
 
       // 🔄 Turn opens a pad with five 44 px buttons, inside the screen.
       const turn = barButton(page, '🔄 Turn');
@@ -263,26 +264,27 @@ for (const size of SIZES) {
         expect(box.height).toBeGreaterThanOrEqual(44);
       }
 
-      // Turn it twice and tip it once: 30 and -15 degrees, a quarter at a time,
-      // and the pad says so.
-      await expect(padAngle(page, 'turnY')).toHaveText('0°');
+      // Turn it twice and tip it once: 30 degrees a press (B1), so 60 and -30,
+      // a third of the way each time, and the pad says so.
+      await expect(padAngle(page, 'turnY')).toHaveText('straight');
       await turnButton(page, 'turnY', 1).click();
+      await expect(padAngle(page, 'turnY')).toHaveText('a bit');
       await turnButton(page, 'turnY', 1).click();
-      await expect(padAngle(page, 'turnY')).toHaveText('30°');
+      await expect(padAngle(page, 'turnY')).toHaveText('side-on');
       await turnButton(page, 'tipX', -1).click();
-      await expect(padAngle(page, 'tipX')).toHaveText('-15°');
+      await expect(padAngle(page, 'tipX')).toHaveText('a bit');
 
       const turned = await savedSticker(page, ref);
       expect(turned.sticker.flipY).toBe(true);
-      expect(turned.sticker.turnY).toBe(30);
-      expect(turned.sticker.tipX).toBe(-15);
+      expect(turned.sticker.turnY).toBe(60);
+      expect(turned.sticker.tipX).toBe(-30);
       expect(turned.comic.version).toBe(7);
 
-      // Flat again takes both fields off (and the pad back to 0°), and one
-      // Undo puts them back.
-      await page.locator('#objects-turn .objects-button', { hasText: 'Flat again' }).click();
-      await expect(padAngle(page, 'turnY')).toHaveText('0°');
-      await expect(padAngle(page, 'tipX')).toHaveText('0°');
+      // Back to normal takes both fields off (and the pad back to straight),
+      // and one Undo puts them back.
+      await page.locator('#objects-turn .objects-button', { hasText: '↩️ Back to normal' }).click();
+      await expect(padAngle(page, 'turnY')).toHaveText('straight');
+      await expect(padAngle(page, 'tipX')).toHaveText('straight');
       const flat = await savedSticker(page, ref);
       expect('turnY' in flat.sticker).toBe(false);
       expect('tipX' in flat.sticker).toBe(false);
@@ -290,8 +292,8 @@ for (const size of SIZES) {
 
       await undoButton(page).click();
       const undone = await savedSticker(page, ref);
-      expect(undone.sticker.turnY).toBe(30);
-      expect(undone.sticker.tipX).toBe(-15);
+      expect(undone.sticker.turnY).toBe(60);
+      expect(undone.sticker.tipX).toBe(-30);
 
       expect(errors).toEqual([]);
     });
@@ -306,9 +308,9 @@ for (const size of SIZES) {
       expect(rows.map((row) => row.name)).toEqual(['turnY', 'tipX', 'flat']);
       // The words a child reads: the row's own name, its two arrows, and how
       // far it is turned.
-      expect(rows[0].kids.map((kid) => kid.text)).toEqual(['Turn', '⬅️', '➡️', '0°']);
-      expect(rows[1].kids.map((kid) => kid.text)).toEqual(['Tip', '🔼', '🔽', '0°']);
-      expect(rows[2].kids.map((kid) => kid.text)).toEqual(['Flat again']);
+      expect(rows[0].kids.map((kid) => kid.text)).toEqual(['Turn left / right', '⬅️', '➡️', 'straight']);
+      expect(rows[1].kids.map((kid) => kid.text)).toEqual(['Tip up / down', '🔼', '🔽', 'straight']);
+      expect(rows[2].kids.map((kid) => kid.text)).toEqual(['↩️ Back to normal']);
       for (const row of rows) {
         // No ragged wrapping: the label, the two buttons and the angle are on
         // one line, and that line fits inside the pad.
@@ -325,11 +327,11 @@ for (const size of SIZES) {
       const tipGlyphs = [await turnButton(page, 'tipX', -1).innerText(), await turnButton(page, 'tipX', 1).innerText()];
       expect(tipGlyphs).not.toContain('⬆️');
       expect(tipGlyphs).not.toContain('⬇️');
-      await expect(page.locator('.objects-bar')).toContainText('⬆️ Forward');
-      await expect(page.locator('.objects-bar')).toContainText('⬇️ Backward');
+      await expect(page.locator('.objects-bar')).toContainText('⬆️ Layer up');
+      await expect(page.locator('.objects-bar')).toContainText('⬇️ Layer down');
     });
 
-    test('one 15° Turn step really changes the picture', async ({ page }) => {
+    test('one 30° Turn step really changes the picture', async ({ page }) => {
       await ready(page);
       await placeSticker(page);
       await barButton(page, '🔄 Turn').click();
@@ -339,7 +341,7 @@ for (const size of SIZES) {
       await page.waitForTimeout(500); // let the dock's refit have its moment
       await rememberStillPixels(page);
       await turnButton(page, 'turnY', 1).click();
-      await expect(padAngle(page, 'turnY')).toHaveText('15°');
+      await expect(padAngle(page, 'turnY')).toHaveText('a bit');
 
       /** @type {{count: number, strongest: number, box: any, width: number, height: number}} */
       let change = await changedPixels(page);
@@ -354,7 +356,7 @@ for (const size of SIZES) {
       expect(change.strongest).toBeGreaterThan(40);
       expect(change.box.w).toBeLessThan(change.width * 0.6);
       expect(change.box.h).toBeLessThan(change.height * 0.6);
-      console.log(`[15° turn] ${change.count} px changed, strongest ${change.strongest}/255, box ${change.box.w}x${change.box.h} of ${change.width}x${change.height}`);
+      console.log(`[30° turn] ${change.count} px changed, strongest ${change.strongest}/255, box ${change.box.w}x${change.box.h} of ${change.width}x${change.height}`);
     });
 
     test('a block sticker grows twice, shrinks once, and Undo takes that back', async ({ page }) => {
@@ -447,8 +449,9 @@ test.describe('laptop 1366x768 dock', () => {
 
     // The bar's words: the flips say which way they flip, and keep the
     // opening words the protected tools test looks for.
-    await expect(barButton(page, '↔️ Flip sideways')).toBeVisible();
-    await expect(barButton(page, '↕️ Flip upside-down')).toBeVisible();
+    await expect(barButton(page, '↔️ Flip')).toBeVisible();
+    await expect(barButton(page, '↕️ Upside-down')).toBeVisible();
+    await expect(page.getByRole('button', { name: '↕️ Flip upside-down' })).toBeVisible();
     await barButton(page, '🔄 Turn').click();
     await expect(page.locator('#objects-turn')).toBeVisible();
 
@@ -467,7 +470,7 @@ test.describe('laptop 1366x768 dock', () => {
     expect(widths.pad).toBe(widths.bar);
 
     await turnButton(page, 'turnY', 1).click();
-    await expect(padAngle(page, 'turnY')).toHaveText('15°');
+    await expect(padAngle(page, 'turnY')).toHaveText('a bit');
     expect(errors).toEqual([]);
   });
 });

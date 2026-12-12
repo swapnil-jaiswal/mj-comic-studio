@@ -14,8 +14,9 @@ const RAD = Math.PI / 180;
 
 /**
  * A turn as the art draws it: a number in range, and 0 when it is absent.
- * A character turns 15 degrees a press and never past 45 either way, so a
- * hand-made file cannot fold a character away.
+ * A press of Turn or Tip is 30 degrees (B1), so a character's stops are 0, 30
+ * and 45, and it never goes past 45 either way: a hand-made file cannot fold a
+ * character away. A turn saved before this round (15°) is drawn as it is.
  * @param {unknown} value
  * @returns {number} degrees
  */

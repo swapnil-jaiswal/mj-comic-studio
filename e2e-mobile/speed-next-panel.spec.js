@@ -172,26 +172,37 @@ test('] copies Robo into the next panels, then asks before adding a page', async
 
   // The last panel: ] asks, and never adds a page by itself.
   await page.keyboard.press(']');
-  await expect(page.getByText('📄 Add a page?')).toBeVisible();
+  await expect(page.getByText('That was the last panel on this page.')).toBeVisible();
   await expect(page.locator('.page-thumb')).toHaveCount(1);
-  await page.getByRole('button', { name: '✖️ No' }).click();
-  await expect(page.getByText('📄 Add a page?')).toBeHidden();
+  // Final-check U7: the two answers sit side by side (one row), and the old
+  // Yes / No words are gone.
+  const addBox = await page.getByRole('button', { name: '➕ Add a page' }).boundingBox();
+  const stayBox = await page.getByRole('button', { name: 'Stay here' }).boundingBox();
+  expect(Math.abs((addBox.y + addBox.height / 2) - (stayBox.y + stayBox.height / 2))).toBeLessThan(4);
+  expect(stayBox.x).toBeGreaterThan(addBox.x + addBox.width - 1);
+  // ... and under the line, which does not squeeze them off the row.
+  const lineBox = await page.getByText('That was the last panel on this page.').boundingBox();
+  expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(addBox.y + 1);
+  await expect(page.getByRole('button', { name: '✔️ Yes' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '✖️ No' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stay here' }).click();
+  await expect(page.getByText('That was the last panel on this page.')).toBeHidden();
   await expect(page.locator('.page-thumb')).toHaveCount(1);
 
   // Esc answers No too, and leaves the hero selected (the stage's own Escape
   // would drop it, so the ask is answered first).
   await page.keyboard.press(']');
-  await expect(page.getByText('📄 Add a page?')).toBeVisible();
+  await expect(page.getByText('That was the last panel on this page.')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByText('📄 Add a page?')).toBeHidden();
+  await expect(page.getByText('That was the last panel on this page.')).toBeHidden();
   await expect(page.getByRole('toolbar', { name: 'Robo poses' })).toBeVisible();
   await expect(page.locator('.page-thumb')).toHaveCount(1);
 
   // ✔️ Yes adds the page AND the hero in its first panel, in one step, and the
   // copy is the selected one: one Ctrl+Z takes the page and the copy away.
   await page.keyboard.press(']');
-  await page.getByRole('button', { name: '✔️ Yes' }).click();
-  await expect(page.getByText('📄 Add a page?')).toBeHidden();
+  await page.getByRole('button', { name: '➕ Add a page' }).click();
+  await expect(page.getByText('That was the last panel on this page.')).toBeHidden();
   await expect(page.locator('.page-thumb')).toHaveCount(2);
   const afterYes = await savedComic(page);
   expect(afterYes.pages).toHaveLength(2);

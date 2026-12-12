@@ -125,9 +125,9 @@ test('reduced motion shows the still page with nothing moving', async ({ page })
 test('panel by panel advances only on Next; Whole page shows all', async ({ page }) => {
   await placeStickFigure(page);
   await page.getByRole('button', { name: /Read my comic/ }).click();
-  const sw = page.getByRole('button', { name: /Whole page/ });
+  const sw = page.locator('.export-reader-bar [data-reading]');
   await expect(sw).toBeVisible();
-  if ((await sw.getAttribute('aria-pressed')) === 'true') await sw.click();
+  if ((await sw.getAttribute('data-reading')) === 'whole') await sw.click();
   const covered = () => page.evaluate(() => document.querySelectorAll('[data-reveal-cover]:not([hidden])').length);
   const start = await covered();
   await page.waitForTimeout(1500);

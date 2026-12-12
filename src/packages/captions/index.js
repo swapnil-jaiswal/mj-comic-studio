@@ -29,6 +29,7 @@ import { SOUND_WORDS, artPath, gradientFor } from './sfxArt.js';
 import { storyLines, storyTextBox, STORY_MIN_FONT, STORY_MAX_FONT } from './story.js';
 import {
   SNAP_PLACES, NO_BOX_LOOKS, drawsPaper, isNoBox, noBoxPatch, pickPatch, frameFor, snapPatch,
+  SNAP_MARGIN,
 } from './noBox.js';
 import { chooseInk } from './contrast.js';
 import { effectivePanels, frameOf } from '../panels/effective.js';
@@ -37,11 +38,27 @@ import { buildFancyParts, fancyFontReady } from './fancy/render.js';
 import { mountFancyPanel } from './fancy/panel.js';
 import { coverTitleObjects } from './fancy/cover.js';
 import { currentDock } from '../../ui/dock.js';
+// The two-column rows of the style panel (Fable 9): layout only, in its own
+// file so this package's own CSS string stays as it was.
+import '../../ui/final3-U2.css';
+// Wave 1, piece W1 (A3): the "No box" pair and the "Put it at" trio take the
+// panel's full width, with every label on one line.
+import '../../ui/w1-W1.css';
 
 /** The bundled body font, used for the narration and dialogue layer. */
 const STORY_FONT = 'core/comic-body';
 /** Box line of a caption that has never been given a `borderWidth`. */
 const CAPTION_STROKE = 5;
+/**
+ * A new caption's height: never shorter than the first one, never taller than
+ * the second, and never more than a quarter of its panel (A2).
+ */
+const CAPTION_START_MIN_H = 130;
+const CAPTION_START_MAX_H = 240;
+/** The air a new caption keeps between itself and the caption above it (A2). */
+const CAPTION_START_GAP = 16;
+/** The shortest caption a child could still read: one line and its padding. */
+const CAPTION_START_READABLE_H = 44;
 /** Extra room a torn paper keeps between its jagged edge and the words. */
 const TORN_TEXT_INSET = 12;
 /** The five fonts of the style popover, known to drawing, measuring and export. */
@@ -428,7 +445,39 @@ registry.register({
   order: 20,
   oneShot: true,
   activate(editor) {
-    addAndSelect(editor, createObject('caption', { text: 'Meanwhile...', w: 500, h: 130, x: 60, y: 60 }));
+    // A new caption starts where the child is looking: centred in the panel of
+    // the selected thing (else the page's first panel), below any caption that
+    // panel already holds, at a size the words can be read at. The old start -
+    // 500 x 130 at 60, 60 - landed on the page's top-left corner, where the
+    // title bar and an existing title already are, and read as a small box
+    // hidden behind them (Fable 3, Astra 3).
+    const frames = snapFrames(editor);
+    const frame = startFrame(editor);
+    // A panel keeps SNAP_MARGIN of its own edge free, so a short one gets a
+    // short caption instead of one that starts above it (A2).
+    const margin = Math.max(0, Math.min(SNAP_MARGIN, frame.w / 4, frame.h / 4));
+    const room = Math.max(1, frame.h - margin * 2);
+    const w = Math.max(1, Math.round(frame.w * 0.8));
+    const h = Math.min(room, Math.max(CAPTION_START_MIN_H,
+      Math.min(CAPTION_START_MAX_H, Math.round(frame.h * 0.25))));
+    // Below every caption the panel already holds, so two new captions in a row
+    // never land on top of each other - whether those captions carry the
+    // panel's id or only sit in it (A2: a fresh page's panels have no id).
+    const place = startPlace(frame, h, captionsIn(editor, frames, frame), margin);
+    const centred = frame.x + (frame.w - w) / 2;
+    // A full panel: the new caption still belongs in it, so it lies over the
+    // others, moved along until a part of each can be seen and tapped.
+    const spot = place.full
+      ? looseSpot(frame, w, place.h, editor.currentPage.objects || [], margin)
+      : { x: Math.round(Math.max(frame.x + margin, Math.min(centred, frame.x + frame.w - margin - w))), y: place.y };
+    addAndSelect(editor, createObject('caption', {
+      text: 'Meanwhile...',
+      w,
+      h: place.h,
+      x: spot.x,
+      y: spot.y,
+      panelId: frame.id,
+    }));
   },
 });
 
@@ -742,6 +791,149 @@ function snapFrame(editor, object) {
   return marginFrame(editor);
 }
 
+/**
+ * The frame a new caption starts in: the panel of the one selected thing, else
+ * the page's first panel in reading order, else the page inside its margin.
+ *
+ * The frames are effectivePanels' - the ones the child can see and the editor
+ * lays objects out in - so a new caption is born inside a panel and not on the
+ * page's corner, where the title bar and an existing title sit.
+ *
+ * The selected thing's panel is found by its saved `panelId` first and, when it
+ * has none (a fresh page's panels, a page converted to another shape, a picture
+ * that was never pinned), by where the thing sits (frameOf). Without that
+ * second look every new caption on a fresh page landed in panel 1 (A2).
+ * @param {import('../../core/editor.js').Editor} editor
+ * @returns {{ id: string | null, x: number, y: number, w: number, h: number }}
+ */
+function startFrame(editor) {
+  const frames = snapFrames(editor);
+  if (frames.length === 0) return { id: null, ...marginFrame(editor) };
+  const one = oneSelected(editor);
+  let at = one && one.panelId ? frames.findIndex((frame) => frame.id === one.panelId) : -1;
+  if (at < 0 && one) at = frameOf(one, frames);
+  if (at < 0) at = readingOrder(frames)[0];
+  return frames[at >= 0 ? at : 0];
+}
+
+/**
+ * The one selected thing on the page, or null.
+ * @param {import('../../core/editor.js').Editor} editor
+ * @returns {object | null}
+ */
+function oneSelected(editor) {
+  const selection = Array.isArray(editor.selection) ? editor.selection : [];
+  if (selection.length !== 1) return null;
+  return (editor.currentPage.objects || []).find((o) => o && o.id === selection[0]) || null;
+}
+
+/**
+ * Where a frame sits in the list of frames: by its saved id when it has one,
+ * else by its own box (a frame from effectivePanels with no id is one of these
+ * boxes). -1 for a frame that is not in the list at all.
+ * @param {{ id: string | null, x: number, y: number, w: number, h: number }[]} frames
+ * @param {{ id?: string | null, x: number, y: number, w: number, h: number }} frame
+ * @returns {number}
+ */
+function frameSlot(frames, frame) {
+  if (frame && typeof frame.id === 'string' && frame.id) {
+    const byId = frames.findIndex((f) => f.id === frame.id);
+    if (byId >= 0) return byId;
+  }
+  return frames.findIndex((f) => f.x === frame.x && f.y === frame.y && f.w === frame.w && f.h === frame.h);
+}
+
+/**
+ * The captions of the page that sit in one frame.
+ *
+ * Membership is the frame's position, not its id: a caption that carries the
+ * panel's id and one that only sits in the panel are both there, which is what
+ * makes two new captions in a row stack instead of landing on top of each other
+ * (A2).
+ * @param {import('../../core/editor.js').Editor} editor
+ * @param {{ id: string | null, x: number, y: number, w: number, h: number }[]} frames
+ * @param {{ id?: string | null, x: number, y: number, w: number, h: number }} frame
+ * @returns {object[]}
+ */
+function captionsIn(editor, frames, frame) {
+  const at = frameSlot(frames, frame);
+  // A page with no panels at all: the frame is the page inside its margin.
+  const look = at >= 0 ? frames : [frame];
+  const slot = at >= 0 ? at : 0;
+  return (editor.currentPage.objects || []).filter((o) => {
+    if (!o || o.type !== 'caption') return false;
+    if (frame.id && o.panelId === frame.id) return true;
+    return frameOf(o, look) === slot;
+  });
+}
+
+/**
+ * Where a new caption starts inside its frame: the frame's middle when the
+ * frame holds no caption yet, else below the lowest one, in the tallest free
+ * band of the frame when the room below has run out. A caption is made shorter
+ * to fit a band that is shorter than it, so it neither starts above its panel
+ * nor on top of another caption (A2).
+ * @param {{ x: number, y: number, w: number, h: number }} frame
+ * @param {number} height the height the caption would like
+ * @param {object[]} others the captions already in the frame
+ * @param {number} margin the air kept between a caption and the frame's edge
+ * @returns {{ y: number, h: number, full?: boolean }} `full` when no free band is left
+ */
+function startPlace(frame, height, others, margin) {
+  const top = frame.y + margin;
+  const bottom = frame.y + frame.h - margin;
+  if (others.length === 0) {
+    return { y: Math.round(frame.y + (frame.h - height) / 2), h: height };
+  }
+  const boxes = others
+    .map((o) => ({ top: Number(o.y) || 0, bottom: (Number(o.y) || 0) + (Number(o.h) || 0) }))
+    .sort((a, b) => a.top - b.top);
+  const lowest = boxes.reduce((low, box) => Math.max(low, box.bottom), top);
+  if (lowest + CAPTION_START_GAP + height <= bottom) {
+    return { y: Math.round(lowest + CAPTION_START_GAP), h: height };
+  }
+  // No room under the last caption: the tallest band of the panel that no
+  // caption covers, and a caption short enough to sit in it.
+  let y = top;
+  let best = { y: top, h: 0 };
+  for (const box of boxes) {
+    if (box.top - y > best.h) best = { y, h: box.top - y };
+    y = Math.max(y, box.bottom + CAPTION_START_GAP);
+  }
+  if (bottom - y > best.h) best = { y, h: bottom - y };
+  const fits = Math.floor(best.h);
+  // A sliver of a caption is no caption: when the panel has no room a child
+  // could read in, it is full, and looseSpot() finds a place over the others.
+  if (fits < CAPTION_START_READABLE_H) return { y: Math.round(top), h: height, full: true };
+  return { y: Math.round(best.y), h: Math.max(1, Math.min(height, fits)) };
+}
+
+/**
+ * A place inside a full panel where a new caption is not exactly on another:
+ * the first spot, going down and then sideways in small steps, that has no
+ * caption starting within one step of it. Always inside the panel.
+ * @param {{ x: number, y: number, w: number, h: number }} frame
+ * @param {number} w
+ * @param {number} h
+ * @param {object[]} objects everything on the page
+ * @param {number} margin
+ * @returns {{ x: number, y: number }}
+ */
+function looseSpot(frame, w, h, objects, margin) {
+  const step = 30;
+  const left = Math.round(frame.x + margin);
+  const top = Math.round(frame.y + margin);
+  const right = Math.max(left, frame.x + frame.w - margin - w);
+  const bottom = Math.max(top, frame.y + frame.h - margin - h);
+  const captions = objects.filter((o) => o && o.type === 'caption');
+  for (let x = left; x <= right; x += step) {
+    for (let y = top; y <= bottom; y += step) {
+      if (!captions.some((o) => Math.abs(o.x - x) < step && Math.abs(o.y - y) < step)) return { x, y };
+    }
+  }
+  return { x: left, y: top };
+}
+
 /** Is the page on screen the comic's first page (the only one with a cover)? */
 function onCoverPage(editor) {
   const first = editor.comic.pages[0];
@@ -1014,12 +1206,18 @@ function setupStylePopover(editor) {
   const group = (label, wide = false) => {
     const cell = document.createElement('div');
     cell.className = wide ? 'captions-style-group captions-style-wide' : 'captions-style-group';
-    const name = document.createElement('span');
-    name.className = 'captions-style-label';
-    name.textContent = label;
     const row = document.createElement('div');
     row.className = 'captions-style-row';
-    cell.append(name, row);
+    // A heading that only repeats the one button under it is left out (Fable
+    // 10): the button says its own name, so "🌟 Fancy title" above a single
+    // "🌟 Fancy title" button was a heading a child read twice.
+    if (label) {
+      const name = document.createElement('span');
+      name.className = 'captions-style-label';
+      name.textContent = label;
+      cell.append(name);
+    }
+    cell.append(row);
     grid.append(cell);
     return row;
   };
@@ -1178,17 +1376,28 @@ function setupStylePopover(editor) {
   // below the ones a child already knows, and each existing button keeps the
   // place main gives it - which is what makes the laptop's caption-dock picture
   // pixel-identical to main (e2e-mobile/laptop-same.spec.js).
-  const noBoxRow = group('No box');
+  const noBoxRow = group('No box', true);
+  // Two buttons, two columns (Fable 9): the pair is read across, not down.
+  noBoxRow.classList.add('final3-u2-pair');
   // "No box" is written straight onto the caption, because a caption without
   // paper also takes the thin letter outline and the ink that reads on the
   // picture - one tap, one Undo step (src/packages/captions/noBox.js).
   button(noBoxRow, '🚫 No box', 'Box shape none', (object) => applyNoBox(editor, object),
     (object) => isNoBox(object));
   // The spoken name avoids the word "letter": a spec (and a screen reader)
-  // looking for the PDF's "Letter" paper must not land on this button.
-  button(noBoxRow, '🎯 Pick for me', 'Colours that read on the picture',
+  // looking for the PDF's "Letter" paper must not land on this button. The
+  // words say what is picked now - the colours, not the sentence (Fable 10,
+  // Astra 9) - and the hint under the pair says what they are picked for.
+  const best = button(noBoxRow, '🎯 Best colour for me', 'Best colour for me',
     (object) => applyPick(editor, object),
     () => false);
+  best.title = 'Light or dark letters so your words show up.';
+  if (noBoxRow.parentElement) {
+    const hint = document.createElement('p');
+    hint.className = 'captions-note';
+    hint.textContent = 'Light or dark letters so your words show up.';
+    noBoxRow.parentElement.append(hint);
+  }
 
   const looksRow = group('💥 Story words', true);
   looksRow.classList.add('captions-style-presets');
@@ -1200,7 +1409,11 @@ function setupStylePopover(editor) {
     b.classList.add('captions-style-preset');
   }
 
-  const snapRow = group('📌 Snap');
+  // "Put it at", not "Snap": the 🧲 Snap button in "This thing" is a different
+  // thing, and this heading now says what the three buttons do (Fable 10).
+  const snapRow = group('📌 Put it at', true);
+  // Top, Bottom and Corner are one choice across three columns (Fable 9).
+  snapRow.classList.add('final3-u2-trio');
   for (const place of SNAP_PLACES) {
     button(snapRow, place.label, `Snap to the ${place.text.toLowerCase()}`,
       (object) => applySnap(editor, object, place.id),
@@ -1209,14 +1422,17 @@ function setupStylePopover(editor) {
 
   // 🌟 Fancy title: the panel of src/packages/captions/fancy/panel.js (piece
   // D3) is mounted inside this popover, and every change it makes is one
-  // command (onChange -> applyFields), so one Undo step per change.
-  const fancyRow = group('🌟 Fancy title', true);
+  // command (onChange -> applyFields), so one Undo step per change. No heading
+  // above it: the one button under it already says "🌟 Fancy title" (Fable 10).
+  const fancyRow = group(null, true);
   /** @type {HTMLElement | null} */
   const fancyHost = fancyRow.parentElement;
   /** @type {{ update: (object: object) => void, destroy: () => void } | null} */
   let fancyPanel = null;
   /** @type {string | null} */
   let fancyFor = null;
+  /** The frame the mounted fancy panel was given, so a moved caption remounts. */
+  let fancyFrame = '';
   const closeFancy = () => {
     if (fancyPanel) {
       try {
@@ -1227,15 +1443,27 @@ function setupStylePopover(editor) {
     }
     fancyPanel = null;
     fancyFor = null;
+    fancyFrame = '';
   };
-  /** Mount the fancy panel for one caption, once. */
+  /**
+   * Mount the fancy panel for one caption, once per caption and per frame.
+   *
+   * `frame` is the panel the caption sits in (snapFrame): fancy/panel.js widens
+   * and centres a narrow caption when its first look is picked, and without the
+   * frame that widening never ran in the app at all (A1). A caption that moves
+   * to another panel while the panel is open - by a snap button, a drag, or a
+   * page's layout changing - remounts it with the panel it is in now.
+   */
   const openFancy = (object) => {
-    if (fancyPanel && fancyFor === object.id) return;
+    const frame = snapFrame(editor, object);
+    const key = `${frame.x},${frame.y},${frame.w},${frame.h}`;
+    if (fancyPanel && fancyFor === object.id && fancyFrame === key) return;
     closeFancy();
     if (!fancyHost) return;
     try {
       fancyPanel = mountFancyPanel(fancyHost, {
         object,
+        frame,
         onChange: (patch) => {
           const live = selectedCaption(editor);
           if (live && patch && typeof patch === 'object') applyFields(editor, live, patch, 'fancy title');
@@ -1245,9 +1473,11 @@ function setupStylePopover(editor) {
         onCover: onCoverPage(editor) ? () => makeCoverTitle(editor) : undefined,
       });
       fancyFor = object.id;
+      fancyFrame = key;
     } catch {
       fancyPanel = null;
       fancyFor = null;
+      fancyFrame = '';
     }
   };
   button(fancyRow, '🌟 Fancy title', 'Fancy title', (object) => openFancy(object),
@@ -1271,7 +1501,9 @@ function setupStylePopover(editor) {
     for (const mark of marks) mark.el.setAttribute('aria-pressed', String(mark.on(object)));
     // A caption that carries a fancy title opens the fancy panel by itself, so
     // a child who reloads the comic finds the controls where they left them.
-    if (object.fancy) openFancy(object);
+    // An open panel whose caption has moved to another panel is reopened with
+    // the frame the caption is in now (A1).
+    if (object.fancy || (fancyPanel && fancyFor === object.id)) openFancy(object);
     if (fancyPanel && fancyFor === object.id) {
       try {
         fancyPanel.update(object);
