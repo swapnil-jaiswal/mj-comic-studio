@@ -1,0 +1,36 @@
+/**
+ * Wave 1, piece W1 (A3): the two caption rows that were squeezed.
+ *
+ * "🚫 No box | 🎯 Best colour for me" and "⬆ Top | ⬇ Bottom | ↖ Corner" were one
+ * cell of the panel's four-column grid (two columns in the dock), so "Best
+ * colour for me" broke over three lines and each snap button got about 40 px in
+ * a wide window. They are one choice each, so each group now takes the whole
+ * width of the panel, like the Ready-made row (`.captions-style-wide`).
+ *
+ * The panel is 302 px wide in the laptop's dock (1366x768), and the pair's two
+ * labels need 363 px on one line: no equal-column row can hold them side by
+ * side. So a button here is as wide as its own words need (`min-width:
+ * max-content`) and the row wraps into as many lines as it must. A label is
+ * never broken across two lines, and buttons that do fit together still read
+ * across, as the Ready-made buttons do.
+ *
+ * Layout only: no colour, border, shadow, font or letter size is set here, and
+ * the buttons keep the panel's 44 px minimum height.
+ *
+ * Each rule is written with the row's own class in front of it, so it wins over
+ * the package's injected `.captions-style-row { display: flex }` and over
+ * final3-U2.css's equal columns whichever stylesheet the browser reads last.
+ */
+.captions-style-row.final3-u2-pair,
+.captions-style-row.final3-u2-trio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.captions-style-row.final3-u2-pair > .captions-style-btn,
+.captions-style-row.final3-u2-trio > .captions-style-btn {
+  flex: 1 1 auto;
+  min-width: max-content;
+}

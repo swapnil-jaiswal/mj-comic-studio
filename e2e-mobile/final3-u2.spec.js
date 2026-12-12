@@ -48,26 +48,44 @@ async function buttonBox(panel, name) {
   return box;
 }
 
-test('a row of the caption style panel reads across, not down', async ({ page }) => {
+test('a row of the caption style panel gets the whole width, with its words unbroken', async ({ page }) => {
   await page.goto('./');
   await page.locator('#tools button[data-tool="caption"]').click();
   const panel = page.locator('.captions-style');
   await expect(panel).toBeVisible();
+  const panelBox = await panel.boundingBox();
 
-  // "No box" and "Best colour for me": two columns of one row.
+  /** How many lines the words inside a button fill: 2 means they wrapped. */
+  const linesOf = (name) => panel.getByRole('button', { name, exact: true }).evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length;
+  });
+
+  // "No box" and "Best colour for me": one group across the panel, and each
+  // label on one line. Their words need 363 px together, which the laptop's
+  // 302 px dock cannot give them side by side (wave 1, A3), so the row takes
+  // the whole width and a button is as wide as its own words need.
   const noBox = await buttonBox(panel, 'Box shape none');
   const best = await buttonBox(panel, 'Best colour for me');
-  expect(Math.abs(best.y - noBox.y), 'the pair shares one top edge').toBeLessThanOrEqual(1);
-  expect(best.x, 'the second column starts right of the first').toBeGreaterThan(noBox.x + noBox.width - 1);
+  expect(await linesOf('Box shape none'), 'No box keeps its words on one line').toBe(1);
+  expect(await linesOf('Best colour for me'), 'Best colour for me keeps its words on one line').toBe(1);
+  expect(Math.max(noBox.width, best.width), 'the group spans the panel')
+    .toBeGreaterThan(panelBox.width * 0.9);
 
-  // Top, Bottom and Corner: three columns of one row.
+  // Top, Bottom and Corner: the same group, the same full width. Whatever fits
+  // on one line still reads across.
   const top = await buttonBox(panel, 'Snap to the top');
   const bottom = await buttonBox(panel, 'Snap to the bottom');
   const corner = await buttonBox(panel, 'Snap to the corner');
+  for (const name of ['Snap to the top', 'Snap to the bottom', 'Snap to the corner']) {
+    expect(await linesOf(name), `${name} keeps its words on one line`).toBe(1);
+  }
   expect(Math.abs(bottom.y - top.y), 'Top and Bottom share one top edge').toBeLessThanOrEqual(1);
-  expect(Math.abs(corner.y - top.y), 'Corner shares that top edge too').toBeLessThanOrEqual(1);
   expect(bottom.x).toBeGreaterThan(top.x + top.width - 1);
-  expect(corner.x).toBeGreaterThan(bottom.x + bottom.width - 1);
+  const across = Math.max(top.x + top.width, bottom.x + bottom.width, corner.x + corner.width)
+    - Math.min(top.x, bottom.x, corner.x);
+  expect(across, 'the three of them fill the panel').toBeGreaterThan(panelBox.width * 0.9);
 
   // The heading above them says what they do, and the old one is gone.
   await expect(panel.getByText('📌 Put it at', { exact: true })).toBeVisible();
