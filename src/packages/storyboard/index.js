@@ -27,6 +27,7 @@ import { makeStoryboardPages } from './build.js';
 import {
   adventureBoard, freeKitCrops, kitArt, kitHeroOf, kitHeroes, kitPlaces, readableCastHero,
 } from './kit.js';
+import { dressPick } from './kitPick.js';
 import {
   DEFAULT_PANELS_PER_PAGE,
   MAX_BEATS,
@@ -566,21 +567,28 @@ function createUI(editor) {
   });
 
   /**
-   * A pick: the same look as the panel-count buttons, pressed when chosen.
+   * A pick: the same look as the panel-count buttons, pressed when chosen, with
+   * a picture of what it will paint and a tick on the chosen one (R9).
    * `key` is the pick itself, so a rebuilt row can find the chip again and keep
    * the focus on it (review C2-6).
+   * @param {{ label: string, key: string, hash?: string }} choice
+   * @param {boolean} pressed
+   * @param {() => void} onPick
    */
-  function kitChip(label, pressed, onPick, key = '') {
+  function kitChip(choice, pressed, onPick) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'storyboard-toggle';
-    button.textContent = label;
+    button.className = 'storyboard-toggle storyboard-pick';
+    // The name is the chip's own words, so the row's words never change; the
+    // picture (alt="") and the tick (aria-hidden) add nothing for a screen
+    // reader, and the chosen state is aria-pressed, below.
+    dressPick(button, { label: choice.label, hash: choice.hash, assets: editor.assets });
     button.setAttribute('aria-pressed', String(Boolean(pressed)));
     // A press reads and cuts the place for a moment; the two picks cannot be
     // moved under it, so the pages that are made are the ones on the screen
     // when the button went down (review S6).
     if (kitBusy) button.disabled = true;
-    if (key) button.dataset.key = key;
+    if (choice.key) button.dataset.key = choice.key;
     button.addEventListener('click', onPick);
     return button;
   }
@@ -611,10 +619,16 @@ function createUI(editor) {
     heroRow.textContent = '';
     heroRow.append(element('span', 'storyboard-count-label', '🦸 Pick your hero'));
     for (const hero of heroes) {
-      heroRow.append(kitChip(hero.label, kitHero === hero.key, () => {
+      heroRow.append(kitChip({
+        label: hero.label,
+        key: hero.key,
+        // The picture the pages will get: the hero's first pose, here or in My
+        // cast (R9).
+        hash: heroPictureHash(editor.comic, hero.key, hero.castId),
+      }, kitHero === hero.key, () => {
         kitHero = hero.key;
         renderKit({ row: heroRow, key: hero.key });
-      }, hero.key));
+      }));
     }
     heroNote.hidden = heroes.length > 0;
     heroNote.textContent = heroes.length ? '' : 'Make a character with 🧺 My stuff first.';
@@ -622,10 +636,16 @@ function createUI(editor) {
     placeRow.textContent = '';
     placeRow.append(element('span', 'storyboard-count-label', '🏞️ Pick a place'));
     for (const entry of places) {
-      placeRow.append(kitChip(entry.label || '🏞️', kitPlace === entry.hash, () => {
+      placeRow.append(kitChip({
+        label: entry.label || '🏞️',
+        key: entry.hash,
+        // The place's own picture: the kit cuts it to each panel when it makes
+        // the pages (R9).
+        hash: entry.hash,
+      }, kitPlace === entry.hash, () => {
         kitPlace = entry.hash;
         renderKit({ row: placeRow, key: entry.hash });
-      }, entry.hash));
+      }));
     }
     placeNote.hidden = places.length > 0;
     placeNote.textContent = places.length ? '' : 'Paste or drop a background picture first.';
