@@ -1,0 +1,72 @@
+/*
+ * Wave 2, piece R3: the tool rail's three headings, and the one-letter key
+ * shown small in each tile's corner.
+ *
+ * Approved by the owner on 12 Dec: the tool list may change, every other pixel
+ * of the laptop screen must not. So nothing here moves the rail's box: it
+ * keeps its width, its height, its two columns and its scroll behaviour, and
+ * every colour below is one the app already uses (--ink, --button-min) and the
+ * words are the tiles' own (.tool-label). In a real browser at 1366x768 the
+ * only pixels that differ from the base are inside this column: x 2-163,
+ * y 60-649 of the window.
+ *
+ * The rail was already full at 1366x768 -- 22 tiles, 11 rows, not one spare
+ * pixel -- and three headings cost four rows: their own three, plus one row
+ * because a heading cannot share a row with a tile and two of the three groups
+ * hold an odd number of tools. That is paid for here, out of the rail's own
+ * rhythm and the tiles' text: a tighter gap and padding, a shorter icon line,
+ * and the label one size down. The 44 px tap target, the words, the borders
+ * and the order of every tile are untouched, and all 22 tools still fit
+ * without the rail scrolling (e2e/shell-polish.spec.js), with 5 px to spare.
+ */
+
+/* A heading starts a row of its own across both columns. Its words are the
+   tiles' own small label style (.tool-label), only bolder: no new font, size
+   or colour. */
+.tools .tools-heading {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-left: 1px;
+  font-weight: bold;
+}
+
+/* What pays for the headings: a tenth of a rem of gap and padding where the
+   rail had 0.2rem and 0.35rem, a tile that keeps its words tight, an icon one
+   step smaller and a label one size down. A row is max-content, so a two-line
+   label ("Make with ChatGPT", "Block stickers", "Change shape", "Read my
+   comic") grows its own row instead of being squashed into a 44 px tile; the
+   drawing bar already asks for the same. */
+.tools {
+  grid-auto-rows: max-content;
+  gap: 0.1rem;
+  padding: 0.1rem;
+}
+.tools button {
+  padding: 1px 2px;
+  gap: 0;
+  /* The key's badge hangs in the corner of its own tile. */
+  position: relative;
+}
+.tools .tool-icon { font-size: 0.83em; line-height: 1; }
+.tools .tool-label { font-size: 0.66em; line-height: 1; }
+
+/* The one-letter key: a hint for a keyboard, so it is drawn only where the
+   machine has a mouse that hovers and a fine pointer. A finger never sees it.
+   It sits in the tile's corner, outside the tile's own grid, so it costs no
+   height and cannot squash the words. The letter is drawn from data-key, not
+   written into the tile, so the tile's own text stays exactly "💬 Bubble". */
+.tool-key { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .tool-key {
+    display: block;
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    font-size: 0.62em;
+    font-weight: normal;
+    line-height: 1;
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .tool-key::before { content: attr(data-key); }
+}

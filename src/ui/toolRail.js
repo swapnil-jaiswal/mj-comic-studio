@@ -1,13 +1,74 @@
 /**
  * The tool rail: one tile per registered tool, the icon over the label, two
  * tiles to a row (review 1: 21 buttons in one column hid half the tools at
- * 768 px). When the tiles still do not all fit, a fade and a small arrow show
- * that the rail scrolls.
+ * 768 px). The tiles stand under three small headings, so a child can tell
+ * the things they put in the page from the page's own tools and the ways to
+ * show the comic. When the tiles still do not all fit, a fade and a small
+ * arrow show that the rail scrolls.
  */
+import './w2-R3.css';
+
+/**
+ * From this order on, a page-group tool shows the comic or gives it away.
+ *
+ * The page group holds two kinds of tool: Storyboard, Change shape, Layout,
+ * Panel colour and Story text shape the page (orders 5, 8, 10, 12 and 20),
+ * and Read my comic, Save PNG, Save PDF, Print and Publish show it or hand it
+ * out (orders 40 and up). The registry sorts a group by order, so one number
+ * draws the line between the "Page" and "Show it" headings, and a new tool
+ * keeps its own group's end of it. A tool added below this order joins the
+ * page's own tools; one added at 40 or above joins "Show it".
+ */
+const SHOW_IT_FROM_ORDER = 40;
+
+/**
+ * The headings, in the order the rail draws them. A tool's heading comes from
+ * its own `group` and `order`, so no tile ever moves: the registry already
+ * sorts by group and then order, and a heading only starts a new row where
+ * that order changes. Draw joins "Put in" (it puts marks in the page) and
+ * Select all joins "Page" (it picks what is on the page), which is how four
+ * groups become three headings.
+ * @type {Readonly<Record<string, string>>}
+ */
+const HEADING_TEXT = Object.freeze({
+  'put-in': 'Put in',
+  page: 'Page',
+  'show-it': 'Show it',
+});
+
+/**
+ * Which heading a tool stands under.
+ * @param {{ group: string, order?: number }} tool
+ * @returns {string} a key of HEADING_TEXT
+ */
+export function headingKey(tool) {
+  if (tool.group === 'add' || tool.group === 'draw') return 'put-in';
+  if (tool.group === 'page' && (tool.order ?? 100) >= SHOW_IT_FROM_ORDER) return 'show-it';
+  return 'page';
+}
+
+/**
+ * One heading row. It spans the rail's two columns, so it reads as a title
+ * over everything below it, and it is a real heading, so a screen reader can
+ * jump from one group to the next. The words take the tiles' own small label
+ * style (.tool-label) and no new one.
+ * @param {string} key a key of HEADING_TEXT
+ * @returns {HTMLHeadingElement}
+ */
+export function headingRow(key) {
+  const row = document.createElement('h3');
+  row.className = 'tool-label tools-heading';
+  row.dataset.group = key;
+  row.textContent = HEADING_TEXT[key];
+  return row;
+}
 
 /**
  * One tile. The text stays exactly "✨ Bubble" (icon, space, label) so the
  * words a spec or a screen reader reads are unchanged from the old buttons.
+ * The one-letter key is drawn as a small badge in the tile's corner, hidden
+ * from a screen reader (the tooltip already says it) and hidden on a touch
+ * screen by the stylesheet.
  * @param {object} tool a registry tool
  * @returns {HTMLButtonElement}
  */
@@ -27,7 +88,16 @@ export function toolTile(tool) {
   label.className = 'tool-label';
   label.textContent = tool.label;
   button.append(label);
-  if (tool.shortcut) button.title = `Shortcut: ${tool.shortcut.toUpperCase()}`;
+  if (tool.shortcut) {
+    button.title = `Shortcut: ${tool.shortcut.toUpperCase()}`;
+    const key = document.createElement('span');
+    key.className = 'tool-key';
+    // The letter itself is drawn by the stylesheet from this attribute, so the
+    // tile's own text stays exactly "💬 Bubble" for a spec or a screen reader.
+    key.dataset.key = tool.shortcut.toUpperCase();
+    key.setAttribute('aria-hidden', 'true');
+    button.append(key);
+  }
   button.setAttribute('aria-pressed', 'false');
   return button;
 }
@@ -40,7 +110,13 @@ export function toolTile(tool) {
  */
 export function renderToolRail(nav, tools, { activeId = null, onPick }) {
   nav.textContent = '';
+  let heading = null;
   for (const tool of tools) {
+    const key = headingKey(tool);
+    if (key !== heading) {
+      heading = key;
+      nav.append(headingRow(key));
+    }
     const button = toolTile(tool);
     button.setAttribute('aria-pressed', String(tool.id === activeId));
     button.addEventListener('click', () => onPick(tool));
