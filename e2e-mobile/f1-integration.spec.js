@@ -103,14 +103,17 @@ test('a placed character turns, tips, flips and lies down; one undo per press', 
   await openTurnPad(page);
   const ch = async () => (await savedObjects(page)).find((o) => o.id === placedId) || {};
   await page.getByRole('button', { name: /Turn Right|Turn ▶|Turn right/ }).click();
-  await expect.poll(async () => (await ch()).turnY, { timeout: 10000 }).toBe(15);
+  // B1: one press is 30 degrees, and a character's limit stays 45.
+  await expect.poll(async () => (await ch()).turnY, { timeout: 10000 }).toBe(30);
   for (let i = 0; i < 4; i += 1) {
     const b = page.getByRole('button', { name: /Turn Right|Turn ▶|Turn right/ });
     if (await b.isEnabled()) await b.click();
   }
   await expect.poll(async () => (await ch()).turnY, { timeout: 10000 }).toBe(45);
-  await page.getByRole('button', { name: /Tip Forward|Tip forward/ }).click();
-  await expect.poll(async () => (await ch()).tipX, { timeout: 10000 }).toBe(15);
+  // A11: the Tip arrows say the row's words ("Tip it up" / "Tip it down"), not
+  // "back" / "forward". A character's tip stops at its own 45 like its turn.
+  await page.getByRole('button', { name: 'Tip it down, a 30° step' }).click();
+  await expect.poll(async () => (await ch()).tipX, { timeout: 10000 }).toBe(30);
   await page.getByRole('button', { name: '↕️ Flip upside-down' }).click();
   await expect.poll(async () => (await ch()).flipY, { timeout: 10000 }).toBe(true);
   await expect(page.getByText('Tilt the cutout')).toBeVisible();

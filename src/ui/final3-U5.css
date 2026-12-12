@@ -18,6 +18,11 @@
   grid-column: 1 / -1;
 }
 
+/* Put away when the selection cannot move: the attribute alone is not enough,
+   because `.objects-move { display: flex }` below would paint it anyway and a
+   caption's panel would carry an empty row. */
+.objects-move[hidden] { display: none; }
+
 .objects-move {
   display: flex;
   flex-direction: column;

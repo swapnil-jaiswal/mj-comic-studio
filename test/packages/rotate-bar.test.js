@@ -8,7 +8,7 @@
  *
  * 🔄 Turn opens a small pop-up: ⬅️ ➡️ turn the sticker around the up-down
  * line, ⬆️ ⬇️ tip it forwards or back, and "↩️ Back to normal" lays it flat. A press
- * moves it 15 degrees and is its own Undo; the ends are closed at ±60; Escape
+ * moves it 30 degrees (B1) and is its own Undo; the ends are closed at ±60; Escape
  * closes the pop-up; locked stickers stay put.
  *
  * The bar is the real setup() on a real Editor with the real undo stack.
@@ -127,18 +127,18 @@ describe('🔄 Turn', () => {
     expect(button('🔄 Turn').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('turns a sticker twice and tips it once, a quarter-turn each press', () => {
+  it('turns a sticker twice and tips it once, 30 degrees each press', () => {
     const obj = sticker();
     const { editor, page } = make([obj]);
     editor.select([obj.id]);
     press('🔄 Turn');
     pressTurn('turnY', 1);
-    expect(page.objects[0].turnY).toBe(15);
+    expect(page.objects[0].turnY).toBe(30);
     pressTurn('turnY', 1);
-    expect(page.objects[0].turnY).toBe(30);
+    expect(page.objects[0].turnY).toBe(60);
     pressTurn('tipX', -1);
-    expect(page.objects[0].tipX).toBe(-15);
-    expect(page.objects[0].turnY).toBe(30);
+    expect(page.objects[0].tipX).toBe(-30);
+    expect(page.objects[0].turnY).toBe(60);
   });
 
   it('is one Undo per press', () => {
@@ -148,9 +148,9 @@ describe('🔄 Turn', () => {
     press('🔄 Turn');
     pressTurn('turnY', 1);
     pressTurn('turnY', 1);
-    expect(page.objects[0].turnY).toBe(30);
+    expect(page.objects[0].turnY).toBe(60);
     editor.stack.undo();
-    expect(page.objects[0].turnY).toBe(15);
+    expect(page.objects[0].turnY).toBe(30);
     editor.stack.undo();
     expect(page.objects[0].turnY).toBeUndefined();
   });
@@ -165,7 +165,7 @@ describe('🔄 Turn', () => {
     pressTurn('turnY', 1); // a pressed disabled button does nothing
     expect(page.objects[0].turnY).toBe(60);
     pressTurn('turnY', -1);
-    expect(page.objects[0].turnY).toBe(45);
+    expect(page.objects[0].turnY).toBe(30);
     expect(turnButton('turnY', 1).disabled).toBe(false);
   });
 

@@ -1,18 +1,23 @@
 /**
- * U4 (final check 3): the "This thing" panel's rows at 1366x768.
+ * U4 (final check 3) + A-decision (a): the "This thing" panel's rows at
+ * 1366x768.
  *
- * What a child sees in the dock, top to bottom, and what the pad says:
+ * What a child sees in the dock, top to bottom:
  *
- *   - 📄 Copy, ↔️ Flip, ↕️ Upside-down are short enough for their button, and
- *     the long words ("📄 Make a copy", "↔️ Flip sideways", "↕️ Flip
- *     upside-down") are still the button's spoken name;
- *   - One layer up / One layer down sit under a small "Layers" heading;
- *   - Delete is the last button before 🎬 Move, on a full-width row of its own
- *     and no taller than any other button;
- *   - 🎬 Move takes the whole panel width and follows Delete;
- *   - 🔄 Turn opens its pad directly under itself, and the pad says how far a
- *     row is turned in the child's words ("straight", "a bit", "a lot",
- *     "side-on") while the number of degrees stays in the title.
+ *   - 📄 Copy | 🔒 Lock, ⬆️ Layer up | ⬇️ Layer down, 🧲 Snap | 🗑️ Delete: six
+ *     buttons in pairs, two to a row, with no "Layers" heading between them;
+ *   - then the buttons only a sticker or a character is offered (↔️ Flip,
+ *     ↕️ Upside-down, 🔄 Turn with its pad right under it, ➕ Bigger,
+ *     ➖ Smaller), two to a row;
+ *   - 🎬 Move last, across the whole panel.
+ *
+ * The long words ("📄 Make a copy", "⬆️ Forward: one layer up", "⬇️ Backward:
+ * one layer down") are still each button's spoken name, because a protected
+ * laptop test presses them; what the child reads is the short label.
+ *
+ * The last test is the point of decision (a): a caption's panel is no taller
+ * than three rows of buttons, which is what it was on main before the "Layers"
+ * heading and the full-width Delete row pushed it down.
  *
  * Laptop only: the dock is the 1366x768 window's own shape. The character's
  * hint / arrows / Add a pose order is checked on a placed figure in
@@ -68,36 +73,61 @@ test.describe('the "This thing" panel at 1366x768', () => {
     }));
   }
 
-  test('reads top to bottom: layers named, Delete alone, Move last', async ({ page }) => {
+  /** Where a bar button is drawn: its box, in the window's pixels. */
+  function boxOf(page, text) {
+    return page.locator('.objects-bar > .objects-button', { hasText: text }).first().boundingBox();
+  }
+
+  /**
+   * Save two panels on the fresh page, the way a child does with the ▦ layout
+   * tool: 🧲 Snap is offered only on a page whose panels are saved (a brand-new
+   * page draws its frames from the layout and saves none).
+   */
+  async function withPanels(page) {
+    await page.locator('#tools button[data-tool="layout"]').click();
+    const two = page.locator('.panels-choice', { hasText: '2' }).first();
+    await expect(two).toBeVisible();
+    await two.click();
+    // Out of the way again, with no colour or title picked.
+    await page.keyboard.press('Escape');
+  }
+
+  test('reads top to bottom: six in pairs, then the sticker’s own, then Move', async ({ page }) => {
     await ready(page);
+    await withPanels(page);
     await placeSticker(page);
 
     expect(await barOrder(page)).toEqual([
-      '📄 Copy', '↔️ Flip', '↕️ Upside-down', '🔄 Turn', 'turn-pad',
-      '➕ Bigger', '➖ Smaller', 'label:Layers', 'One layer up', 'One layer down',
-      '🔒 Lock', '🧲 Snap', '🗑️ Delete', 'move',
+      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete',
+      '↔️ Flip', '↕️ Upside-down', '🔄 Turn', 'turn-pad', '➕ Bigger', '➖ Smaller', 'move',
     ]);
 
-    // Forward and Backward are a pair under their own word, and keep the old
-    // words as their spoken name (a protected laptop test presses Backward).
+    // No row has a heading of its own: "Layers" is gone from the panel.
+    await expect(page.locator('.objects-bar .objects-bar-label')).toHaveCount(0);
+    await expect(page.locator('.objects-bar')).not.toContainText('Layers');
+
+    // The three pairs really are two to a row: same top edge, side by side.
+    const pairs = [['📄 Copy', '🔒 Lock'], ['⬆️ Layer up', '⬇️ Layer down'], ['🧲 Snap', '🗑️ Delete']];
+    for (const [left, right] of pairs) {
+      const a = await boxOf(page, left);
+      const b = await boxOf(page, right);
+      expect(Math.abs(a.y - b.y), `${left} and ${right} are not on one row`).toBeLessThanOrEqual(2);
+      expect(b.x, `${left} is not left of ${right}`).toBeGreaterThanOrEqual(a.x + a.width - 1);
+    }
+
+    // Forward and Backward keep the old words as their spoken name (a protected
+    // laptop test presses Backward).
     await expect(page.getByRole('button', { name: '⬆️ Forward: one layer up' })).toBeVisible();
     await expect(page.getByRole('button', { name: '⬇️ Backward: one layer down' })).toBeVisible();
 
-    // Delete takes the panel's whole width, and keeps a button's own height:
-    // it is alone on its row, so the row must not stretch it.
+    // 🎬 Move takes the whole panel width and sits last, under every button.
     const barBox = await page.locator('.objects-bar').boundingBox();
-    const delBox = await page.locator('.objects-bar > .objects-delete-row').boundingBox();
-    const oneBox = await page.locator('.objects-bar > .objects-button', { hasText: '🔒 Lock' }).boundingBox();
-    expect(Math.abs(delBox.width - barBox.width)).toBeLessThanOrEqual(1);
-    expect(delBox.height).toBeLessThanOrEqual(oneBox.height + 2);
-
-    // 🎬 Move follows Delete, takes the whole width too, and sits inside the
-    // panel rather than hanging out of it.
     const move = page.locator('.objects-bar > .objects-move-block');
     await expect(move).toBeVisible();
     const moveBox = await move.boundingBox();
     expect(Math.abs(moveBox.width - barBox.width)).toBeLessThanOrEqual(1);
-    expect(moveBox.y).toBeGreaterThanOrEqual(delBox.y + delBox.height - 1);
+    const lastRow = await boxOf(page, '➖ Smaller');
+    expect(moveBox.y).toBeGreaterThanOrEqual(lastRow.y + lastRow.height - 1);
 
     // No word spills over the edge of its own button.
     const spills = await page.locator('.objects-bar > .objects-button').evaluateAll((buttons) => buttons
@@ -149,17 +179,61 @@ test.describe('the "This thing" panel at 1366x768', () => {
     expect(rows[2].kids).toEqual(['↩️ Back to normal']);
     for (const row of rows) expect(row.oneLine, `${row.name} is split across lines`).toBe(true);
 
-    // One 15° press: the pad says "a bit", and the number is still there.
+    // B1: one press is 30°, so a sticker's stops are 30 then 60, and the
+    // number of degrees is still there in the angle's title.
     const angle = page.locator('#objects-turn .objects-turn-angle[data-angle="turnY"]');
     await page.locator('#objects-turn [data-turn="turnY"][data-direction="1"]').click();
     await expect(angle).toHaveText('a bit');
-    expect(await angle.getAttribute('title')).toBe('15°');
-    await page.locator('#objects-turn [data-turn="turnY"][data-direction="1"]').click();
-    await expect(angle).toHaveText('a lot');
     expect(await angle.getAttribute('title')).toBe('30°');
+    await page.locator('#objects-turn [data-turn="turnY"][data-direction="1"]').click();
+    await expect(angle).toHaveText('side-on');
+    expect(await angle.getAttribute('title')).toBe('60°');
+
+    // A11: the Tip arrows use the row's own words, not Forward/Backward's.
+    expect(await page.locator('#objects-turn [data-turn="tipX"][data-direction="1"]').getAttribute('aria-label'))
+      .toBe('Tip it down, a 30° step');
 
     // Back to normal puts it straight again.
     await page.locator('#objects-turn .objects-button', { hasText: '↩️ Back to normal' }).click();
     await expect(angle).toHaveText('straight');
+  });
+
+  test('a caption’s panel is no taller than three rows of buttons', async ({ page }) => {
+    await ready(page);
+    await withPanels(page);
+    // The 📝 tool adds a caption and opens its panel: the child's most common
+    // visit to "This thing" (a caption is offered no Turn, Flip or Move).
+    await page.locator('#tools button[data-tool="caption"]').click();
+    const bar = page.locator('.objects-bar');
+    await expect(bar).toBeVisible();
+
+    const seen = await bar.evaluate((el) => {
+      const rows = new Map();
+      for (const button of el.querySelectorAll(':scope > .objects-button')) {
+        if (!(button instanceof HTMLElement) || button.hidden || !button.offsetParent) continue;
+        const r = button.getBoundingClientRect();
+        const top = Math.round(r.top);
+        rows.set(top, (rows.get(top) || []).concat([{ text: button.textContent.trim(), h: Math.round(r.height) }]));
+      }
+      return {
+        height: Math.round(el.getBoundingClientRect().height),
+        rowCount: rows.size,
+        rows: [...rows.entries()].map(([top, buttons]) => ({ top, buttons })),
+        labels: el.querySelectorAll('.objects-bar-label').length,
+      };
+    });
+
+    // What a caption is offered: the six everyday buttons, nothing else.
+    expect(seen.labels).toBe(0);
+    expect(seen.rows.flatMap((row) => row.buttons.map((b) => b.text))).toEqual([
+      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete',
+    ]);
+    // Three rows, two buttons each: that is what the panel was on main.
+    expect(seen.rowCount).toBe(3);
+    for (const row of seen.rows) expect(row.buttons).toHaveLength(2);
+    // Every row is one button tall, and the panel is exactly those three rows
+    // plus the two gaps between them: a fourth row would add ~50 px.
+    const rowHeight = Math.max(...seen.rows.map((row) => row.buttons[0].h));
+    expect(seen.height).toBeLessThanOrEqual((3 * rowHeight) + (2 * 6) + 1);
   });
 });

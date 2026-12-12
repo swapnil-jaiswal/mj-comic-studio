@@ -13,7 +13,7 @@
  * arrows and how far it is turned in words, "Tip up / down" with its own two
  * arrows and its word, then "↩️ Back to normal" — and each row is a whole line
  * at the laptop's dock and the phone's
- * sheet, never split across two lines. One 15° step has to be visible as a
+ * sheet, never split across two lines. One 30° step has to be visible as a
  * change in the picture, so that is measured on the canvas's own pixels.
  *
  * The laptop's own specs live in e2e/ and stay untouched; this file runs in
@@ -264,19 +264,20 @@ for (const size of SIZES) {
         expect(box.height).toBeGreaterThanOrEqual(44);
       }
 
-      // Turn it twice and tip it once: 30 and -15 degrees, a quarter at a time,
-      // and the pad says so.
+      // Turn it twice and tip it once: 30 degrees a press (B1), so 60 and -30,
+      // a third of the way each time, and the pad says so.
       await expect(padAngle(page, 'turnY')).toHaveText('straight');
       await turnButton(page, 'turnY', 1).click();
+      await expect(padAngle(page, 'turnY')).toHaveText('a bit');
       await turnButton(page, 'turnY', 1).click();
-      await expect(padAngle(page, 'turnY')).toHaveText('a lot');
+      await expect(padAngle(page, 'turnY')).toHaveText('side-on');
       await turnButton(page, 'tipX', -1).click();
       await expect(padAngle(page, 'tipX')).toHaveText('a bit');
 
       const turned = await savedSticker(page, ref);
       expect(turned.sticker.flipY).toBe(true);
-      expect(turned.sticker.turnY).toBe(30);
-      expect(turned.sticker.tipX).toBe(-15);
+      expect(turned.sticker.turnY).toBe(60);
+      expect(turned.sticker.tipX).toBe(-30);
       expect(turned.comic.version).toBe(7);
 
       // Back to normal takes both fields off (and the pad back to straight),
@@ -291,8 +292,8 @@ for (const size of SIZES) {
 
       await undoButton(page).click();
       const undone = await savedSticker(page, ref);
-      expect(undone.sticker.turnY).toBe(30);
-      expect(undone.sticker.tipX).toBe(-15);
+      expect(undone.sticker.turnY).toBe(60);
+      expect(undone.sticker.tipX).toBe(-30);
 
       expect(errors).toEqual([]);
     });
@@ -326,11 +327,11 @@ for (const size of SIZES) {
       const tipGlyphs = [await turnButton(page, 'tipX', -1).innerText(), await turnButton(page, 'tipX', 1).innerText()];
       expect(tipGlyphs).not.toContain('⬆️');
       expect(tipGlyphs).not.toContain('⬇️');
-      await expect(page.locator('.objects-bar')).toContainText('One layer up');
-      await expect(page.locator('.objects-bar')).toContainText('One layer down');
+      await expect(page.locator('.objects-bar')).toContainText('⬆️ Layer up');
+      await expect(page.locator('.objects-bar')).toContainText('⬇️ Layer down');
     });
 
-    test('one 15° Turn step really changes the picture', async ({ page }) => {
+    test('one 30° Turn step really changes the picture', async ({ page }) => {
       await ready(page);
       await placeSticker(page);
       await barButton(page, '🔄 Turn').click();
@@ -355,7 +356,7 @@ for (const size of SIZES) {
       expect(change.strongest).toBeGreaterThan(40);
       expect(change.box.w).toBeLessThan(change.width * 0.6);
       expect(change.box.h).toBeLessThan(change.height * 0.6);
-      console.log(`[15° turn] ${change.count} px changed, strongest ${change.strongest}/255, box ${change.box.w}x${change.box.h} of ${change.width}x${change.height}`);
+      console.log(`[30° turn] ${change.count} px changed, strongest ${change.strongest}/255, box ${change.box.w}x${change.box.h} of ${change.width}x${change.height}`);
     });
 
     test('a block sticker grows twice, shrinks once, and Undo takes that back', async ({ page }) => {

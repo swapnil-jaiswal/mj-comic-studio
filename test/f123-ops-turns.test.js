@@ -6,10 +6,18 @@ import { canTurn, flatPatch, lieDownPatch, CHARACTER_TURN_HINT } from '../src/pa
 const ch = (p = {}) => ({ id: 'o1', type: 'character', characterId: 'c', x: 0, y: 0, w: 100, h: 200, rotation: 0, flipX: false, flipY: false, locked: false, panelId: null, ...p });
 
 describe('character turns', () => {
-  it('turns a character in 15 degree steps, no further than 45, and drops 0', () => {
-    expect(turnPatch(ch(), 'turnY', 1)).toEqual({ turnY: 15 });
+  it('turns a character in 30 degree steps, no further than 45, and drops 0', () => {
+    expect(turnPatch(ch(), 'turnY', 1)).toEqual({ turnY: 30 });
+    // 30 + 30 would be 60: the character's own limit is 45, so the press clamps.
+    expect(turnPatch(ch({ turnY: 30 }), 'turnY', 1)).toEqual({ turnY: 45 });
     expect(turnPatch(ch({ turnY: 45 }), 'turnY', 1)).toBeNull();
     expect(turnPatch(ch({ tipX: -45 }), 'tipX', -1)).toBeNull();
+    // And back the same way: 30 - 30 is flat, 45 - 30 is 30.
+    expect(turnPatch(ch({ turnY: 45 }), 'turnY', -1)).toEqual({ turnY: 30 });
+    expect(turnPatch(ch({ turnY: 30 }), 'turnY', -1)).toEqual({ turnY: undefined });
+    // A turn saved before this round (15°) is still read, and one press of the
+    // 30° step takes it to the limit rather than to 45-15.
+    expect(turnPatch(ch({ turnY: 15 }), 'turnY', 1)).toEqual({ turnY: 45 });
     expect(turnPatch(ch({ turnY: 15 }), 'turnY', -1)).toEqual({ turnY: undefined });
   });
   it('flips a character upside-down; still never a bubble', () => {
