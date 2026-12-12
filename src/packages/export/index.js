@@ -903,7 +903,7 @@ function openReader(editor) {
   function sayStop() {
     const page = editor.comic.pages[index];
     if (!page || cardOpen || !readAloud.on()) return;
-    readAloud.say(whole || !reveal
+    readAloud.say(whole || !reveal || reveal.isWhole()
       ? pageWords(editor.comic, page)
       : stopWords(editor.comic, page, reveal.shown() - 1));
   }

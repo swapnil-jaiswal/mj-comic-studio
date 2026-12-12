@@ -404,6 +404,10 @@ export function createReveal(opts = {}) {
       visible += 1;
       return true;
     },
+    /** Is everything on screen at once, with no covers made at all? */
+    isWhole() {
+      return whole;
+    },
     /** Show the whole page now (the "Whole page" switch). */
     showAll() {
       for (const cover of covers) {

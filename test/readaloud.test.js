@@ -255,6 +255,28 @@ describe('createReadAloud', () => {
     }
   });
 
+  it('never says a piece without a voice of this device, whatever the list does part-way', async () => {
+    const long = 'One two three four five six seven eight nine ten. '.repeat(12);
+    for (const left of [[remote('en-US'), voice('en-GB')], [remote('en-US')]]) {
+      const synth = fakeSynth([voice('en-GB')]);
+      const read = createReadAloud({ synth, Utterance: FakeUtterance });
+      read.toggle();
+      read.say(long);
+      await tick();
+      expect(synth.spoken.length).toBeGreaterThan(0);
+      const before = synth.spoken.length;
+      synth.voices.splice(0, synth.voices.length, ...left);
+      synth.voicesArrived();
+      const last = synth.spoken[synth.spoken.length - 1];
+      if (last.onend) last.onend();
+      await tick();
+      for (const utter of synth.spoken) expect(utter.voice && utter.voice.localService).toBe(true);
+      if (left.length === 1) expect(synth.spoken.length).toBe(before);
+      else expect(synth.spoken.length).toBeGreaterThan(before);
+      read.destroy();
+    }
+  });
+
   it('waits for voices that arrive late, and tells the reader when they do', () => {
     const synth = fakeSynth([]);
     const told = [];

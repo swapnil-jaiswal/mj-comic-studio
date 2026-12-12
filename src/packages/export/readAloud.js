@@ -480,6 +480,16 @@ export function createReadAloud(opts = {}) {
     timer = 0;
     if (destroyed || !on || mine !== generation) return;
     if (spoken >= queue.length) return;
+    // The voice is looked up again for every piece: the browser's list can
+    // change part-way, and words said with no voice set go to its default one,
+    // which may be a server's. No voice on the device means nothing is said.
+    known = null;
+    speaking = chooseVoice(voices());
+    if (!speaking) {
+      stop();
+      notify();
+      return;
+    }
     const text = queue[spoken];
     spoken += 1;
     let utter;
@@ -489,8 +499,8 @@ export function createReadAloud(opts = {}) {
       return;
     }
     try {
-      if (speaking && speaking.lang) utter.lang = speaking.lang;
-      if (speaking) utter.voice = speaking;
+      if (speaking.lang) utter.lang = speaking.lang;
+      utter.voice = speaking;
       utter.onend = () => speakNext(mine);
       utter.onerror = () => speakNext(mine);
       synth.speak(utter);
