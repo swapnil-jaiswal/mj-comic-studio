@@ -504,6 +504,10 @@ function openReader(editor) {
   let place = 0;
   /** The last finer picture, so going back and forth does not draw it again. */
   let sharp = null;
+  /** Finer pictures are drawn one after another, never two at once. */
+  let sharpLine = Promise.resolve();
+  /** The window changed size behind The End: the page is laid out again after it. */
+  let resizedBehindCard = false;
 
   /** How wide to draw a page so it fills the reader's height. */
   function pictureWidth() {
@@ -701,7 +705,7 @@ function openReader(editor) {
     const width = Math.round(pictureWidth() * finer);
     // After the next page is ready, and outside its queue: a page turn never
     // waits for a finer picture of the page being left.
-    pictureFor(at + 1).catch(() => null).then(async () => {
+    const draw = async () => {
       if (stale()) return;
       const comic = editor.comic;
       const kept = sharp && sharp.at === at && sharp.width === width ? sharp.url : null;
@@ -722,7 +726,10 @@ function openReader(editor) {
       img.style.height = `${box.height}px`;
       img.setAttribute('data-reader-sharp', '');
       img.src = url;
-    }).catch((e) => console.error(e));
+    };
+    pictureFor(at + 1).catch(() => null).then(() => {
+      sharpLine = sharpLine.then(draw).catch((e) => console.error(e));
+    });
   }
 
   /** The ordinary picture is coming back: its own size decides again. */
@@ -914,6 +921,10 @@ function openReader(editor) {
     if (card) card.remove();
     if (!userPaused) playMotions();
     overlay.focus();
+    if (resizedBehindCard) {
+      resizedBehindCard = false;
+      layOutAgain();
+    }
   }
 
   /** Back from the card to the last page, which is read out again. */
@@ -1658,15 +1669,23 @@ function openReader(editor) {
     resizeTimer = setTimeout(() => {
       // Behind The End the page stays as it was read: drawing it again would
       // cover its panels and start its moving things under the card.
-      if (cardOpen) return;
-      // The device was turned or the window resized: the covers are made again,
-      // but the child keeps the place they had reached (C26).
-      if (whole) place = 0;
-      else if (reveal) place = reveal.shown();
-      cache.clear();
-      sharp = null;
-      showPage(index, { quiet: true, keepShown: place });
+      if (cardOpen) {
+        resizedBehindCard = true;
+        return;
+      }
+      layOutAgain();
     }, 250);
+  }
+
+  /** Draw this page for the window's new size, at the place the child had reached. */
+  function layOutAgain() {
+    // The device was turned or the window resized: the covers are made again,
+    // but the child keeps the place they had reached (C26).
+    if (whole) place = 0;
+    else if (reveal) place = reveal.shown();
+    cache.clear();
+    sharp = null;
+    showPage(index, { quiet: true, keepShown: place });
   }
   window.addEventListener('resize', onResize);
 

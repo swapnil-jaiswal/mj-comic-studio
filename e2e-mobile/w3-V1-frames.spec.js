@@ -276,6 +276,25 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   expect(errors).toEqual([]);
 });
 
+test('a window resized behind The End still shows the last panel whole', async ({ page }) => {
+  await openComic(page);
+  const reader = await openReader(page);
+  await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/, { timeout: 20000 });
+  await reader.getByRole('button', { name: /Next panel/ }).click();
+  await reader.getByRole('button', { name: /The end ▶/ }).click();
+  await expect(reader.getByRole('button', { name: /Back to the page/ })).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 560 });
+  await page.waitForTimeout(600);
+  await reader.getByRole('button', { name: /Back to the page/ }).click();
+  await page.waitForTimeout(1200);
+  const { panel, stage } = await readPanel(page);
+  await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
+  expect(panel.left).toBeGreaterThanOrEqual(0);
+  expect(panel.top).toBeGreaterThanOrEqual(0);
+  expect(panel.left + panel.width).toBeLessThanOrEqual(stage.width + 1);
+  expect(panel.top + panel.height).toBeLessThanOrEqual(stage.height + 1);
+});
+
 test('the cartoon button follows its flipbook into the zoom at its own size', async ({ page }) => {
   const old = JSON.parse(readFileSync(new URL('../test/fixtures/tall-legacy-v2.json', import.meta.url), 'utf8'));
   const flipbook = old.pages.flatMap((p) => p.objects).find((o) => o.type === 'flipbook');

@@ -96,16 +96,10 @@ function spoken(page) {
   return page.evaluate(() => Array.from(globalThis.__spoken || []));
 }
 
-/**
- * The reader's Read to me button. Until the hook in export/index.js is in this
- * build there is none, and every check below is skipped with this reason.
- * @param {import('@playwright/test').Locator} reader
- */
+/** The reader's Read to me button: there, since these tests give it a local voice. */
 async function readToMe(reader) {
   const pill = reader.getByRole('button', { name: /Read to me/ });
-  if (await pill.count() === 0) {
-    test.skip(true, 'the C12 reader hook (export/index.js) is not in this build yet');
-  }
+  await expect(pill).toBeVisible();
   return pill;
 }
 
