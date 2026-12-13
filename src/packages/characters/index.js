@@ -777,7 +777,18 @@ let popover = null;
 /** The dock section the open picker joined, and the dock that holds it. */
 let popoverSection = null;
 let popoverDock = null;
-function openPopover(title, build, sectionTitle = title) {
+/**
+ * Open the picker.
+ *
+ * `title` names the dialog for a screen reader and for the older tests that
+ * look the picker up by that name, so it is left alone. `headWords` is what
+ * the child reads at the top of the panel, when that is different words.
+ * @param {string} title
+ * @param {(el: HTMLElement) => void} build
+ * @param {string} [sectionTitle]
+ * @param {string} [headWords]
+ */
+function openPopover(title, build, sectionTitle = title, headWords = title) {
   closePopover();
   injectStyle();
   popover = document.createElement('div');
@@ -786,7 +797,7 @@ function openPopover(title, build, sectionTitle = title) {
   popover.setAttribute('aria-label', title);
   const head = document.createElement('div');
   head.className = 'characters-head';
-  head.textContent = title;
+  head.textContent = headWords;
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = '✖';
@@ -948,24 +959,32 @@ registry.register({
         closePopover();
         makeNewCharacter(editor).catch((e) => console.error(e));
       }));
-      // The comic's own characters first, then the ready-made ones it does
-      // not have yet (the blocky starters, then the block-world six), under
-      // one "Ready-made" heading.
+      // The comic's own characters first, under an "In this comic" heading so
+      // the child can tell them from the shelf below, then the ready-made ones
+      // it does not have yet (the blocky starters, then the block-world six),
+      // under one "Ready-made" heading. The first heading only appears when
+      // the comic has characters of its own.
       const own = editor.comic.characters;
       const missing = (c) => !own.some((o) => o.id === c.id);
       const ready = [...starterCharacters().filter(missing), ...blockworldPresets().filter(missing)];
       const cards = document.createElement('div');
       cards.className = 'characters-cards';
-      for (const character of own) cards.append(characterCard(editor, character, true));
+      const heading = (words) => {
+        const h = document.createElement('h3');
+        h.className = 'characters-heading';
+        h.textContent = words;
+        return h;
+      };
+      if (own.length) {
+        cards.append(heading('In this comic'));
+        for (const character of own) cards.append(characterCard(editor, character, true));
+      }
       if (ready.length) {
-        const heading = document.createElement('h3');
-        heading.className = 'characters-heading';
-        heading.textContent = 'Ready-made';
-        cards.append(heading);
+        cards.append(heading('Ready-made'));
         for (const character of ready) cards.append(characterCard(editor, character, false));
       }
       el.append(cards);
-    }, '🧍 Characters');
+    }, '🧍 Characters', 'Pick a character to add it.');
   },
 });
 
