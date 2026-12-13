@@ -108,20 +108,6 @@ describe('frameMove: the panel fills the space above the buttons', () => {
     }
   });
 
-  it('moves the ▶ buttons with the page, not onto it', () => {
-    // The layer's own slide is the picture's slide plus the picture's place in
-    // the stage, because its children are placed in stage coordinates: a page
-    // point lands in the same place whether it is read through the picture or
-    // through the layer over it.
-    const move = frameMove(panel, PAGE, box, room);
-    for (const u of [0, panel.x, panel.x + panel.w, PAGE.width]) {
-      const inStage = box.left + (u / PAGE.width) * box.width;
-      const throughLayer = inStage * move.scale + move.layerX;
-      const throughPage = box.left + move.x + (u / PAGE.width) * box.width * move.scale;
-      expect(throughLayer).toBeCloseTo(throughPage, 1);
-    }
-  });
-
   it('says nothing about a stop that has no area, or a page not yet drawn', () => {
     expect(frameMove(null, PAGE, box, room)).toBeNull();
     expect(frameMove({ x: 0, y: 0, w: 0, h: 0 }, PAGE, box, room)).toBeNull();

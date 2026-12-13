@@ -224,6 +224,14 @@ test('"None" waits, and says what for', async ({ page }) => {
   await expect(box.locator('.pdf-choose-hint')).toHaveText('Pick a page first.');
   await expect(box.locator('.pdf-action')).toBeDisabled();
 
+  // Tucked away, the box still says why its button waits.
+  await box.getByRole('button', { name: 'Choose pages' }).click();
+  await expect(box.locator('.pdf-choose-hint')).toBeHidden();
+  await expect(box.locator('.pdf-action')).toBeDisabled();
+  await expect(box.getByText('Pick a page first.').filter({ visible: true })).toHaveCount(1);
+  await box.getByRole('button', { name: 'Choose pages' }).click();
+  await expect(box.getByText('Pick a page first.').filter({ visible: true })).toHaveCount(1);
+
   // "All" brings every page back, and the box can make the file again.
   await box.getByRole('button', { name: 'All' }).click();
   await expect(box.locator('.pdf-choose-count')).toHaveText('4 of 4 pages');

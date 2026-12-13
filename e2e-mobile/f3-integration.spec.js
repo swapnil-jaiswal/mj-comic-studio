@@ -101,6 +101,17 @@ test('a move is saved as a name and plays only in Read', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.getAnimations().length), { timeout: 10000 }).toBeGreaterThan(0);
   await page.getByRole('button', { name: /Pause/ }).click();
   await expect.poll(() => page.evaluate(() => document.getAnimations().every((a) => a.playState !== 'running')), { timeout: 5000 }).toBe(true);
+  // A resize leaves Pause pressed and does not start the moves again.
+  const size = page.viewportSize();
+  const at = () => page.evaluate(() => document.getAnimations().map((a) => Math.round(Number(a.currentTime))));
+  const paused = await at();
+  await page.setViewportSize({ width: size.width, height: size.height - 60 });
+  await page.waitForTimeout(1500);
+  expect(paused.length).toBeGreaterThan(0);
+  expect(await at()).toEqual(paused);
+  expect(await page.evaluate(() => document.getAnimations().every((a) => a.playState !== 'running'))).toBe(true);
+  await page.setViewportSize(size);
+  await page.waitForTimeout(600);
   await page.getByRole('button', { name: /Replay/ }).click();
   await expect.poll(() => page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running')), { timeout: 5000 }).toBe(true);
   // the saved object holds only the name, never a position

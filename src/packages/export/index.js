@@ -377,7 +377,7 @@ export const MAX_PAGE_ZOOM = 3;
  * @param {{ left: number, top: number, width: number, height: number }} box
  *   the page picture as it sits in the stage, before any move
  * @param {{ width: number, height: number }} room the space to fill (the stage)
- * @returns {null | { scale: number, x: number, y: number, layerX: number, layerY: number }}
+ * @returns {null | { scale: number, x: number, y: number }}
  */
 export function frameMove(rect, pageSize, box, room) {
   if (!rect || !pageSize || !box || !room) return null;
@@ -403,10 +403,6 @@ export function frameMove(rect, pageSize, box, room) {
     scale,
     x: left - Number(box.left) - x * scale,
     y: top - Number(box.top) - y * scale,
-    // The ▶ buttons are placed in the stage's own coordinates, so their slide
-    // carries the picture's own place in the stage as well.
-    layerX: left - x * scale - Number(box.left) * scale,
-    layerY: top - y * scale - Number(box.top) * scale,
   };
 }
 
@@ -504,6 +500,10 @@ function openReader(editor) {
   let busy = false;
   let resizeTimer = 0;
   let closed = false;
+  /** How many stops of this page the child had read, while its covers are remade. */
+  let place = 0;
+  /** The last finer picture, so going back and forth does not draw it again. */
+  let sharp = null;
 
   /** How wide to draw a page so it fills the reader's height. */
   function pictureWidth() {
@@ -542,6 +542,17 @@ function openReader(editor) {
   /** The panel-by-panel covers, over both the picture and the moving things. */
   const revealHost = el('div');
   revealHost.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;';
+  /**
+   * What the moving layers are drawn in, at the size the page had when they
+   * were made. A resize scales it instead of making them again, so a move the
+   * child has seen is not played twice and Pause stays pressed (C26).
+   */
+  const motionInner = el('div');
+  motionInner.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;';
+  let motionWidth = 0;
+  /** How finely the layers on screen were drawn (see sharpness). */
+  let motionsFiner = 1;
+  motionHost.append(motionInner);
   stage.append(motionHost, revealHost);
 
   /**
@@ -611,6 +622,9 @@ function openReader(editor) {
       host.style.width = `${box.width.toFixed(2)}px`;
       host.style.height = `${box.height.toFixed(2)}px`;
     }
+    motionInner.style.transform = motionWidth > 0 && box.width > 0
+      ? `scale(${(box.width / motionWidth).toFixed(5)})`
+      : '';
   }
 
   /**
@@ -618,7 +632,8 @@ function openReader(editor) {
    * page, at once (a turned page starts from the full picture, C8).
    */
   function clearFrame() {
-    for (const node of [img, motionHost, revealHost, playLayer]) {
+    framed = null;
+    for (const node of [img, motionHost, revealHost]) {
       node.style.transition = 'none';
       node.style.transform = '';
       node.style.transformOrigin = '';
@@ -628,6 +643,7 @@ function openReader(editor) {
     stage.style.overflow = '';
     img.removeAttribute('data-reader-frame');
     img.removeAttribute('data-reader-zoom');
+    placePlayButtons();
   }
 
   /**
@@ -660,9 +676,10 @@ function openReader(editor) {
       node.style.transformOrigin = '0 0';
       node.style.transform = spec;
     }
-    playLayer.style.transition = transition;
-    playLayer.style.transformOrigin = '0 0';
-    playLayer.style.transform = `translate(${move.layerX.toFixed(2)}px, ${move.layerY.toFixed(2)}px) scale(${move.scale.toFixed(4)})`;
+    // The ▶ buttons follow their flipbooks but keep their own size: enlarged
+    // with the page they would hide the panel.
+    framed = move;
+    placePlayButtons({ glide });
     // The stage is what the child sees: an enlarged page is clipped to it, so
     // no part of the picture can paint over the buttons or the counter.
     stage.style.overflow = 'hidden';
@@ -681,14 +698,20 @@ function openReader(editor) {
     const mine = token;
     const at = index;
     const stale = () => closed || whole || mine !== token || img.hasAttribute('data-reader-sharp');
-    queue = queue.catch(() => null).then(async () => {
+    const width = Math.round(pictureWidth() * finer);
+    // After the next page is ready, and outside its queue: a page turn never
+    // waits for a finer picture of the page being left.
+    pictureFor(at + 1).catch(() => null).then(async () => {
       if (stale()) return;
       const comic = editor.comic;
-      const url = await renderPageImage(comic, comic.pages[at], {
-        width: Math.round(pictureWidth() * finer),
+      const kept = sharp && sharp.at === at && sharp.width === width ? sharp.url : null;
+      const url = kept || await renderPageImage(comic, comic.pages[at], {
+        width,
         assets: editor.assets,
         quality: 0.8,
       });
+      if (closed) return;
+      sharp = { at, width, url };
       // Ready to paint before it is shown, so the page never blinks.
       const ready = new Image();
       ready.src = url;
@@ -725,7 +748,11 @@ function openReader(editor) {
         console.error(e);
       }
     }
-    motionHost.textContent = '';
+    motionInner.textContent = '';
+    motionWidth = 0;
+    motionInner.style.width = '100%';
+    motionInner.style.height = '100%';
+    motionInner.style.transform = '';
     pauseBtn.hidden = true;
     replayBtn.hidden = true;
     userPaused = false;
@@ -991,7 +1018,7 @@ function openReader(editor) {
       let layer = null;
       try {
         layer = await mountMotion({
-          host: motionHost,
+          host: motionInner,
           comic,
           page: group.page,
           assets: editor.assets,
@@ -1077,6 +1104,9 @@ function openReader(editor) {
     placeLayers();
     if (prefersReducedMotion(window)) return;
     if (!hasMotion(page)) return;
+    const finer = sharpness();
+    const width = motionHost.offsetWidth;
+    const height = motionHost.offsetHeight;
     const made = await makeLayers(page);
     // The page was turned, resized or closed while the layers were being made.
     if (!made.length || closed || mine !== motionToken || at !== index) {
@@ -1090,6 +1120,10 @@ function openReader(editor) {
       return;
     }
     motions = made;
+    motionsFiner = finer;
+    motionWidth = width;
+    motionInner.style.width = `${width}px`;
+    motionInner.style.height = `${height}px`;
     pauseBtn.hidden = false;
     replayBtn.hidden = false;
     // Nothing runs while the tab is hidden; coming back does not overrule Pause.
@@ -1124,17 +1158,21 @@ function openReader(editor) {
   stage.append(playLayer);
   /** @type {Array<{ button: HTMLButtonElement, object: object }>} */
   let playButtons = [];
+  /** The page's move now (frameMove), or null while the whole page shows. */
+  let framed = null;
 
   /** Put every button over the real middle of its flipbook, on the picture's shown size. */
-  function placePlayButtons() {
+  function placePlayButtons({ glide = false } = {}) {
     if (!playButtons.length) return;
+    const move = framed || { x: 0, y: 0, scale: 1 };
     const box = pageBox();
     const pageSize = editor.comic.page;
     for (const { button, object } of playButtons) {
       // A turned box turns about its top-left corner, so its middle has moved.
       const centre = objectCentre(object);
-      const cx = box.left + (centre.x / pageSize.width) * box.width;
-      const cy = box.top + (centre.y / pageSize.height) * box.height;
+      const cx = box.left + move.x + (centre.x / pageSize.width) * box.width * move.scale;
+      const cy = box.top + move.y + (centre.y / pageSize.height) * box.height * move.scale;
+      button.style.transition = glide ? `left ${COVER_FADE_MS}ms ease, top ${COVER_FADE_MS}ms ease` : 'none';
       button.style.left = `${Math.round(cx)}px`;
       button.style.top = `${Math.round(cy)}px`;
     }
@@ -1260,8 +1298,11 @@ function openReader(editor) {
     const at = Math.max(0, Math.min(last, wanted));
     index = at;
     const mine = ++token;
-    // A new page: nothing from the old one keeps running.
-    stopMotion();
+    // A new page: nothing from the old one keeps running. The same page after a
+    // resize keeps its moving things as they are, if it has them already.
+    const keepMotion = quiet && motions.length > 0;
+    if (!keepMotion) stopMotion();
+    place = keepShown;
     stopReveal();
     // A turned page starts from the full picture, never from the last page's
     // zoom (C8). The same page, made again after a resize, keeps its place.
@@ -1300,7 +1341,8 @@ function openReader(editor) {
       applyFrame({ glide: !quiet });
       sharpen();
       if (!quiet) sayStop();
-      startMotion(comic.pages[at], at).catch((e) => console.error(e));
+      if (keepMotion && motions.length) syncMotions();
+      else startMotion(comic.pages[at], at).catch((e) => console.error(e));
     } catch (e) {
       console.error(e);
       if (mine === token) {
@@ -1459,6 +1501,7 @@ function openReader(editor) {
     revealHost.remove();
     overlay.remove();
     cache.clear();
+    sharp = null;
     clearPlayButtons();
     playLayer.remove();
     img.removeAttribute('src');
@@ -1555,7 +1598,7 @@ function openReader(editor) {
     syncMotions();
     sharpen();
     // The moving things were drawn for the whole page: draw them finer too.
-    if (!whole && motions.length) {
+    if (!whole && hasMotion(editor.comic.pages[index]) && (!motions.length || motionsFiner < sharpness())) {
       const paused = userPaused;
       stopMotion();
       userPaused = paused;
@@ -1608,6 +1651,8 @@ function openReader(editor) {
 
   function onResize() {
     clearTimeout(resizeTimer);
+    // A finer picture is held at the old window's size; let it fit the new one.
+    unsharpen();
     placePlayButtons();
     placeLayers();
     resizeTimer = setTimeout(() => {
@@ -1616,9 +1661,11 @@ function openReader(editor) {
       if (cardOpen) return;
       // The device was turned or the window resized: the covers are made again,
       // but the child keeps the place they had reached (C26).
-      const reached = !whole && reveal && typeof reveal.shown === 'function' ? reveal.shown() : 0;
+      if (whole) place = 0;
+      else if (reveal) place = reveal.shown();
       cache.clear();
-      showPage(index, { quiet: true, keepShown: reached });
+      sharp = null;
+      showPage(index, { quiet: true, keepShown: place });
     }, 250);
   }
   window.addEventListener('resize', onResize);

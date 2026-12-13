@@ -306,6 +306,9 @@ function openPdfDialog(editor) {
     const everyPage = chosen === editor.comic.pages.length;
     makeBtn.textContent = choosing || !everyPage ? makeLabel(chosen) : MAKE_WORDS;
     makeBtn.disabled = busy || chosen === 0;
+    // The picker says why the button waits; tucked away, this line says it.
+    if (chosen === 0 && !choosing) show(PICK_HINT);
+    else if (status.textContent === PICK_HINT) show('');
   }
 
   row.append(a4Btn, letterBtn);

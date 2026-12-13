@@ -14,6 +14,7 @@
  * Laptop project only: these are a window's measurements.
  */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { zipSync, strToU8 } from 'fflate';
 import { test, expect } from '@playwright/test';
@@ -98,7 +99,7 @@ const caption = (id, panel, text, at) => ({
 });
 
 /** One .comic file: a two-panel page, read panel by panel. */
-function comicFile() {
+function comicFile(extra = []) {
   const png = blockPng(200, 200, [200, 30, 30]);
   const hash = createHash('sha256').update(png).digest('hex');
   const now = '2026-12-12T10:00:00.000Z';
@@ -139,6 +140,7 @@ function comicFile() {
           locked: false,
           panelId: PANELS[1].id,
         },
+        ...extra,
       ],
     }],
   };
@@ -149,11 +151,11 @@ function comicFile() {
   return Buffer.from(zipSync(files, { level: 0 }));
 }
 
-async function openComic(page) {
+async function openComic(page, extra) {
   await page.goto('./');
   await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible({ timeout: 20000 });
   await page.locator('input[accept*=".comic"]').setInputFiles({
-    name: 'w3-v1.comic', mimeType: 'application/zip', buffer: comicFile(),
+    name: 'w3-v1.comic', mimeType: 'application/zip', buffer: comicFile(extra),
   });
   await expect(page.locator('.page-thumb')).toHaveCount(1, { timeout: 20000 });
   await page.waitForTimeout(300);
@@ -272,6 +274,30 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   expect(again.zoom).toBeLessThanOrEqual(3);
   expect(again.panel.width / again.stage.width).toBeGreaterThanOrEqual(0.85);
   expect(errors).toEqual([]);
+});
+
+test('the cartoon button follows its flipbook into the zoom at its own size', async ({ page }) => {
+  const old = JSON.parse(readFileSync(new URL('../test/fixtures/tall-legacy-v2.json', import.meta.url), 'utf8'));
+  const flipbook = old.pages.flatMap((p) => p.objects).find((o) => o.type === 'flipbook');
+  const spot = { x: 200, y: 180, w: 400, h: 300 };
+  await openComic(page, [{ ...flipbook, ...spot, rotation: 0, panelId: PANELS[0].id }]);
+  const reader = await openReader(page);
+  const picture = reader.locator('.export-reader-page');
+  await expect(picture).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/, { timeout: 20000 });
+  await page.waitForTimeout(600);
+  const seen = await page.evaluate((s) => {
+    const img = document.querySelector('.export-reader-page').getBoundingClientRect();
+    const b = document.querySelector('.flipbook-read-play').getBoundingClientRect();
+    return {
+      height: b.height,
+      dx: b.left + b.width / 2 - (img.left + ((s.x + s.w / 2) / 1240) * img.width),
+      dy: b.top + b.height / 2 - (img.top + ((s.y + s.h / 2) / 1754) * img.height),
+    };
+  }, spot);
+  expect(seen.height).toBeGreaterThanOrEqual(44);
+  expect(seen.height).toBeLessThan(60);
+  expect(Math.abs(seen.dx)).toBeLessThan(2);
+  expect(Math.abs(seen.dy)).toBeLessThan(2);
 });
 
 test('an enlarged panel is drawn finely enough, in the same place', async ({ page }) => {
