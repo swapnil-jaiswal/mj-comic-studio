@@ -9,7 +9,7 @@
  * Nothing new is added to the palette, and every target is at least 44 px.
  */
 
-/* "➕ Add a beat" and "🎲 Give me an idea" share one row, so the dialog does
+/* "➕ Add a panel" and "🎲 Give me an idea" share one row, so the dialog does
    not grow taller than it was. */
 .storyboard-actions {
   display: flex;

@@ -117,12 +117,12 @@ describe('counts and the summary line', () => {
     const board = boardOf([{ what: 'a' }, { what: 'b' }, { what: '' }, { what: 'c' }, { what: 'd' }], 3);
     expect(filledBeats(board)).toHaveLength(4);
     expect(pageCount(board)).toBe(2);
-    expect(summaryText(board)).toBe('4 beats → 2 pages');
+    expect(summaryText(board)).toBe('4 panels → 2 pages');
   });
 
-  it('says "beat" and "page" for one', () => {
-    expect(summaryText(boardOf([{ what: 'one' }], 3))).toBe('1 beat → 1 page');
-    expect(summaryText(boardOf([], 3))).toBe('0 beats → 0 pages');
+  it('says "panel" and "page" for one: one card is one panel', () => {
+    expect(summaryText(boardOf([{ what: 'one' }], 3))).toBe('1 panel → 1 page');
+    expect(summaryText(boardOf([], 3))).toBe('0 panels → 0 pages');
   });
 });
 
@@ -292,7 +292,7 @@ describe('makeStoryboardPages', () => {
 
   it('refuses when the comic has no beats', () => {
     const editor = editorWithStoryPage();
-    expect(() => makeStoryboardPages(editor, boardOf([]))).toThrow(/at least one beat/);
+    expect(() => makeStoryboardPages(editor, boardOf([]))).toThrow(/panel 1 first/);
   });
 
   it('refuses kindly when the comic would pass the page limit', () => {

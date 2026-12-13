@@ -173,14 +173,16 @@ export function pageCount(board) {
 }
 
 /**
- * The little live summary, for example "6 beats → 2 pages".
+ * The little live summary, for example "6 panels → 2 pages". One card is one
+ * panel on the page (planBeat lays one beat inside one rect), so the word the
+ * child reads is the thing they see on the page.
  * @param {Storyboard} board
  * @returns {string}
  */
 export function summaryText(board) {
   const beats = filledBeats(board).length;
   const pages = pageCount(board);
-  return `${beats} ${beats === 1 ? 'beat' : 'beats'} → ${pages} ${pages === 1 ? 'page' : 'pages'}`;
+  return `${beats} ${beats === 1 ? 'panel' : 'panels'} → ${pages} ${pages === 1 ? 'page' : 'pages'}`;
 }
 
 /**

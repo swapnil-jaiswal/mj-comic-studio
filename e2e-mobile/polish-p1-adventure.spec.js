@@ -173,7 +173,7 @@ test('polish P1: the adventure hides the other make button and says what to pick
   const dialog = await openKit(page, file);
 
   await expect(dialog.getByRole('button', { name: '📄 Make pages' })).toBeHidden();
-  await expect(dialog.getByText(/beats? →/)).toBeHidden();
+  await expect(dialog.getByText(/panels? →/)).toBeHidden();
   const make = dialog.getByRole('button', { name: '✅ Make my 4 pages' });
   await expect(make).toBeDisabled();
   await expect(askLine(dialog)).toBeVisible();
@@ -182,7 +182,7 @@ test('polish P1: the adventure hides the other make button and says what to pick
   // tells a child the same thing twice (A9), and no `visible=true` is needed.
   await expect(dialog.getByText('Pick a hero and a place first.')).toHaveCount(1);
   await expect(dialog.locator('.storyboard-summary')).toBeHidden();
-  await expect(dialog.locator('.storyboard-summary')).toHaveText('Write a beat first.');
+  await expect(dialog.locator('.storyboard-summary')).toHaveText('Write what happens in panel 1 first.');
   // B2: only "✅ Make my 4 pages" is a make button while the adventure is open;
   // the storyboard's own "📄 Make pages" is hidden (and not just out of sight
   // under the fold: it takes no room).
@@ -213,7 +213,7 @@ test('polish P1: the adventure hides the other make button and says what to pick
   await dialog.getByRole('button', { name: '📖 4-page adventure' }).click();
   await expect(dialog.getByRole('button', { name: '📄 Make pages' })).toBeVisible();
   await expect(dialog.locator('.storyboard-summary')).toBeVisible();
-  await expect(dialog.locator('.storyboard-summary')).toHaveText('Write a beat first.');
+  await expect(dialog.locator('.storyboard-summary')).toHaveText('Write what happens in panel 1 first.');
   expect(errors).toEqual([]);
 });
 
@@ -243,8 +243,8 @@ test('polish P1: every panel of a made page shows the hero', async ({ page }) =>
 
 // ------------------------------------------------------------ Final-check U7
 // With nothing typed the footer count line says what to do first, not
-// "0 beats → 0 pages"; once a beat has words it counts again.
-test('final3 U7: no beats says "Write a beat first." instead of 0 beats', async ({ page }) => {
+// "0 panels → 0 pages"; once a panel has words it counts again.
+test('final3 U7: no panels says "Write what happens in panel 1 first." instead of 0 panels', async ({ page }) => {
   const { file } = comicFile();
   await page.goto('./');
   await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible({ timeout: 20000 });
@@ -255,14 +255,14 @@ test('final3 U7: no beats says "Write a beat first." instead of 0 beats', async 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   const summary = dialog.locator('.storyboard-summary');
-  await expect(summary).toHaveText('Write a beat first.');
-  await expect(dialog.getByText(/beats? →/)).toHaveCount(0);
+  await expect(summary).toHaveText('Write what happens in panel 1 first.');
+  await expect(dialog.getByText(/panels? →/)).toHaveCount(0);
   await dialog.locator('.storyboard-field').first().fill('Robo finds a map');
-  await expect(summary).toHaveText('1 beat → 1 page');
+  await expect(summary).toHaveText('1 panel → 1 page');
   await dialog.locator('.storyboard-field').first().fill('');
-  await expect(summary).toHaveText('Write a beat first.');
+  await expect(summary).toHaveText('Write what happens in panel 1 first.');
   await dialog.getByRole('button', { name: '🎲 Give me an idea' }).click();
-  await expect(summary).toHaveText('1 beat → 1 page');
+  await expect(summary).toHaveText('1 panel → 1 page');
   // The buttons are as they were: Make pages is there and the kit button too.
   await expect(dialog.getByRole('button', { name: '📄 Make pages' })).toBeVisible();
 });

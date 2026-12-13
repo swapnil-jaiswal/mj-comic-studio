@@ -47,16 +47,16 @@ import {
 
 const STYLE_ID = 'storyboard-style';
 /**
- * The count line in the footer. With no beats yet "0 beats → 0 pages" says
- * nothing a child can act on, so it says what to do first.
- * "0 beats" counts beats with something typed in them, as summaryText does.
+ * The count line in the footer. With nothing typed yet the count says nothing
+ * a child can act on, so it says what to do first. It counts panels, because a
+ * panel on the page is one beat of the story: one card, one panel.
  * The line is hidden while the 4-page adventure is open: that has its own
  * "Pick a hero and a place first." under its grey button.
  * @param {Parameters<typeof summaryText>[0]} board
  * @returns {string}
  */
 function summaryLine(board) {
-  return pageCount(board) !== 0 ? summaryText(board) : 'Write a beat first.';
+  return pageCount(board) !== 0 ? summaryText(board) : 'Write what happens in panel 1 first.';
 }
 
 /** The draft of one comic, so two comics never share a storyboard. */
@@ -108,7 +108,14 @@ const CSS = `
 .storyboard-dialog[open] { display: flex; flex-direction: column; }
 .storyboard-dialog::backdrop { background: rgba(20, 20, 30, 0.55); }
 .storyboard-head { padding: 18px 24px 4px; }
+/* The title and "📖 4-page adventure" share one row, so the storyboard opens
+   with its first panel's two boxes on screen instead of a row lower down. */
+/* A phone is narrower than the title and this button side by side, so the row
+   wraps there and the button keeps a line of its own, as it had before. */
+.storyboard-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .storyboard-title { margin: 0; font-size: 28px; line-height: 1.2; }
+.storyboard-head-row > .storyboard-title { flex: 1 1 auto; }
+.storyboard-head-row > .storyboard-kit-toggle { flex: 0 0 auto; margin: 0; }
 .storyboard-hint { margin: 6px 0 0; font-size: 18px; color: #444444; }
 .storyboard-count {
   display: flex;
@@ -152,12 +159,14 @@ const CSS = `
 .storyboard-num {
   display: grid;
   place-items: center;
-  width: 40px;
+  min-width: 40px;
   height: 40px;
+  padding: 0 12px;
   border-radius: 999px;
   background: #e8f1ff;
   font-weight: 800;
   font-size: 20px;
+  white-space: nowrap;
 }
 .storyboard-beat-head .storyboard-icon-btn:first-of-type { margin-left: auto; }
 .storyboard-label { display: block; margin: 10px 0 4px; font-weight: 700; }
@@ -186,7 +195,7 @@ const CSS = `
 }
 .storyboard-icon-btn:disabled { opacity: 0.35; cursor: default; }
 .storyboard-icon-btn:hover:enabled { background: #e6f0ff; }
-.storyboard-add {
+.storyboard-add, .storyboard-kit-toggle {
   min-height: 54px;
   margin: 4px 24px 8px;
   padding: 0 18px;
@@ -199,6 +208,11 @@ const CSS = `
 }
 .storyboard-add:disabled { opacity: 0.4; cursor: default; }
 .storyboard-msg { min-height: 26px; margin: 0; padding: 0 24px; font-weight: 700; color: #b00020; }
+/* The adventure's own rows sit inside the scrolling list, which already pads
+   its left edge: without this their headings, rows and its green button would
+   stand 24 px in from the sentence at the top. */
+.storyboard-kit > .storyboard-count { padding-left: 0; padding-right: 0; }
+.storyboard-kit > .storyboard-count > .storyboard-add { margin-left: 0; margin-right: 0; }
 .storyboard-foot {
   display: flex;
   flex-wrap: wrap;
@@ -218,6 +232,7 @@ const CSS = `
   cursor: pointer;
 }
 .storyboard-primary { background: #2f8f46; color: #ffffff; }
+.storyboard-primary:disabled { opacity: 0.4; cursor: default; }
 .storyboard-secondary { background: #f2f2f2; color: #141414; }
 `;
 
@@ -475,7 +490,9 @@ function createUI(editor) {
   dialog.setAttribute('aria-label', 'Storyboard');
 
   const head = element('div', 'storyboard-head');
-  head.append(element('h2', 'storyboard-title', '📋 Storyboard'));
+  const headRow = element('div', 'storyboard-head-row');
+  headRow.append(element('h2', 'storyboard-title', '📋 Storyboard'));
+  head.append(headRow);
   head.append(element('p', 'storyboard-hint', 'Type what happens in each panel. The app draws the pages, bubbles and people.'));
 
   const countRow = element('div', 'storyboard-count');
@@ -504,7 +521,7 @@ function createUI(editor) {
   const addButton = document.createElement('button');
   addButton.type = 'button';
   addButton.className = 'storyboard-add';
-  addButton.textContent = '➕ Add a beat';
+  addButton.textContent = '➕ Add a panel';
   addButton.addEventListener('click', () => {
     if (board.beats.length >= MAX_BEATS) return;
     board.beats.push(newBeat());
@@ -518,6 +535,8 @@ function createUI(editor) {
   let lastLinesBeat = '';
   /** This render's two boxes, per beat, so a button types into the live one. */
   const boxesOf = new Map();
+  /** The cast's names, drawn again with each render and kept on the top row. */
+  let castRow = null;
 
   // ------------------------------------- 🎲 Give me an idea (C9) ---
   // The idea and the add button share one row, so the dialog is no taller than
@@ -547,7 +566,7 @@ function createUI(editor) {
   let kitCast = [];
   let kitCastAsked = false;
 
-  const kitPanel = element('div', 'storyboard-list');
+  const kitPanel = element('div', 'storyboard-list storyboard-kit');
   kitPanel.style.display = 'none';
   const heroRow = element('div', 'storyboard-count');
   const placeRow = element('div', 'storyboard-count');
@@ -575,9 +594,14 @@ function createUI(editor) {
 
   const kitButton = document.createElement('button');
   kitButton.type = 'button';
-  kitButton.className = 'storyboard-add';
+  // The same green button as "➕ Add a panel", under a name of its own so the
+  // tests and the CSS can tell the two apart.
+  kitButton.className = 'storyboard-kit-toggle';
   kitButton.textContent = '📖 4-page adventure';
   kitButton.setAttribute('aria-expanded', 'false');
+  // In the title's row, at the right: the dialog's height is what the first
+  // panel needs, and this button never has to stand on a row of its own.
+  headRow.append(kitButton);
   /**
    * Show the adventure instead of the beats. The storyboard's own "📄 Make
    * pages" and its "N beats → N pages" line step aside while it is open: a child
@@ -979,7 +1003,7 @@ function createUI(editor) {
   makeButton.addEventListener('click', () => makePages());
   foot.append(summary, closeButton, makeButton);
 
-  dialog.append(head, countRow, list, actions, kitButton, kitPanel, message, foot);
+  dialog.append(head, countRow, list, actions, kitPanel, message, foot);
 
   function save() {
     if (boardComicId !== editor.comic.id) return;
@@ -1018,6 +1042,9 @@ function createUI(editor) {
       toggle.setAttribute('aria-pressed', String(on));
     }
     addButton.disabled = board.beats.length >= MAX_BEATS;
+    // Nothing to make until one panel has words: the green button says so by
+    // going pale, and the line beside it says what to do first.
+    makeButton.disabled = pageCount(board) === 0;
   }
 
   /** Every edit: remember it, and tell the child how big the story is. */
@@ -1178,9 +1205,9 @@ function createUI(editor) {
     const card = element('div', 'storyboard-beat');
     card.dataset.beat = beat.id;
     const headRow = element('div', 'storyboard-beat-head');
-    headRow.append(element('span', 'storyboard-num', String(index + 1)));
+    headRow.append(element('span', 'storyboard-num', `Panel ${index + 1}`));
 
-    const up = iconButton('⬆️', 'Move this beat up');
+    const up = iconButton('⬆️', 'Move this panel up');
     up.disabled = index === 0;
     up.addEventListener('click', () => {
       if (index === 0) return;
@@ -1189,7 +1216,7 @@ function createUI(editor) {
       commitAndRender();
     });
 
-    const down = iconButton('⬇️', 'Move this beat down');
+    const down = iconButton('⬇️', 'Move this panel down');
     down.disabled = index === board.beats.length - 1;
     down.addEventListener('click', () => {
       if (index >= board.beats.length - 1) return;
@@ -1198,7 +1225,7 @@ function createUI(editor) {
       commitAndRender();
     });
 
-    const remove = iconButton('🗑️', 'Remove this beat');
+    const remove = iconButton('🗑️', 'Remove this panel');
     remove.addEventListener('click', () => {
       board.beats.splice(index, 1);
       commitAndRender();
@@ -1219,7 +1246,9 @@ function createUI(editor) {
     what.addEventListener('input', () => {
       beat.what = what.value;
       save();
-      summary.textContent = summaryLine(board);
+      // The count line and "📄 Make pages" both follow the words: one panel
+      // with words is what turns the green button on.
+      refresh();
     });
 
     const linesId = `storyboard-lines-${beat.id}`;
@@ -1256,7 +1285,7 @@ function createUI(editor) {
       lastLinesBeat = beat.id;
       showOverflow();
       save();
-      summary.textContent = summaryLine(board);
+      refresh();
     });
 
     boxesOf.set(beat.id, { what, lines });
@@ -1267,18 +1296,22 @@ function createUI(editor) {
   function render() {
     list.textContent = '';
     boxesOf.clear();
-    // The cast's names come first, so a name is one tap away from the box.
-    list.append(castNames());
+    // The cast's names share the "Panels on each page" row, so the first
+    // panel's two boxes start higher up the dialog and both are on the screen
+    // the moment it opens (a name stays one tap away from the words).
+    if (castRow) castRow.remove();
+    castRow = castNames();
+    countRow.append(castRow);
     board.beats.forEach((beat, index) => list.append(beatCard(beat, index)));
     if (board.beats.length === 0) {
-      list.append(element('p', 'storyboard-empty', 'No beats yet. Press “➕ Add a beat” to start.'));
+      list.append(element('p', 'storyboard-empty', 'No panels yet. Press “➕ Add a panel” to start.'));
     }
     refresh();
   }
 
   function makePages() {
     if (pageCount(board) === 0) {
-      message.textContent = 'Write a beat first, then press “📄 Make pages”. ✍️';
+      message.textContent = 'Write what happens in panel 1 first, then press “📄 Make pages”. ✍️';
       return;
     }
     // A panel holds four lines: a fifth one would be dropped without a word.
