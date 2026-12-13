@@ -274,30 +274,9 @@ async function openApp(page, url, errors) {
  */
 const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
 
-/**
- * Three approved differences, for one PR only. On 12 Dec the owner agreed that
- * the page strip (its buttons stay at the right, the arrows say Move), the tool
- * list (three headings, the key letters) and a blue line round the chosen panel
- * may change. What is INSIDE the strip and the list, and the canvas's top layer
- * (the line, and the handles drawn with it), is left out of both pictures; their
- * boxes and every other pixel are still compared.
- *
- * It holds only against this one commit of main, the one the PR was cut from.
- * Any later main -- the merge of this PR included -- compares everything again,
- * and no word or class in the app can switch it back on. Take it out in the
- * next PR.
- */
-const CHANGED_SINCE = 'b494587e4df8144b208da1da03398c15ae7c5c6e';
-const CHANGED_PARTS = ['#tools *', '#pages *', '#stage canvas.upper-canvas'];
-
-/** Is main still the commit the approved change was made from? */
-function approvedChangeIsNew() {
-  return gitRef(['rev-parse', 'HEAD'], MAIN_DIR) === CHANGED_SINCE;
-}
-
+/** One picture of the window, with the buttons in the top bar left out. */
 async function picture(page) {
-  const hidden = ['.topbar-actions', ...(approvedChangeIsNew() ? CHANGED_PARTS : [])];
-  await page.addStyleTag({ content: `${hidden.join(', ')} { visibility: hidden !important; }` });
+  await page.addStyleTag({ content: '.topbar-actions { visibility: hidden !important; }' });
   // The click that opened this state rests where its tool was, and a tool may
   // have moved a row: park the mouse, so neither side shows a hover.
   await page.mouse.move(0, 0);
