@@ -271,6 +271,7 @@ describe('createReadAloud', () => {
       if (last.onend) last.onend();
       await tick();
       for (const utter of synth.spoken) expect(utter.voice && utter.voice.localService).toBe(true);
+      expect(read.on()).toBe(left.length > 1);
       if (left.length === 1) expect(synth.spoken.length).toBe(before);
       else expect(synth.spoken.length).toBeGreaterThan(before);
       read.destroy();

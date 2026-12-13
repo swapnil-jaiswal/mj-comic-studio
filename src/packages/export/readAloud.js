@@ -424,7 +424,7 @@ export function createReadAloud(opts = {}) {
   let timer = 0;
   /** The last answer given to onChange, so it is only called when something changed. */
   let told = null;
-  /** The voices found once: a browser's list is not re-read on every sentence. */
+  /** The voices found last; asked for again before every piece (speakNext). */
   let known = null;
 
   /** Every local voice, asked for again while there are none (voices arrive late). */
@@ -487,6 +487,8 @@ export function createReadAloud(opts = {}) {
     speaking = chooseVoice(voices());
     if (!speaking) {
       stop();
+      // Off, not waiting: it never starts again without the child's press.
+      on = false;
       notify();
       return;
     }

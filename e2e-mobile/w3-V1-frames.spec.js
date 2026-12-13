@@ -289,6 +289,8 @@ test('a window resized behind The End still shows the last panel whole', async (
   await page.waitForTimeout(1200);
   const { panel, stage } = await readPanel(page);
   await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
+  // Laid out for this window, not the old one: it fills the width or the height.
+  expect(Math.max(panel.width / stage.width, panel.height / stage.height)).toBeGreaterThan(0.85);
   expect(panel.left).toBeGreaterThanOrEqual(0);
   expect(panel.top).toBeGreaterThanOrEqual(0);
   expect(panel.left + panel.width).toBeLessThanOrEqual(stage.width + 1);
