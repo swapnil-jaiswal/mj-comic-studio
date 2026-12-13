@@ -109,6 +109,40 @@ test('every look tile shows WOW drawn in that look, and keeps its name', async (
   expect(errors).toEqual([]);
 });
 
+test('the line above the looks says which words they change, cut at 24 letters', async ({ page }) => {
+  // Round 4, X3c: one line, above the looks and inside the looks area, naming
+  // the words a look would restyle. It stops at 24 letters and says so with a
+  // "…", so it is always one line and never a paragraph.
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('comic-studio.install-note-seen', '1');
+      localStorage.setItem('comic-studio.sample-note-seen', '1');
+    } catch { /* harmless */ }
+  });
+  await page.goto('./');
+  await openFancyPanel(page);
+  const style = page.locator('.captions-style');
+  const line = style.locator('.w2-r12-for-line');
+  // A new caption says "Meanwhile..." and the line says whose words those are.
+  await expect(line).toHaveText('For: “Meanwhile...”');
+  // Above the looks: the line ends before the first look tile begins.
+  const lineBox = await line.boundingBox();
+  const lookBox = await style.getByRole('button', { name: 'Hero title' }).boundingBox();
+  expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(lookBox.y + 1);
+
+  // Longer words: the line is cut at 24 letters, and the cut is shown.
+  const long = 'Two best friends. One giant treasure hunt.';
+  await page.locator('#edit-words').click();
+  const words = page.locator('#words-dialog textarea');
+  await words.fill(long);
+  await page.locator('#words-dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(line).toHaveText(`For: “${long.slice(0, 24)}…”`);
+  // Still one line, and never wider than the panel it sits in.
+  const cutBox = await line.boundingBox();
+  expect(cutBox.y).toBe(lineBox.y);
+  expect(cutBox.x + cutBox.width).toBeLessThanOrEqual(lineBox.x + lineBox.width + 1);
+});
+
 test('a pen name signs the cover, and Undo takes it off again', async ({ page }) => {
   await page.goto('./');
   await openFancyPanel(page);

@@ -154,6 +154,45 @@ test('the box makes the whole comic unless pages are chosen', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('the tick sits under the picture, beside its number, and never on it', async ({ page }) => {
+  // Round 4, X3a: the tick used to be drawn over the picture's top-left
+  // corner, on the very page a child is choosing by. It now shares one row
+  // under the picture with the page's number, centred, and the whole tile is
+  // still the one 44 px label that ticks it.
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openFourPages(page);
+  const box = await openPdfBox(page);
+  await box.getByRole('button', { name: 'Choose pages' }).click();
+  const tiles = box.locator('.pdf-choose-item');
+  await expect(tiles).toHaveCount(4);
+
+  for (let index = 0; index < 4; index += 1) {
+    const tile = tiles.nth(index);
+    const pic = await tile.locator('.pdf-choose-pic').boundingBox();
+    const tick = await tile.locator('.pdf-choose-tick').boundingBox();
+    const num = await tile.locator('.pdf-choose-num').boundingBox();
+    const label = await tile.boundingBox();
+    // Under the picture: nothing of the tick is over it.
+    expect(tick.y).toBeGreaterThanOrEqual(pic.y + pic.height - 0.5);
+    // Beside the number, on its row.
+    expect(tick.x + tick.width).toBeLessThanOrEqual(num.x + 1);
+    expect(Math.abs((tick.y + tick.height / 2) - (num.y + num.height / 2))).toBeLessThanOrEqual(5);
+    // The pair is centred under the picture.
+    const rowMiddle = (tick.x + num.x + num.width) / 2;
+    expect(Math.abs(rowMiddle - (pic.x + pic.width / 2))).toBeLessThanOrEqual(6);
+    // Still one label, and still a finger's target.
+    expect(label.width).toBeGreaterThanOrEqual(44);
+    expect(label.height).toBeGreaterThanOrEqual(44);
+  }
+  // A thumb on the picture still ticks the page: the tile is the label.
+  const picture = tiles.nth(2).locator('.pdf-choose-pic');
+  await picture.click();
+  await expect(box.getByRole('checkbox', { name: 'Page 3' })).not.toBeChecked();
+  await expect(box.locator('.pdf-choose-count')).toHaveText('3 of 4 pages');
+  expect(errors).toEqual([]);
+});
+
 test('two pages ticked make a two-page file of those very pages', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

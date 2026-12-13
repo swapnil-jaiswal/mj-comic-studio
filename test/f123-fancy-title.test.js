@@ -254,6 +254,37 @@ describe('buildFancyParts', () => {
     const noBox = buildFancyParts(fakeFabric(), { text: 'HI', fancy: defaultFancy('hero') }, undefined);
     expect(noBox.length).toBeGreaterThan(0);
   });
+
+  it('keeps a space a quarter of a letter high, so the words read apart', () => {
+    // "By Captain Ink" was drawn as "BYCAPTAININK": the font's own space is
+    // narrow and the letters' thick outside lines grow into it, so two words
+    // met. The stand-in measures a space at 0.3 of the size, as a comic font
+    // does, and the letter gap pulls every pair of letters closer together, so
+    // what is left between two words was thinner than a quarter of a letter.
+    // Round 4, X3b: a space is at least a quarter of a letter's height, in
+    // every look, and the title still fits its saved box.
+    const w = 620;
+    const h = 157;
+    for (const look of ['hero', 'ribbon', 'spooky', 'cool']) {
+      const fancy = { ...defaultFancy(look), curve: 0, pop: false };
+      const parts = buildFancyParts(fakeFabric(), { id: 'by', text: 'By Captain Ink', fancy }, { w, h });
+      const faces = parts.filter((part) => part.fill === FANCY_COLOURS[fancy.colours].face);
+      // The letters of the words, spaces left out: B y C a p t a i n I n k.
+      expect(faces.map((part) => part.text).join('')).toBe('ByCaptainInk');
+      const size = faces[0].fontSize;
+      const gap = (before, after) => (after.left - after.width / 2) - (before.left + before.width / 2);
+      // "By" | "Captain" and "Captain" | "Ink".
+      for (const [before, after] of [[1, 2], [8, 9]]) {
+        expect(gap(faces[before], faces[after])).toBeGreaterThanOrEqual(size * 0.25);
+      }
+      // The wider space never pushes the title out of the box it was saved in.
+      for (const part of parts.filter((part) => part.type === 'text')) {
+        const box = extentOf(part);
+        expect(box.minX).toBeGreaterThan(-0.5);
+        expect(box.maxX).toBeLessThan(w + 0.5);
+      }
+    }
+  });
 });
 
 describe('the bundled font', () => {

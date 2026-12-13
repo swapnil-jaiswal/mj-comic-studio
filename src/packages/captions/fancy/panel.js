@@ -33,6 +33,28 @@ const PEN_WRITE_WAIT = 500;
 /** The pen name box and its hint, so the label can point at both. */
 const PEN_BOX_ID = 'w2-r12-pen-name';
 const PEN_HINT_ID = 'w2-r12-pen-hint';
+/**
+ * How many letters of the caption's own words the line above the looks shows
+ * before it is cut (round 4, X3c): enough for a child to know which words the
+ * looks will change, short enough that the line never wraps into a paragraph.
+ */
+export const FOR_MAX = 24;
+
+/**
+ * The one line above the looks: which words this title changes.
+ *
+ * It is read from the caption itself, so a look picked here is never a mystery:
+ * "For: “Meanwhile…”". Long words are cut at FOR_MAX letters with a "…", and a
+ * caption with no words at all says so in the child's own words.
+ * @param {unknown} text the caption's text
+ * @returns {string}
+ */
+export function forLine(text) {
+  const words = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
+  if (!words) return 'For: no words yet';
+  const cut = words.length > FOR_MAX ? `${words.slice(0, FOR_MAX).trimEnd()}…` : words;
+  return `For: “${cut}”`;
+}
 
 /**
  * The fancy settings of an object, or the first look's defaults when it has
@@ -133,6 +155,17 @@ export function mountFancyPanel(container, { object, onChange, onCover, pen, fra
     marks.push({ el: b, on });
     return b;
   };
+
+  // Whose words this title changes: one line above the looks (round 4, X3c).
+  // It sits in the looks area, under the Caption style buttons, and says the
+  // caption's own words, so a look picked here is never a mystery.
+  const forCell = document.createElement('div');
+  forCell.className = 'captions-style-group captions-style-wide w2-r12-for';
+  const forWords = document.createElement('p');
+  forWords.className = 'captions-note w2-r12-for-line';
+  forWords.textContent = forLine(current && current.text);
+  forCell.append(forWords);
+  root.append(forCell);
 
   const looks = group('Look', true);
   for (const look of FANCY_LOOKS) {
@@ -290,6 +323,7 @@ export function mountFancyPanel(container, { object, onChange, onCover, pen, fra
   const refresh = () => {
     syncPen();
     const fancy = fancyOf(current);
+    forWords.textContent = forLine(current && current.text);
     for (const mark of marks) mark.el.setAttribute('aria-pressed', String(mark.on(fancy)));
   };
 
