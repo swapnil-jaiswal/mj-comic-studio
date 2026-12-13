@@ -87,3 +87,9 @@
 .storyboard-more-btn:hover { background: #e6f0ff; }
 .storyboard-more-btn:focus-visible { outline: 3px solid #2f6bd8; outline-offset: 1px; }
 .storyboard-more-btn[hidden] { display: none; }
+
+/* A phone: the fixed rows alone fill the screen, so the box scrolls as one
+   piece instead of squeezing the typing boxes into what is left. */
+html[data-phone] .storyboard-dialog[open] { overflow-y: auto; }
+html[data-phone] .storyboard-dialog > * { flex-shrink: 0; }
+html[data-phone] .storyboard-dialog .storyboard-list { flex: 0 0 auto; overflow: visible; }
