@@ -164,7 +164,12 @@ export function createPageChooser({
     picture.alt = '';
     picture.decoding = 'async';
     frame.append(picture);
-    label.append(tick, number, frame);
+    // The tick sits under the picture, beside the page's number, so it never
+    // covers the page a child is choosing by. The whole tile is still the one
+    // label, so a thumb on the picture, the tick or the number ticks the page.
+    const foot = el('span', 'pdf-choose-foot');
+    foot.append(tick, number);
+    label.append(frame, foot);
     tile.append(label);
     grid.append(tile);
     ticks.push(tick);

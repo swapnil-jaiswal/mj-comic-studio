@@ -65,6 +65,16 @@ const WAVE_SHARE = 0.09;
 const EMPTY_BAND = 1.6;
 /** A letter whose width cannot be measured takes this share of its size. */
 const FALLBACK_WIDTH = 0.62;
+/**
+ * The least room a space takes, as a share of the font size (which is the
+ * height a letter is drawn in). The bundled font's own space is only about a
+ * fifth of that, and each letter's thick outside line grows a fifth of the
+ * size outwards, so a title's words ran into each other: "By Captain Ink" was
+ * drawn as "BYCAPTAININK". A quarter of a letter's height is the floor; this
+ * is a little more, because the outlines of the two words still meet across a
+ * quarter, and then the words read as words again.
+ */
+const SPACE_SHARE = 0.45;
 /** The band around the words' middle, as a share of the size (half the band). */
 const BAND_HALF = 0.52;
 /** The band runs this far past the words at each end, as a share of the size. */
@@ -174,7 +184,15 @@ function measureChar(fabric, ch) {
  */
 function layout(fabric, text, fontSize, fancy) {
   const chars = Array.from(text);
-  const widths = chars.map((ch) => (measureChar(fabric, ch) * fontSize) / MEASURE_SIZE);
+  // A space is the room between two words, never a letter's own width: it is
+  // never narrower than SPACE_SHARE of the height the letters are drawn at, so
+  // a title's words stay apart in every look (see SPACE_SHARE above).
+  const widths = chars.map((ch, i) => {
+    const measured = (measureChar(fabric, ch) * fontSize) / MEASURE_SIZE;
+    // Only the first of a run: spaces typed on purpose already stand apart.
+    const first = ch === ' ' && chars[i - 1] !== ' ';
+    return first ? Math.max(measured, fontSize * SPACE_SHARE) : measured;
+  });
   const gap = TRACKING * fontSize;
   const total = Math.max(0, widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, chars.length - 1));
   // The arch's height: a share of the words' own width, so a long title keeps

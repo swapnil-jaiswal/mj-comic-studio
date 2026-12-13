@@ -289,10 +289,42 @@ test('a window resized behind The End still shows the last panel whole', async (
   await page.waitForTimeout(1200);
   const { panel, stage } = await readPanel(page);
   await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
+  // Laid out for this window, not the old one: it fills the width or the height.
+  expect(Math.max(panel.width / stage.width, panel.height / stage.height)).toBeGreaterThan(0.85);
   expect(panel.left).toBeGreaterThanOrEqual(0);
   expect(panel.top).toBeGreaterThanOrEqual(0);
   expect(panel.left + panel.width).toBeLessThanOrEqual(stage.width + 1);
   expect(panel.top + panel.height).toBeLessThanOrEqual(stage.height + 1);
+});
+
+test('The End opened while a resize is still being drawn keeps its card quiet', async ({ page }) => {
+  await openComic(page);
+  const reader = await openReader(page);
+  await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/, { timeout: 20000 });
+  await reader.getByRole('button', { name: /Next panel/ }).click();
+  await expect(reader.getByRole('button', { name: /The end ▶/ })).toBeVisible();
+  // The picture says when its redraw starts; the card opens at that moment.
+  await page.evaluate(() => {
+    const picture = document.querySelector('.export-reader-page');
+    const next = [...document.querySelectorAll('.export-reader button')].find((b) => /The end ▶/.test(b.textContent));
+    const watch = new MutationObserver(() => {
+      if (!picture.classList.contains('export-loading')) return;
+      watch.disconnect();
+      next.click();
+    });
+    watch.observe(picture, { attributes: true, attributeFilter: ['class'] });
+  });
+  await page.setViewportSize({ width: 900, height: 560 });
+  await expect(reader.getByRole('button', { name: /Back to the page/ })).toBeVisible();
+  await page.waitForTimeout(2000);
+  await expect(reader.getByRole('button', { name: /The end ▶/ })).toBeDisabled({ timeout: 500 });
+  // Back on the page, it is drawn for the new window at the same place.
+  await reader.getByRole('button', { name: /Back to the page/ }).click();
+  await page.waitForTimeout(1200);
+  const { panel, stage } = await readPanel(page);
+  expect(Math.max(panel.width / stage.width, panel.height / stage.height)).toBeGreaterThan(0.85);
+  await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
+  await expect(reader.getByRole('button', { name: /The end ▶/ })).toBeEnabled();
 });
 
 test('the cartoon button follows its flipbook into the zoom at its own size', async ({ page }) => {

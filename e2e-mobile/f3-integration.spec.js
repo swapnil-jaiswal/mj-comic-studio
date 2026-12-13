@@ -122,6 +122,27 @@ test('a move is saved as a name and plays only in Read', async ({ page }) => {
   expect(outside).toBe(0);
 });
 
+test('nothing moves behind The End, and nothing there can start it', async ({ page }) => {
+  await placeStickFigure(page);
+  await page.getByRole('button', { name: '🎬 Move' }).click();
+  await page.getByRole('button', { name: /Bob/ }).click();
+  // Its page becomes the last one, where The End opens.
+  await page.getByRole('button', { name: 'Move this page right' }).click();
+  await page.getByRole('button', { name: 'Move this page right' }).click();
+  await page.getByRole('button', { name: /Read my comic/ }).click();
+  const reader = page.locator('.export-reader');
+  await expect(reader.locator('.export-reader-count')).toHaveText(/Page 3 \/ 3/);
+  const running = () => page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running'));
+  await expect.poll(running, { timeout: 10000 }).toBe(true);
+  await reader.getByRole('button', { name: /The end ▶/ }).click();
+  await expect(reader.getByRole('button', { name: /Back to the page/ })).toBeVisible();
+  await expect.poll(running, { timeout: 5000 }).toBe(false);
+  await expect(reader.getByRole('button', { name: /Replay|Pause/ })).toHaveCount(0);
+  await reader.getByRole('button', { name: /Back to the page/ }).click();
+  await expect.poll(running, { timeout: 5000 }).toBe(true);
+  await expect(reader.getByRole('button', { name: /Replay/ })).toBeVisible();
+});
+
 test('reduced motion shows the still page with nothing moving', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const placedId = await placeStickFigure(page);

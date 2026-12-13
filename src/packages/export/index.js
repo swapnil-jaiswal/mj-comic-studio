@@ -500,8 +500,6 @@ function openReader(editor) {
   let busy = false;
   let resizeTimer = 0;
   let closed = false;
-  /** How many stops of this page the child had read, while its covers are remade. */
-  let place = 0;
   /** The last finer picture, so going back and forth does not draw it again. */
   let sharp = null;
   /** Finer pictures are drawn one after another, never two at once. */
@@ -822,8 +820,9 @@ function openReader(editor) {
     const last = editor.comic.pages.length - 1;
     const left = panelsLeft();
     // The very end is a place to stop, not a dead button (C1): on the last page,
-    // once nothing is left to uncover there, Next offers the card instead.
-    nextBtn.disabled = false;
+    // once nothing is left to uncover there, Next offers the card instead. While
+    // the card is up it waits: the card's own buttons are the only choices.
+    nextBtn.disabled = cardOpen;
     nextBtn.textContent = index === last && !left ? END_WORDS : nextWords(left);
     wholeBtn.textContent = whole ? 'Panel by panel' : 'Whole page';
     wholeBtn.setAttribute('data-reading', whole ? 'whole' : 'panels');
@@ -870,9 +869,9 @@ function openReader(editor) {
     }
     box.append(buttons);
     // A way back for a finger as well as a keyboard, without hunting for the bar.
-    const cardBack = makeButton('◀ Back to the page', 'export-small');
+    const cardBack = makeButton('◀ Back to the page', 'export-pill');
     cardBack.addEventListener('click', backToPage);
-    box.append(cardBack);
+    buttons.append(cardBack);
     card = box;
     return card;
   }
@@ -904,6 +903,7 @@ function openReader(editor) {
   function openCard() {
     if (closed || cardOpen) return;
     cardOpen = true;
+    showBarForCard();
     // Nothing carries on moving behind the card, as when the tab is hidden.
     pauseMotions();
     // Nor is anything read out behind it.
@@ -914,12 +914,29 @@ function openReader(editor) {
     if (first) first.focus();
   }
 
+  /** Pause and Replay show only with something moving to press them for. */
+  function showMotionPills() {
+    pauseBtn.hidden = cardOpen || !motions.length;
+    replayBtn.hidden = cardOpen || !motions.length;
+  }
+
+  /** While the card is up it has the choices: the bar does not offer them twice. */
+  function showBarForCard() {
+    printBtn.hidden = cardOpen;
+    episodeBtn.hidden = cardOpen;
+    showMotionPills();
+    updateNext();
+  }
+
   /** Shut the card: the child is back on the last page, where they were. */
   function closeCard() {
     if (!cardOpen) return;
     cardOpen = false;
+    showBarForCard();
     if (card) card.remove();
     if (!userPaused) playMotions();
+    // And any layer made while the card was up starts now.
+    syncMotions();
     overlay.focus();
     if (resizedBehindCard) {
       resizedBehindCard = false;
@@ -1003,7 +1020,7 @@ function openReader(editor) {
    * @param {object} page
    * @returns {Promise<{ stop: number, layer: object, live: boolean }[]>}
    */
-  async function makeLayers(page) {
+  async function makeLayers(page, finer) {
     const comic = editor.comic;
     const scale = motionHost.clientWidth / comic.page.width;
     const { groups, still } = motionGroups(comic, page, { whole: false });
@@ -1034,7 +1051,7 @@ function openReader(editor) {
           page: group.page,
           assets: editor.assets,
           scale,
-          finer: sharpness(),
+          finer,
           reducedMotion: false,
           once: false,
           renderPageImage: picture,
@@ -1064,6 +1081,7 @@ function openReader(editor) {
 
   /** Run the layers of the stops on screen; hold the covered ones still. */
   function syncMotions() {
+    if (cardOpen) return; // closeCard() calls this again
     const shown = shownStops();
     for (const entry of motions) {
       // Pause is the child's own switch: until Replay, nothing starts again.
@@ -1092,6 +1110,7 @@ function openReader(editor) {
 
   /** Start again every layer that is on screen. */
   function playMotions() {
+    if (cardOpen) return; // nothing moves behind The End
     for (const entry of motions) {
       if (!entry.live) continue;
       try {
@@ -1102,6 +1121,13 @@ function openReader(editor) {
     }
   }
 
+  /** Draw this page's moving things again, finer or coarser; Pause stays as it is. */
+  function redrawMotion() {
+    const paused = userPaused;
+    stopMotion();
+    startMotion(editor.comic.pages[index], index, paused).catch((e) => console.error(e));
+  }
+
   /**
    * Draw the finished still page, then the moving things over it, one layer per
    * reading stop. A page with nothing moving, and reduced motion, keep the
@@ -1110,7 +1136,8 @@ function openReader(editor) {
    * @param {object} page
    * @param {number} at
    */
-  async function startMotion(page, at) {
+  async function startMotion(page, at, paused = false) {
+    userPaused = paused;
     const mine = ++motionToken;
     placeLayers();
     if (prefersReducedMotion(window)) return;
@@ -1118,7 +1145,7 @@ function openReader(editor) {
     const finer = sharpness();
     const width = motionHost.offsetWidth;
     const height = motionHost.offsetHeight;
-    const made = await makeLayers(page);
+    const made = await makeLayers(page, finer);
     // The page was turned, resized or closed while the layers were being made.
     if (!made.length || closed || mine !== motionToken || at !== index) {
       for (const entry of made) {
@@ -1135,8 +1162,7 @@ function openReader(editor) {
     motionWidth = width;
     motionInner.style.width = `${width}px`;
     motionInner.style.height = `${height}px`;
-    pauseBtn.hidden = false;
-    replayBtn.hidden = false;
+    showMotionPills();
     // Nothing runs while the tab is hidden; coming back does not overrule Pause.
     hiddenWatch = watchHidden(document, (hidden) => {
       if (!motions.length) return;
@@ -1268,8 +1294,8 @@ function openReader(editor) {
   /**
    * Next uncovers one more panel, and only turns the page once this page has
    * nothing left to show. The whole page goes on to the next page at once. On
-   * the last page, with nothing left, it opens The End (C1) — and the same
-   * button shuts the card again.
+   * the last page, with nothing left, it opens The End (C1) — and the right
+   * arrow key shuts the card again.
    */
   function goNext() {
     if (cardOpen) {
@@ -1313,8 +1339,9 @@ function openReader(editor) {
     // resize keeps its moving things as they are, if it has them already.
     const keepMotion = quiet && motions.length > 0;
     if (!keepMotion) stopMotion();
-    place = keepShown;
-    stopReveal();
+    // The same page keeps its covers until the new ones are made, so nothing
+    // unread shows and Next still uncovers one panel.
+    if (!quiet) stopReveal();
     // A turned page starts from the full picture, never from the last page's
     // zoom (C8). The same page, made again after a resize, keeps its place.
     if (!quiet) {
@@ -1337,6 +1364,13 @@ function openReader(editor) {
       const url = await pictureFor(at);
       if (closed || mine !== token) return;
       if (!url) return;
+      // The End opened while this page was being drawn again: it stays as it was
+      // read, and closeCard() draws it for the new window.
+      if (quiet && cardOpen) {
+        resizedBehindCard = true;
+        img.classList.remove('export-loading');
+        return;
+      }
       unsharpen();
       img.src = url;
       img.classList.remove('export-loading');
@@ -1346,13 +1380,19 @@ function openReader(editor) {
       await pictureShown();
       if (closed || mine !== token) return;
       placeLayers();
-      buildReveal(comic.pages[at], keepShown);
+      if (quiet && cardOpen) {
+        resizedBehindCard = true;
+        return;
+      }
+      // Next may have been pressed while the picture was being drawn again.
+      buildReveal(comic.pages[at], quiet && !whole && reveal ? reveal.shown() : keepShown);
       // Then the whole page moves so the stop being read fills the screen (C8);
       // a page made again after a resize jumps there instead of gliding.
       applyFrame({ glide: !quiet });
       sharpen();
       if (!quiet) sayStop();
-      if (keepMotion && motions.length) syncMotions();
+      if (keepMotion && motions.length && motionsFiner >= sharpness()) syncMotions();
+      else if (keepMotion) redrawMotion();
       else startMotion(comic.pages[at], at).catch((e) => console.error(e));
     } catch (e) {
       console.error(e);
@@ -1599,6 +1639,9 @@ function openReader(editor) {
     }
   });
   wholeBtn.addEventListener('click', () => {
+    // A resize behind the card is caught up with below, in the new mode.
+    const resized = resizedBehindCard;
+    resizedBehindCard = false;
     closeCard();
     whole = !whole;
     buildReveal(editor.comic.pages[index]);
@@ -1610,11 +1653,9 @@ function openReader(editor) {
     sharpen();
     // The moving things were drawn for the whole page: draw them finer too.
     if (!whole && hasMotion(editor.comic.pages[index]) && (!motions.length || motionsFiner < sharpness())) {
-      const paused = userPaused;
-      stopMotion();
-      userPaused = paused;
-      startMotion(editor.comic.pages[index], index).catch((e) => console.error(e));
+      redrawMotion();
     }
+    if (resized) layOutAgain();
     sayStop();
   });
   readBtn.addEventListener('click', () => {
@@ -1664,15 +1705,14 @@ function openReader(editor) {
     clearTimeout(resizeTimer);
     // A finer picture is held at the old window's size; let it fit the new one.
     unsharpen();
-    placePlayButtons();
     placeLayers();
+    // Places the cartoon buttons too, with or without a zoom.
+    applyFrame({ glide: false });
+    if (cardOpen) resizedBehindCard = true;
     resizeTimer = setTimeout(() => {
       // Behind The End the page stays as it was read: drawing it again would
       // cover its panels and start its moving things under the card.
-      if (cardOpen) {
-        resizedBehindCard = true;
-        return;
-      }
+      if (cardOpen) return;
       layOutAgain();
     }, 250);
   }
@@ -1681,11 +1721,10 @@ function openReader(editor) {
   function layOutAgain() {
     // The device was turned or the window resized: the covers are made again,
     // but the child keeps the place they had reached (C26).
-    if (whole) place = 0;
-    else if (reveal) place = reveal.shown();
+    const reached = !whole && reveal ? reveal.shown() : 0;
     cache.clear();
     sharp = null;
-    showPage(index, { quiet: true, keepShown: place });
+    showPage(index, { quiet: true, keepShown: reached });
   }
   window.addEventListener('resize', onResize);
 

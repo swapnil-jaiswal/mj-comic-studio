@@ -15,8 +15,15 @@ import { PAGE_SIZES, SHAPES } from '../../format/shapes.js';
 /** How a child reads each shape's name. */
 const SHAPE_LABELS = Object.freeze({ tall: 'Tall', wide: 'Wide', square: 'Square' });
 
+/**
+ * The line under each card: what the shape is like, in the words of a
+ * 10-year-old. The exact pixels stay in the tip and in PAGE_SIZES; a child
+ * picking a page needs the picture, not the measurement.
+ */
+const SHAPE_SIZE_WORDS = Object.freeze({ tall: 'like a book', wide: 'like a film', square: 'like a photo' });
+
 /** One sentence under the cards, in the words of a 10-year-old. */
-const TIP = 'Tall is a page like a book. Wide is like a film. Square is for one big picture.';
+const TIP = 'Tall is a page like a book. Wide is like a film. Square is like a photo.';
 
 /** The class name of the style block, so it is only ever added once. */
 const STYLE_ID = 'choose-shape-style';
@@ -34,7 +41,7 @@ function addStyle() {
   style.id = STYLE_ID;
   style.textContent = `
 .choose-shape { margin: 0 0 12px; }
-.choose-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.choose-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .choose-title { margin: 0; font-size: 20px; }
 .choose-tip { margin: 4px 0 10px; font-size: 18px; color: #4a4a58; }
 .choose-cards { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -69,6 +76,12 @@ function addStyle() {
 .choose-card-size { font-size: 16px; color: #5a5f70; line-height: 1.2; }
 .choose-cancel {
   box-sizing: border-box;
+  /* Its words are longer than the old bare "Cancel": they stay on one line, and
+     the head row wraps rather than squeezing the question to three words a
+     line. The button keeps the top-right corner it had. */
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin-left: auto;
   min-width: 104px;
   height: 44px;
   padding: 0 16px;
@@ -123,7 +136,9 @@ export function createShapeChooser({ shape, onCancel } = {}) {
   title.id = titleId;
   head.append(title);
   if (typeof onCancel === 'function') {
-    const cancel = el('button', 'choose-cancel', 'Cancel');
+    // The one place that asks for a Cancel is "📚 My comics", so the button
+    // says where it goes back to rather than the bare word.
+    const cancel = el('button', 'choose-cancel', '◀ Back to my comics');
     cancel.setAttribute('type', 'button');
     cancel.addEventListener('click', () => onCancel());
     head.append(cancel);
@@ -147,7 +162,7 @@ export function createShapeChooser({ shape, onCancel } = {}) {
     card.append(
       art,
       el('span', 'choose-card-name', SHAPE_LABELS[name]),
-      el('span', 'choose-card-size', `${size.width} × ${size.height}`),
+      el('span', 'choose-card-size', SHAPE_SIZE_WORDS[name]),
     );
     card.addEventListener('click', () => pick(name));
     cards.append(card);

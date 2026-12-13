@@ -211,6 +211,36 @@ describe('the picker on its own', () => {
     expect(chooser.element.hidden).toBe(true);
   });
 
+  it('puts the tick under the picture, beside the page number, never on it', () => {
+    const chooser = picker();
+    const tiles = [...chooser.element.querySelectorAll('.pdf-choose-item')];
+    expect(tiles).toHaveLength(3);
+    for (const [index, tile] of tiles.entries()) {
+      // The picture first, then one row holding the tick and the number: the
+      // tick is never drawn over the page a child is choosing by (round 4, X3a).
+      const pic = tile.querySelector('.pdf-choose-pic');
+      const foot = tile.querySelector('.pdf-choose-foot');
+      const tick = tile.querySelector('input[type="checkbox"]');
+      const num = tile.querySelector('.pdf-choose-num');
+      expect(pic).not.toBeNull();
+      expect(foot).not.toBeNull();
+      expect([...tile.children]).toEqual([pic, foot]);
+      expect(pic.contains(tick)).toBe(false);
+      expect([...foot.children]).toEqual([tick, num]);
+      expect(num.textContent).toBe(String(index + 1));
+      expect(tick.getAttribute('aria-label')).toBe(`Page ${index + 1}`);
+    }
+  });
+
+  it('keeps the whole tile one label, still big enough for a finger', () => {
+    const chooser = picker();
+    const tile = chooser.element.querySelector('.pdf-choose-item');
+    // One label holds everything, so a thumb anywhere on the tile ticks it.
+    expect(tile.tagName).toBe('LABEL');
+    expect(tile.querySelectorAll('label')).toHaveLength(0);
+    expect(tile.getAttribute('for')).toBeNull();
+  });
+
   it('keeps the ticked pages in page order, whatever order they were ticked in', () => {
     const chooser = picker({ pages: 5 });
     chooser.element.querySelector('.pdf-choose-none').click();

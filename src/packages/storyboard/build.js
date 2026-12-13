@@ -21,7 +21,7 @@ import { pagesFromStoryboard } from './plan.js';
 export function makeStoryboardPages(editor, board) {
   const { comic, stack } = editor;
   const planned = pagesFromStoryboard(board, comic.page, comic.characters);
-  if (planned.length === 0) throw new Error('Type at least one beat first.');
+  if (planned.length === 0) throw new Error('Type what happens in panel 1 first.');
   const total = comic.pages.length + planned.length;
   if (total > LIMITS.maxPages) {
     throw new Error(`That would make ${total} pages, and a comic can have up to ${LIMITS.maxPages}.`);

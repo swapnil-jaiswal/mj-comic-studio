@@ -53,3 +53,14 @@
   margin: 0;
   font-weight: normal;
 }
+
+/* The line above the looks ("For: “Meanwhile…”"): one sentence across the
+   panel's whole width, saying whose words the looks change. */
+.w2-r12-for { gap: 0; }
+.w2-r12-for-line {
+  margin: 0;
+  font-weight: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

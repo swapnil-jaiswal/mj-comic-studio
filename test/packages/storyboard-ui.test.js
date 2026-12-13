@@ -77,7 +77,7 @@ describe('storyboard dialog', () => {
   it('counts the beats and remembers the draft as it is typed', () => {
     const box = dialog();
     type(field(box, 0), 'Mikey finds a map');
-    expect(box.querySelector('.storyboard-summary').textContent).toBe('1 beat → 1 page');
+    expect(box.querySelector('.storyboard-summary').textContent).toBe('1 panel → 1 page');
     type(field(box, 1), 'JJ: Look, a map!');
     const saved = JSON.parse(window.localStorage.getItem(`comic-studio:storyboard:${editor.comic.id}`));
     expect(saved.panelsPerPage).toBe(3);
@@ -90,14 +90,14 @@ describe('storyboard dialog', () => {
     const box = dialog();
     const summary = box.querySelector('.storyboard-summary');
     // Three empty cards are 0 beats: nothing typed yet.
-    expect(summary.textContent).toBe('Write a beat first.');
+    expect(summary.textContent).toBe('Write what happens in panel 1 first.');
     type(field(box, 0), 'Mikey finds a map');
-    expect(summary.textContent).toBe('1 beat → 1 page');
+    expect(summary.textContent).toBe('1 panel → 1 page');
     type(field(box, 0), '');
-    expect(summary.textContent).toBe('Write a beat first.');
+    expect(summary.textContent).toBe('Write what happens in panel 1 first.');
     // An idea fills a beat, so there is something to count.
     [...box.querySelectorAll('button')].find((b) => b.textContent === '🎲 Give me an idea').click();
-    expect(summary.textContent).toBe('1 beat → 1 page');
+    expect(summary.textContent).toBe('1 panel → 1 page');
   });
 
   it('the 4-page adventure and the count line never say the same sentence', () => {
@@ -111,13 +111,13 @@ describe('storyboard dialog', () => {
     const same = [...box.querySelectorAll('*')].filter((n) => n.children.length === 0 && n.textContent === 'Pick a hero and a place first.');
     expect(same).toHaveLength(1);
     expect(same[0].classList.contains('storyboard-empty')).toBe(true);
-    expect(summary.textContent).toBe('Write a beat first.');
+    expect(summary.textContent).toBe('Write what happens in panel 1 first.');
     expect(summary.style.display).toBe('none');
     const make = [...box.querySelectorAll('button')].find((b) => b.textContent === '📄 Make pages');
     expect(make.style.display).toBe('none');
     // Closing the adventure gives the count line its own words back.
     adventure.click();
-    expect(summary.textContent).toBe('Write a beat first.');
+    expect(summary.textContent).toBe('Write what happens in panel 1 first.');
     expect(summary.style.display).toBe('');
     expect(make.style.display).toBe('');
   });
@@ -134,7 +134,7 @@ describe('storyboard dialog', () => {
     box.querySelector('.storyboard-add').click();
     expect(box.querySelectorAll('.storyboard-beat')).toHaveLength(4);
     const labels = [...box.querySelectorAll('.storyboard-num')].map((n) => n.textContent);
-    expect(labels).toEqual(['1', '2', '3', '4']);
+    expect(labels).toEqual(['Panel 1', 'Panel 2', 'Panel 3', 'Panel 4']);
     // Move the last beat up one place.
     const cards = box.querySelectorAll('.storyboard-beat');
     type(field(cards[3], 0), 'Last beat');
@@ -166,11 +166,59 @@ describe('storyboard dialog', () => {
     expect(editor.comic.pages.length).toBe(before);
   });
 
-  it('says so when there is nothing to make', () => {
+  it('keeps “📄 Make pages” grey until one panel has words, and says what to do', () => {
     const box = dialog();
-    box.querySelector('.storyboard-primary').click();
-    expect(box.querySelector('.storyboard-msg').textContent).toMatch(/beat first/);
+    const make = box.querySelector('.storyboard-primary');
+    const summary = box.querySelector('.storyboard-summary');
+    // Nothing typed: the green button is pale and does nothing, and the hint
+    // beside it still says what to do first.
+    expect(make.disabled).toBe(true);
+    expect(summary.textContent).toBe('Write what happens in panel 1 first.');
     expect(editor.comic.pages.length).toBe(1);
+    type(field(box, 0), 'Mikey finds a map');
+    expect(make.disabled).toBe(false);
+    expect(summary.textContent).toBe('1 panel → 1 page');
+    // A word about who says what is words too.
+    type(field(box, 0), '');
+    expect(make.disabled).toBe(true);
+    type(field(box, 1), 'JJ: Look, a map!');
+    expect(make.disabled).toBe(false);
+  });
+
+  it('calls a beat a panel everywhere the child reads it', () => {
+    const box = dialog();
+    const shown = [...box.querySelectorAll('button, span, p, label')]
+      .map((node) => node.textContent).join(' ');
+    expect(shown).not.toMatch(/beat/i);
+    expect(shown).toContain('➕ Add a panel');
+    expect(shown).toContain('Panel 1');
+    // The words a tooltip or a screen reader gives a button say it too.
+    const labels = [...box.querySelectorAll('[aria-label], [title]')]
+      .map((node) => `${node.getAttribute('aria-label') || ''} ${node.getAttribute('title') || ''}`).join(' ');
+    expect(labels).not.toMatch(/beat/i);
+  });
+
+  it('puts the names and the adventure on rows the dialog already had', () => {
+    const box = dialog();
+    // The sample's two characters, and a new panel to draw the names again.
+    editor.comic.characters = [
+      { id: 'char_jj', name: 'JJ', style: 'blocky', parts: { head: 'blocky-basic/head-01' }, colors: {} },
+      { id: 'char_mikey', name: 'Mikey', style: 'blocky', parts: { head: 'blocky-basic/head-02' }, colors: {} },
+    ];
+    box.querySelector('.storyboard-add').click();
+    // "Tap a name" buttons sit on the "Panels on each page" row...
+    const panelsRow = box.querySelector('.storyboard-count');
+    const nameButtons = [...box.querySelectorAll('.storyboard-cast-btn')];
+    expect(nameButtons.map((b) => b.textContent)).toEqual(['JJ', 'Mikey']);
+    for (const button of nameButtons) expect(panelsRow.contains(button)).toBe(true);
+    // ...and the 4-page adventure shares the title's row, at its right.
+    const title = box.querySelector('.storyboard-title');
+    const adventure = [...box.querySelectorAll('button')]
+      .find((b) => b.textContent === '📖 4-page adventure');
+    expect(adventure.parentElement).toBe(title.parentElement);
+    expect(adventure.parentElement.classList.contains('storyboard-head-row')).toBe(true);
+    // The scrolling list holds the panels only, so the first panel starts high.
+    expect(box.querySelector('.storyboard-list').querySelectorAll('.storyboard-cast').length).toBe(0);
   });
 
   it('keeps the draft when it is closed and opened again', () => {
@@ -179,6 +227,6 @@ describe('storyboard dialog', () => {
     box.querySelector('.storyboard-secondary').click();
     registry.get('storyboard').activate(editor);
     expect(field(dialog(), 0).value).toBe('A big splash');
-    expect(dialog().querySelector('.storyboard-summary').textContent).toBe('1 beat → 1 page');
+    expect(dialog().querySelector('.storyboard-summary').textContent).toBe('1 panel → 1 page');
   });
 });

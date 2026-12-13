@@ -105,7 +105,7 @@ describe('C13: the pen name box', () => {
     expect(label.textContent).toContain('Your pen name');
     expect(box.getAttribute('maxlength')).toBe(String(PEN_MAX));
     expect(box.value).toBe('');
-    const hint = el.querySelector('.captions-note');
+    const hint = el.querySelector('.w2-r12-pen .captions-note');
     expect(hint.textContent).toBe(PEN_HINT);
     expect(box.getAttribute('aria-describedby')).toBe(hint.id);
   });

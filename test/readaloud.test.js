@@ -271,10 +271,28 @@ describe('createReadAloud', () => {
       if (last.onend) last.onend();
       await tick();
       for (const utter of synth.spoken) expect(utter.voice && utter.voice.localService).toBe(true);
+      expect(read.on()).toBe(left.length > 1);
       if (left.length === 1) expect(synth.spoken.length).toBe(before);
       else expect(synth.spoken.length).toBeGreaterThan(before);
       read.destroy();
     }
+  });
+
+  it('goes off when the last voice leaves between two pages, and stays off when it comes back', async () => {
+    const local = voice({ name: 'Here', lang: 'en-GB' });
+    const synth = fakeSynth([local]);
+    const read = createReadAloud({ synth, Utterance: FakeUtterance });
+    read.toggle();
+    expect(read.on()).toBe(true);
+    synth.voices.splice(0, 1);
+    synth.voicesArrived();
+    expect(read.on()).toBe(false);
+    synth.voices.push(local);
+    synth.voicesArrived();
+    read.say(['Hello']);
+    await tick();
+    expect(synth.spoken.length).toBe(0);
+    read.destroy();
   });
 
   it('waits for voices that arrive late, and tells the reader when they do', () => {
