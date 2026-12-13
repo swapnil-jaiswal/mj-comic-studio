@@ -97,6 +97,8 @@
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
+  padding: 4px; /* room for the keyboard's ring, which the sliding row would cut */
+  margin: -4px;
 }
 .storyboard-cast-label, .storyboard-cast-btn { flex: none; white-space: nowrap; }
 .storyboard-cast .storyboard-empty { margin: 0; line-height: 1.25; }

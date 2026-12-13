@@ -914,10 +914,17 @@ function openReader(editor) {
     if (first) first.focus();
   }
 
+  /** Pause and Replay show only with something moving to press them for. */
+  function showMotionPills() {
+    pauseBtn.hidden = cardOpen || !motions.length;
+    replayBtn.hidden = cardOpen || !motions.length;
+  }
+
   /** While the card is up it has the choices: the bar does not offer them twice. */
   function showBarForCard() {
     printBtn.hidden = cardOpen;
     episodeBtn.hidden = cardOpen;
+    showMotionPills();
     updateNext();
   }
 
@@ -1155,8 +1162,7 @@ function openReader(editor) {
     motionWidth = width;
     motionInner.style.width = `${width}px`;
     motionInner.style.height = `${height}px`;
-    pauseBtn.hidden = false;
-    replayBtn.hidden = false;
+    showMotionPills();
     // Nothing runs while the tab is hidden; coming back does not overrule Pause.
     hiddenWatch = watchHidden(document, (hidden) => {
       if (!motions.length) return;

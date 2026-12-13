@@ -175,6 +175,7 @@ for (const [what, names] of [
       buffer: Buffer.from(zipSync({ 'comic.json': strToU8(JSON.stringify(comic)) })),
     });
     await expect(page.locator('.page-thumb')).toHaveCount(1, { timeout: 20000 });
+    await page.waitForTimeout(500);
     await page.locator('#tools button[data-tool="storyboard"]').click();
     const dialog = page.locator('.storyboard-dialog');
     await expect(dialog.locator('.storyboard-cast-btn')).toHaveCount(names.length);
