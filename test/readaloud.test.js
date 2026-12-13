@@ -278,6 +278,23 @@ describe('createReadAloud', () => {
     }
   });
 
+  it('goes off when the last voice leaves between two pages, and stays off when it comes back', async () => {
+    const local = voice({ name: 'Here', lang: 'en-GB' });
+    const synth = fakeSynth([local]);
+    const read = createReadAloud({ synth, Utterance: FakeUtterance });
+    read.toggle();
+    expect(read.on()).toBe(true);
+    synth.voices.splice(0, 1);
+    synth.voicesArrived();
+    expect(read.on()).toBe(false);
+    synth.voices.push(local);
+    synth.voicesArrived();
+    read.say(['Hello']);
+    await tick();
+    expect(synth.spoken.length).toBe(0);
+    read.destroy();
+  });
+
   it('waits for voices that arrive late, and tells the reader when they do', () => {
     const synth = fakeSynth([]);
     const told = [];

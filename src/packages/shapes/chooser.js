@@ -23,7 +23,7 @@ const SHAPE_LABELS = Object.freeze({ tall: 'Tall', wide: 'Wide', square: 'Square
 const SHAPE_SIZE_WORDS = Object.freeze({ tall: 'like a book', wide: 'like a film', square: 'like a photo' });
 
 /** One sentence under the cards, in the words of a 10-year-old. */
-const TIP = 'Tall is a page like a book. Wide is like a film. Square is for one big picture.';
+const TIP = 'Tall is a page like a book. Wide is like a film. Square is like a photo.';
 
 /** The class name of the style block, so it is only ever added once. */
 const STYLE_ID = 'choose-shape-style';

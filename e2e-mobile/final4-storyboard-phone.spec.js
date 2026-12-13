@@ -34,6 +34,6 @@ test('both typing boxes can be used on a phone, and Make pages is reached', asyn
   expect(await shown(boxes.nth(1))).toBeGreaterThanOrEqual(44);
   await boxes.nth(0).fill('A map!');
   const make = dialog.getByRole('button', { name: /Make pages/ });
-  expect(await shown(make)).toBeGreaterThanOrEqual(40);
+  expect(await shown(make)).toBeGreaterThanOrEqual(44);
   await expect(make).toBeEnabled();
 });

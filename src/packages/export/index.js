@@ -820,8 +820,9 @@ function openReader(editor) {
     const last = editor.comic.pages.length - 1;
     const left = panelsLeft();
     // The very end is a place to stop, not a dead button (C1): on the last page,
-    // once nothing is left to uncover there, Next offers the card instead.
-    nextBtn.disabled = false;
+    // once nothing is left to uncover there, Next offers the card instead. While
+    // the card is up it waits: the card's own buttons are the only choices.
+    nextBtn.disabled = cardOpen;
     nextBtn.textContent = index === last && !left ? END_WORDS : nextWords(left);
     wholeBtn.textContent = whole ? 'Panel by panel' : 'Whole page';
     wholeBtn.setAttribute('data-reading', whole ? 'whole' : 'panels');
@@ -917,7 +918,7 @@ function openReader(editor) {
   function showBarForCard() {
     printBtn.hidden = cardOpen;
     episodeBtn.hidden = cardOpen;
-    nextBtn.disabled = cardOpen;
+    updateNext();
   }
 
   /** Shut the card: the child is back on the last page, where they were. */
@@ -927,6 +928,8 @@ function openReader(editor) {
     showBarForCard();
     if (card) card.remove();
     if (!userPaused) playMotions();
+    // And any layer made while the card was up starts now.
+    syncMotions();
     overlay.focus();
     if (resizedBehindCard) {
       resizedBehindCard = false;
@@ -1071,6 +1074,7 @@ function openReader(editor) {
 
   /** Run the layers of the stops on screen; hold the covered ones still. */
   function syncMotions() {
+    if (cardOpen) return; // closeCard() calls this again
     const shown = shownStops();
     for (const entry of motions) {
       // Pause is the child's own switch: until Replay, nothing starts again.
@@ -1099,6 +1103,7 @@ function openReader(editor) {
 
   /** Start again every layer that is on screen. */
   function playMotions() {
+    if (cardOpen) return; // nothing moves behind The End
     for (const entry of motions) {
       if (!entry.live) continue;
       try {
@@ -1283,8 +1288,8 @@ function openReader(editor) {
   /**
    * Next uncovers one more panel, and only turns the page once this page has
    * nothing left to show. The whole page goes on to the next page at once. On
-   * the last page, with nothing left, it opens The End (C1) — and the same
-   * button shuts the card again.
+   * the last page, with nothing left, it opens The End (C1) — and the right
+   * arrow key shuts the card again.
    */
   function goNext() {
     if (cardOpen) {
@@ -1353,6 +1358,13 @@ function openReader(editor) {
       const url = await pictureFor(at);
       if (closed || mine !== token) return;
       if (!url) return;
+      // The End opened while this page was being drawn again: it stays as it was
+      // read, and closeCard() draws it for the new window.
+      if (quiet && cardOpen) {
+        resizedBehindCard = true;
+        img.classList.remove('export-loading');
+        return;
+      }
       unsharpen();
       img.src = url;
       img.classList.remove('export-loading');
@@ -1362,6 +1374,10 @@ function openReader(editor) {
       await pictureShown();
       if (closed || mine !== token) return;
       placeLayers();
+      if (quiet && cardOpen) {
+        resizedBehindCard = true;
+        return;
+      }
       // Next may have been pressed while the picture was being drawn again.
       buildReveal(comic.pages[at], quiet && !whole && reveal ? reveal.shown() : keepShown);
       // Then the whole page moves so the stop being read fills the screen (C8);

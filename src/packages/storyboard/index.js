@@ -496,9 +496,12 @@ function createUI(editor) {
   head.append(element('p', 'storyboard-hint', 'Type what happens in each panel. The app draws the pages, bubbles and people.'));
 
   const countRow = element('div', 'storyboard-count');
-  countRow.setAttribute('role', 'group');
-  countRow.setAttribute('aria-label', 'Panels on each page');
-  countRow.append(element('span', 'storyboard-count-label', 'Panels on each page'));
+  // The four choices are one group; the names that share the row are another.
+  const countGroup = element('div', 'storyboard-count-group');
+  countGroup.setAttribute('role', 'group');
+  countGroup.setAttribute('aria-label', 'Panels on each page');
+  countGroup.append(element('span', 'storyboard-count-label', 'Panels on each page'));
+  countRow.append(countGroup);
   /** @type {HTMLButtonElement[]} */
   const toggles = [];
   for (const count of PANEL_COUNTS) {
@@ -513,7 +516,7 @@ function createUI(editor) {
       commit();
     });
     toggles.push(button);
-    countRow.append(button);
+    countGroup.append(button);
   }
 
   const list = element('div', 'storyboard-list');

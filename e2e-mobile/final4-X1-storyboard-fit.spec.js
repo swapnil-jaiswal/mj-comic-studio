@@ -15,6 +15,8 @@
  * about what fits on that screen.
  */
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { strToU8, zipSync } from 'fflate';
 
 const LAPTOP_PROJECT = 'chromium-laptop-1366x768';
 
@@ -154,3 +156,42 @@ test('(d) the 4-page adventure lines up with the sentence above it', async ({ pa
   for (const row of edges.rows) expect(row).toBe(edges.sentence);
   expect(edges.button).toBe(edges.sentence);
 });
+
+// The sample comic has two short names. With none, the row holds a hint; with
+// many long ones, they slide sideways. The boxes must not lose height to either.
+for (const [what, names] of [
+  ['no characters', []],
+  ['eight long names', ['Captain Ink', 'Professor Pencil', 'Sergeant Scribble', 'Madame Marker', 'Doctor Doodle', 'Lady Layout', 'Baron Bubble', 'Sir Speedline']],
+]) {
+  test(`(e) a comic with ${what} still shows both boxes whole`, async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible({ timeout: 20000 });
+    const comic = JSON.parse(readFileSync(new URL('../test/fixtures/wide-3page.json', import.meta.url), 'utf8'));
+    comic.characters = names.map((name, i) => ({ id: `char_${i}`, name, style: 'blocky', parts: {}, colors: {} }));
+    comic.pages = comic.pages.slice(0, 1).map((one) => ({ ...one, objects: [] }));
+    comic.assets = {};
+    await page.locator('input[accept*=".comic"]').setInputFiles({
+      name: 'cast.comic', mimeType: 'application/zip',
+      buffer: Buffer.from(zipSync({ 'comic.json': strToU8(JSON.stringify(comic)) })),
+    });
+    await expect(page.locator('.page-thumb')).toHaveCount(1, { timeout: 20000 });
+    await page.locator('#tools button[data-tool="storyboard"]').click();
+    const dialog = page.locator('.storyboard-dialog');
+    await expect(dialog.locator('.storyboard-cast-btn')).toHaveCount(names.length);
+    const seen = await dialog.evaluate((box) => {
+      const list = box.querySelector('.storyboard-list').getBoundingClientRect();
+      const lines = box.querySelector('.storyboard-beat').querySelectorAll('.storyboard-field')[1].getBoundingClientRect();
+      return { room: list.bottom - lines.bottom, wide: box.scrollWidth - box.clientWidth };
+    });
+    expect(seen.room).toBeGreaterThanOrEqual(-1);
+    expect(seen.wide).toBeLessThanOrEqual(0);
+    if (names.length) {
+      // The last name is slid to and pressed like any other.
+      await dialog.locator('.storyboard-field').first().click();
+      await dialog.locator('.storyboard-cast-btn').last().click();
+      const typed = await dialog.locator('.storyboard-field').evaluateAll((all) => all.map((one) => one.value).join('|'));
+      expect(typed).toContain('Sir Speedline');
+    }
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/x4-cast-${names.length}.png` });
+  });
+}

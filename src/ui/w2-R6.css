@@ -88,6 +88,19 @@
 .storyboard-more-btn:focus-visible { outline: 3px solid #2f6bd8; outline-offset: 1px; }
 .storyboard-more-btn[hidden] { display: none; }
 
+/* The names share the panel count's row. However many there are, they stay on
+   one line there and slide sideways, so the typing boxes keep their height. */
+.storyboard-count-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.storyboard-count > .storyboard-cast {
+  flex: 1 1 260px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.storyboard-cast-label, .storyboard-cast-btn { flex: none; white-space: nowrap; }
+.storyboard-cast .storyboard-empty { margin: 0; line-height: 1.25; }
+
 /* A phone: the fixed rows alone fill the screen, so the box scrolls as one
    piece instead of squeezing the typing boxes into what is left. */
 html[data-phone] .storyboard-dialog[open] { overflow-y: auto; }

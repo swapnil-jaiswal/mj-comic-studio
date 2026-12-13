@@ -187,9 +187,11 @@ function layout(fabric, text, fontSize, fancy) {
   // A space is the room between two words, never a letter's own width: it is
   // never narrower than SPACE_SHARE of the height the letters are drawn at, so
   // a title's words stay apart in every look (see SPACE_SHARE above).
-  const widths = chars.map((ch) => {
+  const widths = chars.map((ch, i) => {
     const measured = (measureChar(fabric, ch) * fontSize) / MEASURE_SIZE;
-    return ch === ' ' ? Math.max(measured, fontSize * SPACE_SHARE) : measured;
+    // Only the first of a run: spaces typed on purpose already stand apart.
+    const first = ch === ' ' && chars[i - 1] !== ' ';
+    return first ? Math.max(measured, fontSize * SPACE_SHARE) : measured;
   });
   const gap = TRACKING * fontSize;
   const total = Math.max(0, widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, chars.length - 1));

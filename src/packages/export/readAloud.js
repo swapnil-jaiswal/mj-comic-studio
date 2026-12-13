@@ -522,6 +522,12 @@ export function createReadAloud(opts = {}) {
   function onVoices() {
     known = null;
     speaking = null;
+    // The last voice on the device went: off, so that one coming back never
+    // starts the reading without the child's press.
+    if (on && !available()) {
+      stop();
+      on = false;
+    }
     notify();
   }
 
