@@ -478,7 +478,7 @@ export function setup(editor) {
     const patches = [];
     for (const object of selected()) {
       if (object.locked) continue; // locked things stay as they are
-      const patch = sizePatch(object, direction, panels, size);
+      const patch = sizePatch(object, direction, panels, size, editor.comic);
       if (patch) patches.push([object, patch]);
     }
     if (patches.length === 0) return;
@@ -912,8 +912,8 @@ export function setup(editor) {
     const size = editor.comic.page;
     const panels = effectivePanels(editor.comic, editor.currentPage);
     const chosen = resizables();
-    biggerButton.disabled = !chosen.some((o) => !o.locked && sizePatch(o, 1, panels, size));
-    smallerButton.disabled = !chosen.some((o) => !o.locked && sizePatch(o, -1, panels, size));
+    biggerButton.disabled = !chosen.some((o) => !o.locked && sizePatch(o, 1, panels, size, editor.comic));
+    smallerButton.disabled = !chosen.some((o) => !o.locked && sizePatch(o, -1, panels, size, editor.comic));
     const kinds = new Set(chosen.map((o) => (o.type === 'image' ? 'picture' : o.type)));
     const word = kinds.size === 1 ? [...kinds][0] : 'thing';
     biggerButton.title = `Make the ${word} bigger`;

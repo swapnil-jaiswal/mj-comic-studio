@@ -191,7 +191,9 @@ describe('C2: Bigger and Smaller for characters and pictures', () => {
     expect(now.flipY).toBe(true);
     expect(now.turnY).toBe(30);
     expect(now.tipX).toBe(-15);
-    expect([now.x, now.y, now.w, now.h]).toEqual([270, 100, 300, 500]);
+    // Upside-down: the visual feet are at the top of the box, so that is the
+    // point that stays on the same line while the box grows downward.
+    expect([now.x, now.y, now.w, now.h]).toEqual([270, 200, 300, 500]);
   });
 
   it('is one Undo per press for a character and a picture', () => {
