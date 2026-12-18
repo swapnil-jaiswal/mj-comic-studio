@@ -54,6 +54,50 @@ test.describe('the laptop', () => {
     expect(await page.evaluate(() => localStorage.getItem('comic-studio.sample-note-seen'))).toBeNull();
   });
 
+  test('the message line is not a tool panel; focus moves into the tool that really opens', async ({ page }) => {
+    const note = await openSample(page);
+
+    // Put the app's own message line over the note's corner and show it.
+    await page.evaluate(() => {
+      const status = document.getElementById('status');
+      status.style.left = '170px';
+      status.style.top = '60px';
+      status.style.right = 'auto';
+      status.style.bottom = 'auto';
+      status.style.maxWidth = '380px';
+      document.dispatchEvent(new CustomEvent('app-message', {
+        detail: { message: 'Your comic could not be saved in this browser. Please use "Save file" now.', sticky: true },
+      }));
+    });
+    const status = page.locator('#status');
+    await expect(status).toBeVisible();
+    // The message line is not one of the tool panels: the note stays on show.
+    await expect(note).toBeVisible();
+    await expect(note).not.toHaveClass(/is-away/);
+    await status.getByRole('button', { name: 'Hide this message' }).click();
+    await expect(status).toBeHidden();
+    await expect(note).toBeVisible();
+
+    // Focus sits on the note's own button, then a real tool panel opens over
+    // it (a scripted press, so focus does not jump to the rail first).
+    const start = note.getByRole('button', { name: '✨ Make my own comic' });
+    await start.focus();
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.dataset.shellNoteStart !== undefined)).toBe(true);
+    await page.evaluate(() => {
+      const tool = document.querySelector('#tools button[data-tool="panel-colour"]');
+      if (tool) tool.click();
+    });
+    const popover = page.locator('.panels-colour-popover');
+    await expect(popover).toBeVisible();
+    await expect(note).toBeHidden();
+    // Focus moved into the panel that opened, never left on the hidden button.
+    expect(await page.evaluate(() => {
+      const panel = document.querySelector('.panels-colour-popover');
+      return Boolean(panel && document.activeElement && panel.contains(document.activeElement));
+    }), 'focus lands in the tool panel').toBe(true);
+    expect(await page.evaluate(() => document.activeElement && document.activeElement.dataset.shellNoteStart !== undefined)).toBe(false);
+  });
+
   test('the note hides while the This thing dock covers it, and comes back after', async ({ page }) => {
     const note = await openSample(page);
 

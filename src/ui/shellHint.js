@@ -147,35 +147,92 @@ export function setupShellHint(editor, {
   }
 
   /**
-   * Does one of the app's floating panels sit over the note's box?
-   *
-   * A tool's panel is a layer put straight on <body> and floating over the
-   * stage: the "This thing" dock, the sticker shelf, the layout and panel
-   * colour popovers, the save menu, the reader. A dialog is left to
-   * dialogOpen(); every other layer is simply compared with the note's own
-   * rectangle, so a panel only hides the note when it really would cover it.
+   * The tool panels that float over the stage. Each is put straight on <body>
+   * by its own module; the message line (`#status`), the reading layers and
+   * small floating things are not on this list.
    */
-  function panelCoversNote() {
-    if (typeof note.getBoundingClientRect !== 'function') return false;
+  const PANEL_SELECTORS = [
+    '.dock',
+    '.objects-bar',
+    '.panels-popover',
+    '.panels-colour-popover',
+    '.stickers-pop',
+    '.captions-panel',
+    '.captions-popover',
+    '.captions-style',
+    '.characters-pop',
+    '.images-pop',
+    '.bubbles-pop',
+    '.sounds-bar',
+    '.draw-bar',
+    '.flipbook-bar',
+    '.export-popover',
+    '.export-reader',
+    '.mychars-bar',
+    '.install-note',
+  ].join(', ');
+
+  /** A panel is at least this big; a tiny floating badge is not one. */
+  const PANEL_MIN_WIDTH = 96;
+  const PANEL_MIN_HEIGHT = 64;
+
+  /**
+   * The real tool panel that sits over the note's box, or null.
+   *
+   * Only the panels above count (not the app's message line and not tiny
+   * floating things), and only when they really overlap the note's rectangle:
+   * a panel hides the note only when it would cover it. Dialogs are left to
+   * dialogOpen().
+   */
+  function panelCoveringNote() {
+    if (typeof note.getBoundingClientRect !== 'function') return null;
     const box = note.getBoundingClientRect();
-    if (!box || box.width <= 0 || box.height <= 0) return false;
+    if (!box || box.width <= 0 || box.height <= 0) return null;
     const body = document.body;
-    if (!body || !body.children) return false;
+    if (!body || typeof body.querySelectorAll !== 'function') return null;
     const view = document.defaultView || (typeof window !== 'undefined' ? window : null);
-    for (const el of body.children) {
+    for (const el of body.querySelectorAll(PANEL_SELECTORS)) {
       if (el === container || el.contains(note)) continue;
-      if (el.tagName === 'DIALOG') continue;
       const style = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
-      const position = style ? style.position : el.style && el.style.position;
-      if (position !== 'fixed' && position !== 'absolute') continue;
       if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
       const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+      if (!rect || rect.width < PANEL_MIN_WIDTH || rect.height < PANEL_MIN_HEIGHT) continue;
       const over = rect.left < box.right && box.left < rect.right
         && rect.top < box.bottom && box.top < rect.bottom;
-      if (over) return true;
+      if (over) return el;
     }
-    return false;
+    return null;
+  }
+
+  /** The first control inside a panel that a child can land on. */
+  function firstFocusable(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+    const view = document.defaultView || (typeof window !== 'undefined' ? window : null);
+    for (const el of root.querySelectorAll('button, [href], input, select, textarea, [tabindex]')) {
+      if (el.disabled || el.hidden) continue;
+      if (el.getAttribute('tabindex') === '-1') continue;
+      const style = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
+      return el;
+    }
+    return null;
+  }
+
+  /**
+   * The note has stepped aside while one of its own buttons had focus: move
+   * focus to the tool that opened (its panel's first control), else the stage,
+   * so focus never stays on an invisible button (Opus LOW).
+   */
+  function moveFocusAway(cover) {
+    const target = firstFocusable(cover);
+    if (target && typeof target.focus === 'function') {
+      target.focus();
+      return;
+    }
+    const stage = document.getElementById('stage');
+    if (!stage) return;
+    if (!stage.hasAttribute('tabindex')) stage.setAttribute('tabindex', '-1');
+    if (typeof stage.focus === 'function') stage.focus();
   }
 
   /**
@@ -251,11 +308,16 @@ export function setupShellHint(editor, {
     // A tool's panel over the note hides it for as long as the panel is open.
     // It is hidden with a class (visibility: hidden, so its own box can still
     // be measured while it is away) and is NOT marked as dismissed: it is back
-    // the moment the panel goes.
-    const covered = Boolean(wantNote && !note.hidden && panelCoversNote());
+    // the moment the panel goes. Only real tool panels count (not the message
+    // line or tiny floating things), and focus never stays on the invisible note.
+    const cover = wantNote && !note.hidden ? panelCoveringNote() : null;
+    const covered = Boolean(cover);
     if (note.classList.contains('is-away') !== covered) note.classList.toggle('is-away', covered);
-    // On a phone the note sits above the page, not over its top edge.
-    reserveNoteRow(!note.hidden && !covered);
+    if (covered && note.contains(document.activeElement)) moveFocusAway(cover);
+    // On a phone the note sits above the page, not over its top edge. The row
+    // stays reserved while the note is only stepped aside for a panel, so the
+    // page does not jump when the panel opens or closes.
+    reserveNoteRow(!note.hidden);
     // A page the child has coloured with a panel colour is not blank any more:
     // the steps go to the bottom of the stage, off the page, so a click aimed
     // at the page cannot land on one (review 20).
@@ -273,20 +335,34 @@ export function setupShellHint(editor, {
   // not send "toggle" for a <dialog>, so watch the attribute itself. The
   // floating panels open in their own ways too (a popover is put on <body> and
   // taken off again, the sticker shelf and the dock flip `hidden`, the dock
-  // moves itself with `style`), so those are watched as well.
+  // moves itself with `style`), so those are watched as well. Mutations are
+  // coalesced into at most one refresh per frame (DeepSeek LOW): dragging a
+  // thing moves the dock's style many times a second, and each check reads
+  // layout for every panel.
+  let queued = false;
+  const scheduleRefresh = () => {
+    if (queued) return;
+    queued = true;
+    const run = () => {
+      queued = false;
+      refresh();
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    else setTimeout(run, 0);
+  };
   if (typeof MutationObserver === 'function') {
-    new MutationObserver(refresh).observe(document.body, {
+    new MutationObserver(scheduleRefresh).observe(document.body, {
       subtree: true,
       childList: true,
       attributes: true,
       attributeFilter: ['open', 'hidden', 'style', 'class'],
     });
   } else {
-    document.addEventListener('toggle', refresh, true);
+    document.addEventListener('toggle', scheduleRefresh, true);
   }
   // Turning a phone on its side changes the note's height and the room it needs.
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('resize', refresh);
+    window.addEventListener('resize', scheduleRefresh);
   }
 
   refresh();

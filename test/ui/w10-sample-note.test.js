@@ -63,6 +63,7 @@ describe('a tool panel over the sample note', () => {
 
     // A floating panel like the "This thing" dock, sitting over the note's corner.
     const panel = document.createElement('aside');
+    panel.className = 'dock';
     panel.style.position = 'fixed';
     panel.getBoundingClientRect = () => box(170, 60, 380, 600);
     document.body.append(panel);
@@ -84,12 +85,118 @@ describe('a tool panel over the sample note', () => {
     note.getBoundingClientRect = () => box(181, 72, 352, 139);
 
     const panel = document.createElement('aside');
+    panel.className = 'panels-colour-popover';
     panel.style.position = 'fixed';
     panel.getBoundingClientRect = () => box(1000, 70, 320, 500);
     document.body.append(panel);
 
     hint.refresh();
     expect(note.classList.contains('is-away')).toBe(false);
+  });
+
+  it('does not step aside for the message line (#status) or a tiny floating thing', () => {
+    const { hint, element } = build();
+    const note = element.querySelector('[data-shell-note]');
+    note.getBoundingClientRect = () => box(181, 72, 352, 139);
+
+    // The app's own message line, fixed over the note's corner.
+    const status = document.getElementById('status') || document.createElement('div');
+    status.id = 'status';
+    status.className = 'status';
+    status.style.position = 'fixed';
+    status.getBoundingClientRect = () => box(170, 60, 380, 60);
+    if (!status.isConnected) document.body.append(status);
+    hint.refresh();
+    expect(note.classList.contains('is-away'), 'the message line is not a tool panel').toBe(false);
+
+    // A tiny floating badge, even with a known panel class.
+    const tiny = document.createElement('div');
+    tiny.className = 'dock';
+    tiny.style.position = 'fixed';
+    tiny.getBoundingClientRect = () => box(180, 70, 30, 30);
+    document.body.append(tiny);
+    hint.refresh();
+    expect(note.classList.contains('is-away'), 'a tiny floating thing is not a panel').toBe(false);
+
+    // An unlisted floating layer is not a tool panel either.
+    const other = document.createElement('div');
+    other.style.position = 'fixed';
+    other.getBoundingClientRect = () => box(170, 60, 380, 600);
+    document.body.append(other);
+    hint.refresh();
+    expect(note.classList.contains('is-away'), 'only the known tool panels count').toBe(false);
+  });
+
+  it('moves focus off the hidden note button: to the tool panel that opened, or the stage', () => {
+    const stage = document.createElement('main');
+    stage.id = 'stage';
+    document.body.append(stage);
+
+    const { hint, element } = build();
+    const note = element.querySelector('[data-shell-note]');
+    note.getBoundingClientRect = () => box(181, 72, 352, 139);
+
+    // A tool panel with a button of its own.
+    const panel = document.createElement('div');
+    panel.className = 'panels-colour-popover';
+    panel.style.position = 'fixed';
+    panel.getBoundingClientRect = () => box(170, 60, 380, 600);
+    const inPanel = document.createElement('button');
+    inPanel.type = 'button';
+    inPanel.textContent = 'Sky and ground';
+    panel.append(inPanel);
+    document.body.append(panel);
+
+    const start = note.querySelector('[data-shell-note-start]');
+    start.focus();
+    expect(document.activeElement).toBe(start);
+    hint.refresh();
+    expect(note.classList.contains('is-away')).toBe(true);
+    expect(document.activeElement, 'focus lands on the tool that opened').toBe(inPanel);
+
+    // A panel with nothing to focus: focus goes to the stage instead.
+    panel.remove();
+    const bare = document.createElement('div');
+    bare.className = 'dock';
+    bare.style.position = 'fixed';
+    bare.getBoundingClientRect = () => box(170, 60, 380, 600);
+    document.body.append(bare);
+    // Focus the note's button again (its class is already is-away here).
+    note.classList.remove('is-away');
+    start.focus();
+    hint.refresh();
+    expect(note.classList.contains('is-away')).toBe(true);
+    expect(document.activeElement, 'no control in the panel: focus goes to the stage').toBe(stage);
+  });
+
+  it('checks at most once per frame when the page mutates (DeepSeek LOW)', async () => {
+    const frames = [];
+    const saved = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = (cb) => { frames.push(cb); return frames.length; };
+    try {
+      const { hint, element } = build();
+      const note = element.querySelector('[data-shell-note]');
+      note.getBoundingClientRect = () => box(181, 72, 352, 139);
+
+      // A burst of mutations: a panel added, its class and style changed.
+      const panel = document.createElement('div');
+      panel.className = 'dock';
+      panel.style.position = 'fixed';
+      panel.getBoundingClientRect = () => box(170, 60, 380, 600);
+      document.body.append(panel);
+      panel.classList.add('is-open');
+      panel.style.left = '20px';
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(frames.length, 'one check is queued for the frame').toBe(1);
+      expect(note.classList.contains('is-away'), 'not checked until the frame runs').toBe(false);
+      frames[0]();
+      expect(note.classList.contains('is-away'), 'the frame check hides the note').toBe(true);
+      hint.refresh();
+    } finally {
+      if (saved) globalThis.requestAnimationFrame = saved;
+      else delete globalThis.requestAnimationFrame;
+    }
   });
 });
 
@@ -122,5 +229,31 @@ describe('the note on a phone', () => {
     dialog.remove();
     hint.refresh();
     expect(document.body.classList.contains('shell-note-above')).toBe(true);
+  });
+
+  it('keeps the page row steady while the note steps aside behind a tool panel', () => {
+    const { hint, element } = build();
+    const note = element.querySelector('[data-shell-note]');
+    element.getBoundingClientRect = () => box(0, 48, 390, 740);
+    note.getBoundingClientRect = () => box(13, 61, 352, 113);
+
+    const panel = document.createElement('div');
+    panel.className = 'dock';
+    panel.style.position = 'fixed';
+    panel.getBoundingClientRect = () => box(0, 50, 390, 300);
+    document.body.append(panel);
+
+    hint.refresh();
+    expect(note.classList.contains('is-away')).toBe(true);
+    // The row above the page is kept while the note is only stepped aside, so
+    // the page does not jump when the panel opens or closes (Opus LOW).
+    expect(document.body.classList.contains('shell-note-above')).toBe(true);
+    expect(document.documentElement.style.getPropertyValue('--shell-note-space')).toBe('134px');
+
+    panel.remove();
+    hint.refresh();
+    expect(note.classList.contains('is-away')).toBe(false);
+    expect(document.body.classList.contains('shell-note-above')).toBe(true);
+    expect(document.documentElement.style.getPropertyValue('--shell-note-space')).toBe('134px');
   });
 });
