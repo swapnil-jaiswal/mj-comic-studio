@@ -273,9 +273,10 @@ export function motionGroups(comic, page, opts = {}) {
  * anything is covered, so a page always opens on its title or first picture.
  * With `whole` (or an uncovered page) nothing is covered at all.
  *
- * A child who asked for less motion is shown the finished whole page: reduced
- * motion puts the page in the same state as `whole`, so not one cover is made
- * and no panel is ever hidden.
+ * A child who asked for less motion is shown the stops as jump cuts (Z1): the
+ * covers are still made and taken off, and the reader still zooms to the stop
+ * being read, but nothing fades or glides — each cover is hidden at once and
+ * every move is made with no transition. A whole page is still left whole.
  *
  * @param {{
  *   host: HTMLElement,
@@ -300,8 +301,10 @@ export function createReveal(opts = {}) {
   const plan = revealPlan(opts.comic, opts.page);
   const rects = plan.rects;
   const total = rects.length;
-  // Reduced motion: the whole page, finished, with nothing covered and no fade.
-  const whole = opts.whole === true || plan.whole || reduced;
+  // Reduced motion does not turn panel by panel into a whole page (Z1): the
+  // stops are still covered and stepped through, just as jump cuts — the
+  // covers are hidden outright and no transition is ever set on them.
+  const whole = opts.whole === true || plan.whole;
   const { width, height } = pageSizeOf(opts.comic);
 
   /** The covers, one per stop that is not the first: covers[i] covers rects[i + 1]. */

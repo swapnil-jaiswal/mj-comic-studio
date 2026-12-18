@@ -51,6 +51,31 @@ async function readToTheEnd(reader) {
   throw new Error('The reader never reached the end of the sample');
 }
 
+/** A stand-in speech engine that records every word the reader asks it to say. */
+function fakeSpeech(page) {
+  return page.addInitScript(() => {
+    const spoken = [];
+    const synth = {
+      getVoices: () => [{ name: 'English (United Kingdom)', lang: 'en-GB', localService: true, default: true }],
+      speak(utter) {
+        spoken.push(utter.text);
+        setTimeout(() => { if (typeof utter.onend === 'function') utter.onend(); }, 0);
+      },
+      cancel() {},
+      pause() {},
+      resume() {},
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    class Utterance {
+      constructor(text) { this.text = text; }
+    }
+    Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: Utterance, configurable: true });
+    window.__spoken = spoken;
+  });
+}
+
 test('P3: no Make another episode in the reading bar, but it is on The End card', async ({ page }, testInfo) => {
   const reader = await openReader(page);
   const bar = reader.locator('.export-reader-bar');
@@ -86,4 +111,63 @@ test('P3: no Make another episode in the reading bar, but it is on The End card'
   const episode = card.getByRole('button', { name: '✨ Make another episode' });
   await expect(episode).toBeVisible();
   expect((await episode.boundingBox()).height).toBeGreaterThanOrEqual(44);
+});
+
+test('Z1: with reduced motion, Panel by panel is a jump cut that really goes panel by panel', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fakeSpeech(page);
+  const reader = await openReader(page);
+  const counter = reader.locator('.export-reader-count');
+  const next = reader.getByRole('button', { name: NEXT_WORDS });
+  const pill = reader.getByRole('button', { name: /Read to me/ });
+  const switchBtn = reader.locator('.export-reader-bar [data-reading]');
+  const pageEl = reader.locator('.export-reader-page');
+  const covers = reader.locator('[data-reveal-cover]');
+  const spoken = () => page.evaluate(() => Array.from(globalThis.__spoken || []));
+  const transitionOf = (locator) => locator.evaluate((el) => getComputedStyle(el).transitionDuration);
+
+  // Page 2 is the one with a title bar, two pictures and the narration.
+  await next.click();
+  await expect(counter).toHaveText(/^Page 2 \/ \d+$/);
+  await expect(pill).toBeVisible();
+  await pill.click();
+
+  // Panel by panel: the title bar is the first stop, and the other three stops
+  // are covered — no fade on any cover.
+  await switchBtn.click();
+  await expect(switchBtn).toHaveText('Whole page');
+  await expect(covers).toHaveCount(3);
+  const coverTimes = await page.evaluate(() => [...document.querySelectorAll('[data-reveal-cover]')]
+    .map((cover) => getComputedStyle(cover).transitionDuration));
+  expect(coverTimes.every((t) => t === '0s')).toBe(true);
+  await expect(pageEl).toHaveAttribute('data-reader-frame', /./);
+  const titleFrame = await pageEl.getAttribute('data-reader-frame');
+  expect(await transitionOf(pageEl)).toBe('0s');
+  // Read to me says the stop on screen: the title bar.
+  await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Page 1 · Episode 1');
+  // Jump cut: no moving layers at all.
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+
+  // Press 1: picture 1 — the page jumps to its frame and the counter moves.
+  await next.click();
+  await expect(covers).toHaveCount(2);
+  await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 1 of 2$/);
+  await expect(pageEl).not.toHaveAttribute('data-reader-frame', titleFrame);
+  expect(await transitionOf(pageEl)).toBe('0s');
+  expect(await pageEl.evaluate((el) => getComputedStyle(el).transform)).not.toBe('none');
+  await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Look, a map!');
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+
+  // Press 2: picture 2.
+  await next.click();
+  await expect(covers).toHaveCount(1);
+  await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 2 of 2$/);
+  await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Treasure! Let\'s go!');
+
+  // Press 3: the narration; nothing is left, so Next promises the next page.
+  await next.click();
+  await expect(covers).toHaveCount(0);
+  await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 2 of 2$/);
+  await expect(next).toHaveText('Next page ▶');
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });

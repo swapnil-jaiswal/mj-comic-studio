@@ -131,11 +131,14 @@ describe('reveal: the stop being read, and putting the place back', () => {
     // The whole page has no stop standing out.
     const wholeOne = createReveal({ host: document.createElement('div'), comic, page, whole: true });
     expect(wholeOne.frame()).toBeNull();
-    // And nor has a reader who asked for less motion, who is shown it whole.
+    // A reader who asked for less motion still reads panel by panel (Z1): the
+    // first stop stands out, exactly as for everyone else.
     const quiet = createReveal({
       host: document.createElement('div'), comic, page, reducedMotion: true,
     });
-    expect(quiet.frame()).toBeNull();
+    expect(quiet.frame()).toEqual(first);
+    expect(quiet.shown()).toBe(1);
+    expect(quiet.total()).toBe(4);
     r.destroy();
     wholeOne.destroy();
     quiet.destroy();

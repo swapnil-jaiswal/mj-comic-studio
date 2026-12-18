@@ -720,12 +720,12 @@ function openReader(editor) {
    *
    * The covers and the moving layer take the same slide and scale as the
    * picture, so they sit on it exactly as they did before the move. A child who
-   * asked for less motion is never moved: `frame()` answers null there, so the
-   * page is shown whole, exactly as it always was.
+   * asked for less motion is moved as a jump cut (Z1): the same framing, with
+   * no transition at all.
    * @param {{ glide?: boolean }} [opts] glide: false jumps, with no transition
    */
   function applyFrame(opts = {}) {
-    const glide = opts.glide !== false;
+    const glide = opts.glide !== false && !prefersReducedMotion(window);
     const rect = whole || !reveal || typeof reveal.frame !== 'function' ? null : reveal.frame();
     const move = rect
       ? frameMove(rect, editor.comic.page, pageBox(), {
@@ -762,7 +762,9 @@ function openReader(editor) {
    */
   function sharpen() {
     const finer = sharpness();
-    if (finer <= 1 || !reveal || prefersReducedMotion(window) || img.hasAttribute('data-reader-sharp')) return;
+    // A reduced-motion reader still gets a crisp panel: drawing the page finer
+    // is a still picture, not a move (Z1).
+    if (finer <= 1 || !reveal || img.hasAttribute('data-reader-sharp')) return;
     const mine = token;
     const at = index;
     const stale = () => closed || whole || mine !== token || img.hasAttribute('data-reader-sharp');

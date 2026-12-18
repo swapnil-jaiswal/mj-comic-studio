@@ -398,14 +398,27 @@ test('the page jumps for a child who asked for less motion, and glides for every
     });
     await expect(quietPage.locator('.page-thumb')).toHaveCount(1, { timeout: 20000 });
     const quietReader = await openReader(quietPage);
-    // The whole page, nothing moved, and no transition of any kind: a jump.
+    // Z1: panel by panel still steps through the panels, as jump cuts — the
+    // page is framed on the first panel, with no transition of any kind, and
+    // the second panel is still covered until Next.
+    await expect(quietReader.locator('.export-reader-page')).toHaveAttribute('data-reader-frame', /./, { timeout: 20000 });
     await expect(quietReader.locator('.export-reader-page')).toHaveAttribute('src', /^data:/, { timeout: 20000 });
     await quietPage.waitForTimeout(600);
     const still = await readPanel(quietPage);
-    expect(still.transform).toBe('none');
+    expect(still.frame).toEqual([30, 60, 1180, 500]);
+    expect(still.transform).not.toBe('none');
     expect(still.transition).toBe('0s');
-    // Every panel is on screen at once, as it always was for this reader.
+    await expect(quietReader.locator('[data-reveal-cover]')).toHaveCount(1);
+    await expect(quietReader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 1 of 2');
+    expect(await quietPage.evaluate(() => document.getAnimations().length)).toBe(0);
+    // One press: the next panel, at once and with no glide or fade.
+    await quietReader.getByRole('button', { name: 'Next panel ▶' }).click();
+    await expect(quietReader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
     await expect(quietReader.locator('[data-reveal-cover]')).toHaveCount(0);
+    const moved = await readPanel(quietPage);
+    expect(moved.frame).toEqual([30, 600, 1180, 500]);
+    expect(moved.transition).toBe('0s');
+    expect(await quietPage.evaluate(() => document.getAnimations().length)).toBe(0);
     expect(quietErrors).toEqual([]);
   } finally {
     await quietContext.close();
