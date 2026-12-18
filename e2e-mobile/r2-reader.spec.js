@@ -263,3 +263,55 @@ function flipbookComic() {
   const middle = flipbookAt({ x: 400, y: 800, w: 400, h: 300 }, 'p2');
   return comicFile([pageOf({ id: 'page_one', panels, objects: [near, middle] })], 'Cartoons');
 }
+
+test('4: only the active stop has a live ▶ Play cartoon, and it stays inside the crop', async ({ page }) => {
+  await openComic(page, flipbookComic(), 'cartoons.comic');
+  const reader = await openReader(page);
+  const counter = reader.locator('.export-reader-count');
+  const next = reader.locator('.export-reader-bar').getByRole('button', { name: NEXT_WORDS });
+  const back = reader.locator('.export-reader-bar').getByRole('button', { name: /^◀ Back$/ });
+  const buttons = reader.locator('.flipbook-read-play');
+  await expect(buttons).toHaveCount(2);
+  await expect(counter).toHaveText(/^Page 1 \/ 1 · Panel 1 of 2$/);
+  await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/);
+  await page.waitForTimeout(500);
+
+  // Panel 1 is the active stop: only its ▶ is shown and tabbable.
+  await expect(buttons.nth(0)).toBeVisible();
+  await expect(buttons.nth(1)).toBeHidden();
+  const secondInert = await buttons.nth(1).evaluate((el) => ({ hidden: el.hidden, tabIndex: el.tabIndex }));
+  expect(secondInert).toEqual({ hidden: true, tabIndex: -1 });
+
+  // Tabbing through the reader never lands on the covered panel's ▶.
+  await next.focus();
+  let landedOnHidden = false;
+  for (let step = 0; step < 8; step += 1) {
+    await page.keyboard.press('Tab');
+    const onHidden = await buttons.nth(1).evaluate((el) => document.activeElement === el);
+    if (onHidden) landedOnHidden = true;
+  }
+  expect(landedOnHidden).toBe(false);
+
+  // The active target's whole 44 px box is inside the crop window (nudged inward).
+  const playClip = await clipRectOf(page, '.flipbook-read-layer', false);
+  const box = await buttons.nth(0).boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.x).toBeGreaterThanOrEqual(playClip.rect.left - 0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(playClip.rect.right + 0.5);
+  expect(box.y).toBeGreaterThanOrEqual(playClip.rect.top - 0.5);
+  expect(box.y + box.height).toBeLessThanOrEqual(playClip.rect.bottom + 0.5);
+
+  // Next panel: panel 1's target goes, panel 2's arrives.
+  await next.click();
+  await expect(counter).toHaveText(/^Page 1 \/ 1 · Panel 2 of 2$/);
+  await expect(buttons.nth(0)).toBeHidden();
+  await expect(buttons.nth(1)).toBeVisible();
+
+  // A focused ▶ that hides hands focus to Next.
+  await buttons.nth(1).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(counter).toHaveText(/^Page 1 \/ 1 · Panel 1 of 2$/);
+  await expect(buttons.nth(1)).toBeHidden();
+  expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Next panel ▶');
+  await expect(back).toBeDisabled();
+});

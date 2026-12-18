@@ -18,7 +18,7 @@ import { openViewer } from '../flipbook/viewer.js';
 import { objectCentre } from '../flipbook/place.js';
 import { offerFile, isPhoneView } from '../../core/shareFile.js';
 import { mountMotion, pageHasMotion } from './motion/layer.js';
-import { createReveal, motionGroups, COVER_FADE_MS } from './motion/reveal.js';
+import { createReveal, motionGroups, revealPlan, stopOf, COVER_FADE_MS } from './motion/reveal.js';
 import { createReadAloud, pageWords, stopWords } from './readAloud.js';
 import { prefersReducedMotion, watchHidden } from './motion/presets.js';
 import {
@@ -723,6 +723,7 @@ function openReader(editor) {
     // (P4) goes with the move.
     stage.style.overflow = '';
     playLayer.style.transition = 'none';
+    playCrop = null;
     for (const node of [img, motionHost, revealHost, playLayer]) node.style.clipPath = '';
     img.removeAttribute('data-reader-frame');
     img.removeAttribute('data-reader-zoom');
@@ -767,15 +768,16 @@ function openReader(editor) {
     // The ▶ buttons' own crop window in the stage glides with them too.
     playLayer.style.transition = glide ? `clip-path ${COVER_FADE_MS}ms ease` : 'none';
     // The ▶ buttons follow their flipbooks but keep their own size: enlarged
-    // with the page they would hide the panel.
+    // with the page they would hide the panel. They are placed after the crop
+    // is known, so an edge target can be nudged inside it.
     framed = move;
-    placePlayButtons({ glide });
     // The stage is what the child sees: an enlarged page is clipped to it, so
     // no part of the picture can paint over the buttons or the counter.
     stage.style.overflow = 'hidden';
     // P4: the enlarged page is cropped to the stop's frame plus a small pad,
     // so the dark stage shows all round the panel, not the white page margin.
     cropToFrame(rect, box, move);
+    placePlayButtons({ glide });
     img.setAttribute('data-reader-frame', [rect.x, rect.y, rect.w, rect.h].map((n) => Number(n).toFixed(2)).join(','));
     img.setAttribute('data-reader-zoom', move.scale.toFixed(4));
   }
@@ -819,6 +821,8 @@ function openReader(editor) {
     const pr = Math.max(0, stage.clientWidth - (sx + sw + FRAME_CROP_PAD));
     const pb = Math.max(0, stage.clientHeight - (sy + sh + FRAME_CROP_PAD));
     playLayer.style.clipPath = `inset(${pt.toFixed(2)}px ${pr.toFixed(2)}px ${pb.toFixed(2)}px ${pl.toFixed(2)}px)`;
+    // The same window in the stage, so a ▶ button can stay wholly inside it.
+    playCrop = { left: pl, top: pt, right: stage.clientWidth - pr, bottom: stage.clientHeight - pb };
   }
 
   /**
@@ -1380,10 +1384,12 @@ function openReader(editor) {
   const playLayer = el('div', 'flipbook-read-layer');
   playLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
   stage.append(playLayer);
-  /** @type {Array<{ button: HTMLButtonElement, object: object }>} */
+  /** @type {Array<{ button: HTMLButtonElement, object: object, stop: number }>} */
   let playButtons = [];
   /** The page's move now (frameMove), or null while the whole page shows. */
   let framed = null;
+  /** The ▶ layer's crop window in the stage, or null while the whole page shows. */
+  let playCrop = null;
 
   /** Put every button over the real middle of its flipbook, on the picture's shown size. */
   function placePlayButtons({ glide = false } = {}) {
@@ -1391,11 +1397,31 @@ function openReader(editor) {
     const move = framed || { x: 0, y: 0, scale: 1 };
     const box = pageBox();
     const pageSize = editor.comic.page;
-    for (const { button, object } of playButtons) {
+    // Panel by panel, only the stop being read has live ▶ buttons: the covered
+    // panels' cartoons are out of the crop and out of the tab order (M2).
+    const active = whole || !reveal || reveal.isWhole() ? Infinity : reveal.shown() - 1;
+    for (const entry of playButtons) {
+      const { button, object } = entry;
+      const show = entry.stop === active || active === Infinity;
+      // A button the keyboard was on that just hid hands focus to Next.
+      if (!show && document.activeElement === button && !nextBtn.hidden && !nextBtn.disabled) nextBtn.focus();
+      button.hidden = !show;
+      button.tabIndex = show ? 0 : -1;
       // A turned box turns about its top-left corner, so its middle has moved.
       const centre = objectCentre(object);
-      const cx = box.left + move.x + (centre.x / pageSize.width) * box.width * move.scale;
-      const cy = box.top + move.y + (centre.y / pageSize.height) * box.height * move.scale;
+      let cx = box.left + move.x + (centre.x / pageSize.width) * box.width * move.scale;
+      let cy = box.top + move.y + (centre.y / pageSize.height) * box.height * move.scale;
+      if (show && playCrop) {
+        // Keep the whole 44 px button inside the crop window: nudged inward,
+        // never cut by the frame's edge.
+        const hw = (button.offsetWidth || 88) / 2;
+        const hh = (button.offsetHeight || 44) / 2;
+        const fit = (value, low, high, half) => (high - low >= half * 2
+          ? Math.max(low + half, Math.min(high - half, value))
+          : (low + high) / 2);
+        cx = fit(cx, playCrop.left, playCrop.right, hw);
+        cy = fit(cy, playCrop.top, playCrop.bottom, hh);
+      }
       button.style.transition = glide ? `left ${COVER_FADE_MS}ms ease, top ${COVER_FADE_MS}ms ease` : 'none';
       button.style.left = `${Math.round(cx)}px`;
       button.style.top = `${Math.round(cy)}px`;
@@ -1406,12 +1432,21 @@ function openReader(editor) {
   function clearPlayButtons() {
     playLayer.textContent = '';
     playButtons = [];
+    playCrop = null;
   }
 
   /** @param {object | undefined} page */
   function buildPlayButtons(page) {
     clearPlayButtons();
     if (!page || !Array.isArray(page.objects)) return;
+    // Which reading stop each cartoon belongs to, so a covered panel's button
+    // can wait with the panel it is drawn in.
+    let plan = null;
+    try {
+      plan = revealPlan(editor.comic, page);
+    } catch (e) {
+      console.error(e);
+    }
     for (const object of page.objects) {
       if (!object || object.type !== 'flipbook') continue;
       const b = makeButton('▶ Play cartoon', 'flipbook-read-play');
@@ -1428,7 +1463,8 @@ function openReader(editor) {
         openViewer(object, { title: editor.comic.title, editor });
       });
       playLayer.append(b);
-      playButtons.push({ button: b, object });
+      const stop = plan ? stopOf(editor.comic, page, object, plan) : 0;
+      playButtons.push({ button: b, object, stop });
     }
     placePlayButtons();
   }
