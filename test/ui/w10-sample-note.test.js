@@ -231,7 +231,7 @@ describe('the note on a phone', () => {
     expect(document.body.classList.contains('shell-note-above')).toBe(true);
   });
 
-  it('keeps the page row steady while the note steps aside behind a tool panel', () => {
+  it('gives the page its row back while the note steps aside behind a tool panel', () => {
     const { hint, element } = build();
     const note = element.querySelector('[data-shell-note]');
     element.getBoundingClientRect = () => box(0, 48, 390, 740);
@@ -245,10 +245,10 @@ describe('the note on a phone', () => {
 
     hint.refresh();
     expect(note.classList.contains('is-away')).toBe(true);
-    // The row above the page is kept while the note is only stepped aside, so
-    // the page does not jump when the panel opens or closes (Opus LOW).
-    expect(document.body.classList.contains('shell-note-above')).toBe(true);
-    expect(document.documentElement.style.getPropertyValue('--shell-note-space')).toBe('134px');
+    // While the note is away the page has its row back: a phone held sideways
+    // needs every pixel of height for the page (e2e-mobile mob-shell 844x390).
+    expect(document.body.classList.contains('shell-note-above')).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--shell-note-space')).toBe('');
 
     panel.remove();
     hint.refresh();

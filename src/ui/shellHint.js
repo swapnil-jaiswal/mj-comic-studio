@@ -314,10 +314,10 @@ export function setupShellHint(editor, {
     const covered = Boolean(cover);
     if (note.classList.contains('is-away') !== covered) note.classList.toggle('is-away', covered);
     if (covered && note.contains(document.activeElement)) moveFocusAway(cover);
-    // On a phone the note sits above the page, not over its top edge. The row
-    // stays reserved while the note is only stepped aside for a panel, so the
-    // page does not jump when the panel opens or closes.
-    reserveNoteRow(!note.hidden);
+    // On a phone the note sits above the page, not over its top edge. While it
+    // is stepped aside the page gets its row back: on a phone held sideways
+    // every pixel of height is the page's.
+    reserveNoteRow(!note.hidden && !covered);
     // A page the child has coloured with a panel colour is not blank any more:
     // the steps go to the bottom of the stage, off the page, so a click aimed
     // at the page cannot land on one (review 20).
