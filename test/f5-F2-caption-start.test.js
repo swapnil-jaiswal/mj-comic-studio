@@ -339,6 +339,20 @@ describe('F2: a new caption goes at the emptiest spot, top area first', () => {
     expect(second.y + second.h).toBeLessThanOrEqual(panel.y + panel.h - 24);
   });
 
+  it('a panel mostly (not wholly) full of words: the second new caption still never sits on the first', () => {
+    const panel = { id: 'panel_a', x: 40, y: 40, w: 1160, h: 600 };
+    // 87% of the panel; the strip left beside it is narrower than a caption.
+    const most = caption(panel.x + 150, panel.y, { w: panel.w - 150, h: panel.h, panelId: 'panel_a', text: 'Most of it' });
+    const { page, editor } = panelOn(panel, [most]);
+
+    registry.get('caption').activate(editor);
+    const made = addedCaption(page);
+    registry.get('caption').activate(editor);
+    const second = addedCaption(page);
+    expect(second.id).not.toBe(made.id);
+    expect(overlaps(second, made), 'the second new caption never overlaps the first').toBe(false);
+  });
+
   it('leaves every existing object exactly as it was', () => {
     const comic = sampleComic();
     const page = comic.pages[0];

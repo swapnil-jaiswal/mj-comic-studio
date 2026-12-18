@@ -598,6 +598,10 @@ function createUI(editor) {
   let kitPictureRequest = 0;
   /** Chosen pictures being written right now, by their normalized hash. */
   const kitStoring = new Map();
+  /** The guarded cleanups still running (releaseChosen): a new picture waits
+   *  for them before asking whether its bytes are already stored, so a
+   *  cleanup never takes away bytes a newer pick is counting on. */
+  let kitReleasing = Promise.resolve();
   /** True from the press until the pages are made: one press is one undo step. */
   let kitBusy = false;
   /**
@@ -953,7 +957,7 @@ function createUI(editor) {
     const comic = kitChosenComic || editor.comic;
     kitChosen = new Set();
     kitChosenComic = null;
-    freeCrops(editor, left, comic).catch((error) => {
+    kitReleasing = kitReleasing.then(() => freeCrops(editor, left, comic)).catch((error) => {
       console.warn('A picture chosen for the 4-page adventure could not be removed:', error);
     });
   }
@@ -1011,6 +1015,10 @@ function createUI(editor) {
     let entry;
     try {
       const blobHash = await hashBlob(blob);
+      if (!stillWanted()) return;
+      // A cleanup from an earlier opening may still be taking these very bytes
+      // away: wait for it, so "already stored" is the truth after it.
+      await kitReleasing;
       if (!stillWanted()) return;
       const known = await storedBefore(editor.assets, blob);
       if (!stillWanted()) return;

@@ -489,7 +489,11 @@ registry.register({
     }
     const w = Math.min(box.w, roomW);
     const h = Math.min(box.h, roomH);
-    const spot = emptiestSpot(frame, w, h, objects, margin)
+    // Clear of words with air round them first; then touching words but never
+    // over them (still keeping off characters where it can); only then the
+    // middle of a panel that has no word-free room at all.
+    const spot = emptiestSpot(frame, w, h, objects, margin, CAPTION_START_GAP)
+      || emptiestSpot(frame, w, h, objects, margin, 0)
       || middleSpot(frame, w, h, objects, margin);
     addAndSelect(editor, createObject('caption', {
       text: CAPTION_START_TEXT,
@@ -935,9 +939,11 @@ function clamp(value, lo, hi) {
  * @param {number} w @param {number} h the caption's box
  * @param {object[]} objects everything on the page
  * @param {number} margin the air kept between the caption and the panel's edge
+ * @param {number} gap the air kept round every word (CAPTION_START_GAP, or 0
+ *   for a second try that may touch words but still never covers one)
  * @returns {{ x: number, y: number } | null} null when no spot is clear of words
  */
-function emptiestSpot(frame, w, h, objects, margin) {
+function emptiestSpot(frame, w, h, objects, margin, gap = CAPTION_START_GAP) {
   const left = Math.ceil(frame.x + margin);
   const top = Math.ceil(frame.y + margin);
   const right = Math.floor(frame.x + frame.w - margin - w);
@@ -952,10 +958,10 @@ function emptiestSpot(frame, w, h, objects, margin) {
     const words = WORD_TYPES.includes(object.type);
     const box = words
       ? {
-        x: rect.x - CAPTION_START_GAP,
-        y: rect.y - CAPTION_START_GAP,
-        w: rect.w + CAPTION_START_GAP * 2,
-        h: rect.h + CAPTION_START_GAP * 2,
+        x: rect.x - gap,
+        y: rect.y - gap,
+        w: rect.w + gap * 2,
+        h: rect.h + gap * 2,
       }
       : rect;
     if (overlapArea(box, frame) === 0) continue;
@@ -1010,10 +1016,11 @@ function emptiestSpot(frame, w, h, objects, margin) {
  * outward, closest first, until it finds a spot inside the panel whose whole
  * rectangle shares no pixel with the other words.
  *
- * A word that covers (almost) the whole panel is the wall of words that made
+ * A word that covers half the panel or more is the wall of words that made
  * the panel full: nothing can keep clear of it, so it is set aside and the
- * other words are kept clear of instead. Two captions put in a full panel
- * therefore never sit on each other.
+ * other words are kept clear of instead. When even that leaves no clear spot,
+ * the spot covering least of them wins, so two captions put in a full panel
+ * never sit squarely on each other.
  * @param {{ x: number, y: number, w: number, h: number }} frame
  * @param {number} w @param {number} h
  * @param {object[]} objects
@@ -1028,56 +1035,55 @@ function middleSpot(frame, w, h, objects, margin) {
   const cx = clamp(Math.round(frame.x + (frame.w - w) / 2), left, right);
   const cy = clamp(Math.round(frame.y + (frame.h - h) / 2), top, bottom);
   const list = (objects || []).filter((o) => o && typeof o === 'object');
-  const captions = list.filter((o) => o.type === 'caption');
   const frameArea = Math.max(1, frame.w * frame.h);
+  // A word covering half the panel or more is the wall that left no room
+  // (a panel reaches this point only when no spot is free of words at all).
   const walls = (o) => {
     const rect = rectOf(o);
-    return !rect || overlapArea(rect, frame) >= frameArea * 0.9;
+    return !rect || overlapArea(rect, frame) >= frameArea * 0.5;
   };
   const keep = list.filter((o) => WORD_TYPES.includes(o.type) && !walls(o))
     .map(rectOf).filter(Boolean);
   const step = 10;
   const rings = Math.max(1, Math.ceil(Math.max(right - left, bottom - top) / step));
-  /** The nearest spot (centre first) sharing no pixel with the kept words. */
-  const search = (gap) => {
-    const around = keep.map((r) => ({ x: r.x - gap, y: r.y - gap, w: r.w + gap * 2, h: r.h + gap * 2 }));
-    const free = (x, y) => {
-      const box = { x, y, w, h };
-      return around.every((r) => overlapArea(box, r) === 0);
-    };
-    if (free(cx, cy)) return { x: cx, y: cy };
+  /** Every spot in the panel, the middle first, then ring by ring outward
+   *  (only each ring's edge, so a big panel stays quick). */
+  function* spots() {
+    yield { x: cx, y: cy };
     for (let ring = 1; ring <= rings; ring += 1) {
-      for (let dy = -ring; dy <= ring; dy += 1) {
-        for (let dx = -ring; dx <= ring; dx += 1) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+      for (let d = -ring; d <= ring; d += 1) {
+        const edge = [[d, -ring], [d, ring]];
+        if (Math.abs(d) !== ring) edge.push([-ring, d], [ring, d]);
+        for (const [dx, dy] of edge) {
           const x = cx + dx * step;
           const y = cy + dy * step;
-          if (x < left || x > right || y < top || y > bottom) continue;
-          if (free(x, y)) return { x, y };
+          if (x >= left && x <= right && y >= top && y <= bottom) yield { x, y };
         }
       }
     }
-    return null;
+  }
+  /** How much of the kept words (with `gap` of air) a box at a spot covers. */
+  const covered = (spot, gap) => {
+    const box = { x: spot.x, y: spot.y, w, h };
+    let sum = 0;
+    for (const r of keep) sum += overlapArea(box, { x: r.x - gap, y: r.y - gap, w: r.w + gap * 2, h: r.h + gap * 2 });
+    return sum;
   };
-  const clear = search(CAPTION_START_GAP) || search(0);
-  if (clear) return clear;
-  // No spot shares no pixel with the other words: move a little along instead
-  // of stacking exactly, as before.
-  const taken = (x, y) => captions.some((o) => Math.abs((Number(o.x) || 0) - x) < 2
-    && Math.abs((Number(o.y) || 0) - y) < 2);
-  if (!taken(cx, cy)) return { x: cx, y: cy };
-  for (let ring = 1; ring <= rings; ring += 1) {
-    for (let dy = -ring; dy <= ring; dy += 1) {
-      for (let dx = -ring; dx <= ring; dx += 1) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const x = cx + dx * step;
-        const y = cy + dy * step;
-        if (x < left || x > right || y < top || y > bottom) continue;
-        if (!taken(x, y)) return { x, y };
-      }
+  for (const gap of [CAPTION_START_GAP, 0]) {
+    for (const spot of spots()) if (covered(spot, gap) === 0) return spot;
+  }
+  // No spot is clear of the other words: the one that covers least of them,
+  // so a second caption in a full panel never sits squarely on the first.
+  let best = { x: cx, y: cy };
+  let least = Infinity;
+  for (const spot of spots()) {
+    const area = covered(spot, 0);
+    if (area < least) {
+      least = area;
+      best = spot;
     }
   }
-  return { x: cx, y: cy };
+  return best;
 }
 
 /** Is the page on screen the comic's first page (the only one with a cover)? */
