@@ -50,11 +50,10 @@
      adder's own left margin would inset it inside its new row instead. */
   #pages.pages .pages-pinned .page-add { margin-left: 0; }
 
-  /* N1: a stable slot for the app's message line, to the left of the pinned
-     buttons. It is always the same width (set by src/canvas/pageStrip.js to
-     the message line's own widest size), so the buttons never move when a
-     note shows or clears, and the note sits in the slot instead of over the
-     buttons or the page pictures. Closed (hidden) when there is no room. */
+  /* N1: the message line's slot, to the left of the pinned buttons. It only
+     opens while a note is showing (Opus MEDIUM 5), and only as wide as the
+     strip can spare beside the buttons, so the buttons never move when a note
+     shows or clears and the pictures keep the full row when there is none. */
   #pages.pages .pages-note-slot {
     flex: none;
     width: var(--w2-R2-slot, 0px);
@@ -70,6 +69,7 @@
   body:not(.drawing-on) #status {
     right: var(--w2-R2-note-right, 0.5rem);
     bottom: var(--w2-R2-note-bottom, 0.5rem);
+    max-width: min(var(--w2-R2-note-max, 26rem), 60vw);
   }
 
   /* DeepSeek N1: a disabled Move keeps its arrow and word readable in ink.

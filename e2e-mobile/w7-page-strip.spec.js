@@ -133,15 +133,15 @@ test.describe('W7 on the laptop strip (1366x768)', () => {
     }
   });
 
-  test('N1: the buttons never move when the message line shows and clears', async ({ page }) => {
+  test('N1: the buttons never move when the message line shows and clears; the slot opens only while a note shows', async ({ page }) => {
     await ready(page);
     const before = await places(page);
-    // The stable slot stands between the pictures and the buttons.
-    expect(before.slot, 'the laptop strip has a note slot').not.toBeNull();
-    expect(before.slot.hidden, 'the slot is reserved even with no note').toBe(false);
-    expect(before.slot.width, 'the slot is reserved at the note\'s widest size').toBeGreaterThanOrEqual(400);
-    expect(before.scroller.right).toBeLessThanOrEqual(before.slot.left + 0.5);
-    expect(before.slot.right).toBeLessThanOrEqual(before.pinned.left + 0.5);
+    // Opus MEDIUM 5: with no note on screen the slot takes no room at all, so
+    // the pictures have the whole strip; the buttons are pinned at the right.
+    expect(before.slot, 'the laptop strip has a note slot element').not.toBeNull();
+    expect(before.slot.hidden, 'no note: the slot does not take room').toBe(true);
+    expect(before.slot.width).toBe(0);
+    expect(before.scroller.right).toBeLessThanOrEqual(before.pinned.left + 0.5);
 
     // A long sticky note, like a refused save.
     await page.evaluate(() => document.dispatchEvent(new CustomEvent('app-message', {
@@ -152,6 +152,18 @@ test.describe('W7 on the laptop strip (1366x768)', () => {
     // Give the strip a beat to settle (MutationObserver / ResizeObserver).
     await page.waitForTimeout(100);
     const after = await places(page);
+
+    // The slot opens in the row, up to the note's widest size (26rem = 416 px)
+    // and never wider than the strip can spare beside the buttons.
+    expect(after.slot.hidden, 'a note is showing: the slot opens').toBe(false);
+    expect(after.slot.width, 'the slot fits the note').toBeGreaterThanOrEqual(400);
+    expect(after.slot.width).toBeLessThanOrEqual(416.5);
+    expect(after.scroller.right).toBeLessThanOrEqual(after.slot.left + 0.5);
+    expect(after.slot.right).toBeLessThanOrEqual(after.pinned.left + 0.5);
+    // The pictures still keep their room beside the note (two pictures' worth).
+    expect(after.scroller.width, 'two page pictures still fit beside the note').toBeGreaterThanOrEqual(180);
+    // The note taking room shrinks the scrolling row, not the buttons.
+    expect(before.scroller.width, 'with no note the pictures have more room').toBeGreaterThan(after.scroller.width + 100);
 
     // Every button is exactly where it was before the note appeared.
     expect(after.actions.map((a) => [round(a.left), round(a.top), round(a.width), round(a.height)]))
@@ -175,12 +187,16 @@ test.describe('W7 on the laptop strip (1366x768)', () => {
       expect(overlaps(thumb, note), 'no page picture is covered by the note').toBe(false);
     }
 
-    // Clearing the note leaves the buttons exactly where they were too.
+    // Clearing the note leaves the buttons exactly where they were too, and
+    // closes the slot again so the pictures get their room back.
     await page.locator('#status').getByRole('button', { name: 'Hide this message' }).click();
     await expect(page.locator('#status')).toBeHidden();
     await page.waitForTimeout(100);
     const cleared = await places(page);
     expect(cleared.status).toBeNull();
+    expect(cleared.slot.hidden, 'no note: the slot closes again').toBe(true);
+    expect(cleared.slot.width).toBe(0);
+    expect(round(cleared.scroller.width)).toBe(round(before.scroller.width));
     expect(cleared.actions.map((a) => [round(a.left), round(a.top), round(a.width), round(a.height)]))
       .toEqual(before.actions.map((a) => [round(a.left), round(a.top), round(a.width), round(a.height)]));
   });

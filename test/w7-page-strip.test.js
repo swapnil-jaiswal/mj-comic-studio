@@ -81,6 +81,33 @@ describe('the laptop strip keeps a stable slot for the message line (N1)', () =>
     expect(el.style.getPropertyValue('--w2-R2-slot')).toBe('0px');
   });
 
+  it('opens the slot only while a note shows, and never wider than the strip can spare (Opus MEDIUM 5)', () => {
+    const { el, strip } = build(false);
+    const line = document.getElementById('status');
+    const slot = el.querySelector('.pages-note-slot');
+    el.getBoundingClientRect = () => ({ left: 0, top: 656, right: 1366, bottom: 768, width: 1366, height: 112 });
+    el.querySelector('.pages-pinned').getBoundingClientRect = () => ({ left: 688, top: 666, right: 1358, bottom: 760, width: 670, height: 94 });
+    // No note: the slot takes no room (the pictures have the whole row).
+    strip.placeNote();
+    expect(slot.hidden, 'no note: slot closed').toBe(true);
+    expect(el.style.getPropertyValue('--w2-R2-slot')).toBe('0px');
+    expect(line.style.getPropertyValue('--w2-R2-note-max')).toBe('');
+    // A note shows: the slot opens at the note's widest size (26rem = 416 px).
+    line.hidden = false;
+    line.textContent = 'Your comic could not be saved in this browser.';
+    strip.placeNote();
+    expect(slot.hidden, 'a note shows: slot open').toBe(false);
+    expect(el.style.getPropertyValue('--w2-R2-slot')).toBe('416px');
+    expect(line.style.getPropertyValue('--w2-R2-note-max')).toBe('416px');
+    // A narrower laptop window: the slot takes only what the strip can spare
+    // (1280 - 32 - 670 buttons - 190 for two pictures = 388 px).
+    el.getBoundingClientRect = () => ({ left: 0, top: 656, right: 1280, bottom: 768, width: 1280, height: 112 });
+    strip.placeNote();
+    expect(slot.hidden).toBe(false);
+    expect(el.style.getPropertyValue('--w2-R2-slot')).toBe('388px');
+    expect(line.style.getPropertyValue('--w2-R2-note-max')).toBe('388px');
+  });
+
   it('keeps the slot over a rebuild of the strip, and the buttons keep their words', () => {
     const { el, editor, strip } = build(false);
     editor.setCurrentPage(editor.comic.pages[1].id);

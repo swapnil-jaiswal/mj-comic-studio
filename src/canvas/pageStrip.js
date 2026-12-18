@@ -198,16 +198,19 @@ export class PageStrip {
    * a sticky message would cover the buttons exactly when a child most wants
    * them. Before N1 the room it needed was taken off the pinned buttons, so the
    * buttons jumped left whenever a note showed and back when it cleared. Now a
-   * stable slot is kept ready to the left of the buttons (`.pages-note-slot`),
-   * always the same width, and the message line is placed in it: the buttons
-   * never move, and the note never covers the buttons or the page pictures
-   * (src/ui/w2-R2.css). The slot is the message line's own widest size
-   * (src/ui/app.css: `.status` max-width 26rem), in the root font size.
+   * a stable slot to the left of the buttons (`.pages-note-slot`) opens while a
+   * note is showing (never wider than the strip can spare beside the buttons),
+   * and the message line is placed in it: the buttons never move, and the note
+   * never covers the buttons or the page pictures (src/ui/w2-R2.css). With no
+   * note the slot takes no room, so the pictures keep the whole row. The slot
+   * is at most the message line's own widest size (src/ui/app.css: `.status`
+   * max-width 26rem), in the root font size.
    *
-   * On a narrow laptop-style window (a tablet) there is no room for both the
-   * slot and two page pictures, so the slot stays closed and the message sits
-   * where app.css puts it, as it always did. While the strip is not on screen
-   * (drawing, the reader) the message line is left alone too.
+   * On a narrow laptop-style window (a tablet) there is no room for the slot in
+   * the row, so the slot stays closed and the message line is placed just above
+   * the strip (--w2-R2-note-bottom), clear of the buttons and pictures. While
+   * the strip is not on screen (drawing, the reader) the message line is left
+   * alone too.
    */
   watchStatusLine() {
     if (this.statusWatched) return;
@@ -230,21 +233,33 @@ export class PageStrip {
       const buttons = pinned ? pinned.getBoundingClientRect().width : 0;
       const rem = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
       const gap = Math.round(0.5 * rem);
-      // The message line's own widest size (app.css `.status`: 26rem).
-      const slot = Math.round(26 * rem);
-      // The strip's side padding is the same 0.5rem as the gaps.
-      const rest = strip.width - 2 * gap - slot - buttons - 2 * gap;
-      const showSlot = rest >= TWO_PAGES;
+      // The message line's own widest size (app.css `.status`: 26rem), and the
+      // narrowest slot worth opening in the row.
+      const widest = Math.round(26 * rem);
+      const narrowest = Math.round(20 * rem);
+      // What the strip can spare beside the pinned buttons while two page
+      // pictures still fit (Opus MEDIUM 5): the slot never takes more than that,
+      // and it only opens while a note is actually showing, so with no note the
+      // pictures have the whole row and the pinned buttons stay where they are.
+      const spare = strip.width - 2 * gap - buttons - 2 * gap - TWO_PAGES;
+      const slot = Math.min(widest, spare);
+      const lineShowing = !line.hidden && String(line.textContent || '').trim() !== '';
+      const showSlot = lineShowing && slot >= narrowest;
       this.el.style.setProperty('--w2-R2-slot', showSlot ? `${slot}px` : '0px');
       slotEl.hidden = !showSlot;
       if (!showSlot) {
+        line.style.removeProperty('--w2-R2-note-max');
         // No room for the slot in the row (a tablet, or a phone turned into a
         // laptop window): the note sits just above the strip, the same look,
         // clear of the pinned buttons and the page pictures (Sol M6).
         line.style.setProperty('--w2-R2-note-right', '0.5rem');
-        const viewHeight = window.innerHeight || root.clientHeight || 0;
-        const above = Math.max(0, Math.round(viewHeight - strip.top + gap));
-        line.style.setProperty('--w2-R2-note-bottom', `${above}px`);
+        if (lineShowing) {
+          const viewHeight = window.innerHeight || root.clientHeight || 0;
+          const above = Math.max(0, Math.round(viewHeight - strip.top + gap));
+          line.style.setProperty('--w2-R2-note-bottom', `${above}px`);
+        } else {
+          line.style.removeProperty('--w2-R2-note-bottom');
+        }
         return;
       }
       // (The place is set on the message line itself, never on <html>: the
@@ -255,6 +270,7 @@ export class PageStrip {
       const viewport = root.clientWidth || window.innerWidth;
       const right = Math.max(0, Math.round(viewport - box.right));
       line.style.setProperty('--w2-R2-note-right', `${right}px`);
+      line.style.setProperty('--w2-R2-note-max', `${slot}px`);
       line.style.removeProperty('--w2-R2-note-bottom');
     };
     this.placeNote = place;
