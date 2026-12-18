@@ -1,0 +1,12 @@
+/* Piece F6: nothing in the laptop's top bar moves.
+   The row of buttons keeps room for ✏️ Edit words at all times (src/ui/
+   editWords.js greys it out when nothing with words is chosen, instead of
+   hiding it), and the Saved line keeps one fixed room, so choosing a caption
+   or the save state turning "Saving…" into "Saved ✓" pushes no button.
+   Only the laptop's own top bar has that room (the same 1200 px line app.css
+   uses for its tight buttons): a phone has its own top bar in
+   ui/mobile-shell.css, and a narrower or touch-screen window keeps the old
+   hidden/shown button, so nothing there gets a taller bar. */
+@media (min-width: 1200px) {
+  .topbar .saved { flex: none; width: 5em; white-space: nowrap; }
+}

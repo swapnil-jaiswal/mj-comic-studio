@@ -8,6 +8,28 @@ import { LIMITS } from '../format/comic.js';
 // Importing this also starts the phone keyboard watcher (it also loads
 // ui/mobile-dialogs.css), so every dialog is fitted, not only this one.
 import { isPhoneOrTouch, revealField } from './keyboard.js';
+// The top bar's fixed widths (piece F6): on the laptop the Edit words button
+// always holds its place, and the Saved line keeps one room for all its words.
+import './f5-F6.css';
+
+/** Said on the disabled ✏️ Edit words button, so a child knows what to pick. */
+const NO_WORDS_TITLE = 'Choose a bubble or caption first';
+/** The laptop top bar's own width (app.css gives its buttons their tight look
+ *  from this same line); below it there is no room to keep the button in view. */
+const LAPTOP_TOP_BAR = '(min-width: 1200px)';
+
+/**
+ * Is the laptop's own top bar on screen? A phone has its own bar, and a
+ * narrower or touch-screen window keeps the old show-when-there-are-words way.
+ * @returns {boolean}
+ */
+function hasLaptopTopBar() {
+  try {
+    return typeof window.matchMedia === 'function' && window.matchMedia(LAPTOP_TOP_BAR).matches === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * @param {import('../core/editor.js').Editor} editor
@@ -25,11 +47,32 @@ export function setupEditWords(editor, button, dialog) {
     const object = editor.currentPage.objects.find((o) => o.id === ids[0]);
     return object && typeof object.text === 'string' ? object : null;
   };
-  const refresh = () => { button.hidden = !selectedText(); };
+  // On the laptop the button never leaves the top bar (piece F6): with nothing
+  // to edit it stays in its place, greyed out, with a tooltip saying what to
+  // pick first. Choosing something or saving then changes no button's place.
+  // Everywhere else (a phone's own bar, or a window too narrow for the laptop's
+  // row) the button keeps its old show-when-there-are-words way, and the phone
+  // shell follows its `hidden` (ui/mobileShell.js).
+  const refresh = () => {
+    const chosen = Boolean(selectedText());
+    if (!hasLaptopTopBar()) {
+      button.hidden = !chosen;
+      button.disabled = false;
+      button.removeAttribute('title');
+      return;
+    }
+    button.hidden = false;
+    button.disabled = !chosen;
+    if (chosen) button.removeAttribute('title');
+    else button.title = NO_WORDS_TITLE;
+  };
   editor.on('selection', refresh);
   editor.on('page', refresh);
   editor.on('change', refresh);
   refresh();
+  // A laptop window made narrower (or a phone-sized window) changes the top
+  // bar: the button must change the same way the bar does.
+  window.addEventListener('resize', refresh);
 
   const open = () => {
     const object = selectedText();
