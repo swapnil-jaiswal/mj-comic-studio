@@ -312,25 +312,39 @@ export function panelAround(object, panels) {
   return bestPanel(object, panels);
 }
 
+/** How far a picture may be nudged off a panel frame and still be its background. */
+const BACKGROUND_SLOP = 2;
+
 /**
  * Is this picture a Background: a picture painted over a whole panel, its box
- * exactly the panel's frame? That is what a background is in a comic (the same
- * test the 4-page adventure kit uses). Such a picture is sheet-sized and never
- * offered ➕ Bigger or ➖ Smaller; one placed as an Object or a Character is.
+ * the panel's frame? The same rule the renderer's backgroundFrame uses: an
+ * unturned picture matching one effective panel frame (with 2 units of slack,
+ * so a background nudged by the arrow keys is still that panel's background),
+ * and not saved as belonging to a different panel. A picture placed as an
+ * Object or a Character elsewhere is not a Background and can be sized.
  * @param {object} object
- * @param {{ x: number, y: number, w: number, h: number }[]} panels
+ * @param {{ id?: string | null, x: number, y: number, w: number, h: number }[]} panels
  * @returns {boolean}
  */
 export function isBackgroundPicture(object, panels) {
   if (!object || object.type !== 'image' || !Array.isArray(panels)) return false;
+  const rotation = Number(object.rotation);
+  if (Number.isFinite(rotation) && rotation % 360 !== 0) return false;
   const x = Number(object.x);
   const y = Number(object.y);
   const w = Number(object.w);
   const h = Number(object.h);
   if (![x, y, w, h].every(Number.isFinite)) return false;
-  return panels.some((frame) => frame
-    && Math.abs(Number(frame.x) - x) <= 1 && Math.abs(Number(frame.y) - y) <= 1
-    && Math.abs(Number(frame.w) - w) <= 1 && Math.abs(Number(frame.h) - h) <= 1);
+  const frame = panels.find((one) => one
+    && Math.abs(Number(one.x) - x) <= BACKGROUND_SLOP
+    && Math.abs(Number(one.y) - y) <= BACKGROUND_SLOP
+    && Math.abs(Number(one.w) - w) <= BACKGROUND_SLOP
+    && Math.abs(Number(one.h) - h) <= BACKGROUND_SLOP);
+  if (!frame) return false;
+  // The same saved-panel check backgroundFrame makes: a picture told it belongs
+  // to another panel is not this panel's background.
+  if (typeof object.panelId === 'string' && frame.id && frame.id !== object.panelId) return false;
+  return true;
 }
 
 /**
