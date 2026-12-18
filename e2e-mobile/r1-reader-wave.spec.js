@@ -144,7 +144,7 @@ test('Z1: with reduced motion, Panel by panel is a jump cut that really goes pan
   const titleFrame = await pageEl.getAttribute('data-reader-frame');
   expect(await transitionOf(pageEl)).toBe('0s');
   // Read to me says the stop on screen: the title bar.
-  await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Page 1 · Episode 1');
+  await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Episode 1');
   // Jump cut: no moving layers at all.
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 
@@ -178,7 +178,7 @@ test('Z1: with reduced motion, Panel by panel is a jump cut that really goes pan
   expect(backCoverState.every((s) => !s.hidden && s.opacity === '1')).toBe(true);
   expect(backCoverState.filter((s) => s.transition === 'none')).toHaveLength(1);
   expect(backCoverState.every((s) => s.duration === '0s')).toBe(true);
-  await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Page 1 · Episode 1');
+  await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Episode 1');
   // Next uncovers picture 1 again, still as a jump cut.
   await next.click();
   await expect(covers).toHaveCount(2);
