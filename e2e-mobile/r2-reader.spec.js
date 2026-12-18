@@ -379,6 +379,28 @@ test('5b: Back opens the page before panel by panel with all panels showing, so 
   expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Next panel ▶');
 });
 
+test('5d: with the keyboard, Back onto the page before keeps focus on Back, so Enter again goes back', async ({ page }) => {
+  await openComic(page, twoPages(), 'two-pages.comic', 2);
+  const reader = await openReader(page);
+  const counter = reader.locator('.export-reader-count');
+  const next = reader.locator('.export-reader-bar').getByRole('button', { name: NEXT_WORDS });
+  const back = reader.locator('.export-reader-bar').getByRole('button', { name: /^◀ Back$/ });
+
+  await next.click();
+  await next.click();
+  await expect(counter).toHaveText(/^Page 2 \/ 2 · Panel 1 of 2$/);
+  await page.waitForTimeout(400);
+
+  // Enter on Back turns to page 1 (all panels showing); focus stays on Back.
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(counter).toHaveText(/^Page 1 \/ 2 · Panel 2 of 2$/);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('◀ Back');
+  // Enter again goes back one more stop, never forward to page 2.
+  await page.keyboard.press('Enter');
+  await expect(counter).toHaveText(/^Page 1 \/ 2 · Panel 1 of 2$/);
+});
+
 test('5c: a stage resize during a glide keeps gliding to the new box instead of snapping', async ({ page }, testInfo) => {
   test.skip(!PHONES.has(testInfo.project.name), 'a phone top bar wraps when the counter gains its panel words');
   // Saved whole, so the reader opens on the whole page with the short counter.

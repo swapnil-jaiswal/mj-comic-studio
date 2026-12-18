@@ -730,6 +730,9 @@ function openReader(editor) {
     placePlayButtons();
   }
 
+  /** The time the frame's current glide lands (0: no glide running). */
+  let glideEndsAt = 0;
+
   /**
    * Move the page so the stop the child is reading fills the stage above the
    * buttons (C8), or put it back to the whole page.
@@ -760,6 +763,8 @@ function openReader(editor) {
       ? `transform ${COVER_FADE_MS}ms ease, clip-path ${COVER_FADE_MS}ms ease`
       : 'none';
     const spec = `translate(${move.x.toFixed(2)}px, ${move.y.toFixed(2)}px) scale(${move.scale.toFixed(4)})`;
+    // When this glide lands; a resize before then keeps it gliding (L1).
+    glideEndsAt = glide ? Date.now() + COVER_FADE_MS : 0;
     for (const node of [img, motionHost, revealHost]) {
       node.style.transition = transition;
       node.style.transformOrigin = '0 0';
@@ -1577,8 +1582,17 @@ function openReader(editor) {
     // Back keeps the child in panel by panel on the page before, with every
     // panel uncovered, so one more Back re-covers its last stop (L4). From
     // Whole page it opens the page before whole, as it always did.
-    showPage(index - 1, whole ? { wholePage: true } : { allPanels: true });
-    keepFocusInReader(wasOnBack);
+    const turned = showPage(index - 1, whole ? { wholePage: true } : { allPanels: true });
+    // Focus is settled once the page before is built: Back is disabled only
+    // while it loads, so the keyboard goes back to Back (or to Next when Back
+    // really is disabled), and a second Enter goes back again, not forward.
+    if (wasOnBack) {
+      Promise.resolve(turned).then(() => {
+        if (closed) return;
+        if (!backBtn.disabled) backBtn.focus();
+        else keepFocusInReader(true);
+      });
+    }
   }
 
   /**
@@ -2017,7 +2031,7 @@ function openReader(editor) {
       placeLayers();
       // A move already running keeps gliding to the new box instead of being
       // cut short; once it lands, the frame is placed once more (L1).
-      const gliding = !!framed && img.style.transition !== 'none';
+      const gliding = !!framed && Date.now() < glideEndsAt;
       applyFrame({ glide: gliding });
       if (gliding) watchGlideEnd();
     });
