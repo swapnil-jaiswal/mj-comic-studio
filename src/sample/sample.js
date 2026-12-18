@@ -123,6 +123,7 @@ export function sampleComic() {
   ];
   story.objects.push(
     createObject('sticker', { assetRef: 'blocky-basic/block-stone', ...inPanel(top, 0.42, 0.45, 200, 200) }),
+    createObject('sticker', { assetRef: 'blocky-basic/map', ...inPanel(top, 0.582, 0.588, 150, 150), rotation: -12 }),
     createObject('character', { characterId: jj.id, expression: 'surprised', ...figureIn(242, 700, 400, top.id) }),
     createObject('bubble', { text: 'Look, a map!', style: 'speech', ...inPanel(top, 0.32, 0.06, 380, 200), tail: { x: 40, y: 240 } }),
     createObject('character', { characterId: mikey.id, expression: 'happy', ...figureIn(915, 1257, 400, bottom.id) }),

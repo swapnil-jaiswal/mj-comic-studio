@@ -335,6 +335,18 @@
     "chest"
    ],
    "recolourable": false
+  },
+  {
+   "id": "map",
+   "kind": "sticker",
+   "slot": null,
+   "file": "map.svg",
+   "width": 256,
+   "height": 256,
+   "tags": [
+    "map"
+   ],
+   "recolourable": false
   }
  ]
 }
