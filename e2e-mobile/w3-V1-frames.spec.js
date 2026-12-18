@@ -317,7 +317,9 @@ test('The End opened while a resize is still being drawn keeps its card quiet', 
   await page.setViewportSize({ width: 900, height: 560 });
   await expect(reader.getByRole('button', { name: /Back to the page/ })).toBeVisible();
   await page.waitForTimeout(2000);
-  await expect(reader.getByRole('button', { name: /The end ▶/ })).toBeDisabled({ timeout: 500 });
+  // While the card is up the bar shows no "The end ▶" at all: hidden, not a
+  // greyed-out second way in.
+  await expect(reader.getByRole('button', { name: /The end ▶/ })).toHaveCount(0, { timeout: 500 });
   // Back on the page, it is drawn for the new window at the same place.
   await reader.getByRole('button', { name: /Back to the page/ }).click();
   await page.waitForTimeout(1200);

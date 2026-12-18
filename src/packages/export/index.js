@@ -22,15 +22,17 @@ import { createReveal, motionGroups, COVER_FADE_MS } from './motion/reveal.js';
 import { createReadAloud, pageWords, stopWords } from './readAloud.js';
 import { prefersReducedMotion, watchHidden } from './motion/presets.js';
 import {
-  END_HEADING,
   END_WORDS,
   FULLSCREEN_WORDS,
   START_WORDS,
+  backToPageWords,
   endCardActions,
+  endCardLines,
   fullscreenPossible,
-  signatureWords,
+  readingBarShown,
 } from './theEnd.js';
 import { penNameOf } from '../captions/fancy/pen.js';
+import { fancyFontReady } from '../captions/fancy/render.js';
 import '../../ui/w2-R1.css';
 
 const STYLE_ID = 'export-style';
@@ -627,6 +629,49 @@ function openReader(editor) {
     motionInner.style.transform = motionWidth > 0 && box.width > 0
       ? `scale(${(box.width / motionWidth).toFixed(5)})`
       : '';
+    if (cardOpen) placeCard();
+  }
+
+  /**
+   * Put The End card on the box of the page it replaces, so no part of the
+   * page under it can show around it (a recap strip, a panel line, a white
+   * corner): the card covers the whole page area of the reader. Its box is
+   * clamped to the stage, and where the page is too small for the card's own
+   * words (a phone held sideways has a short, narrow page) the card takes the
+   * room the stage has, centred on the page, never past the stage's edge.
+   */
+  function placeCard() {
+    if (!cardOpen || !card) return;
+    const box = pageBox();
+    const W = stage.clientWidth;
+    const H = stage.clientHeight;
+    let left = Math.max(0, Math.min(box.left, W));
+    let top = Math.max(0, Math.min(box.top, H));
+    const right = Math.max(left, Math.min(box.left + box.width, W));
+    const bottom = Math.max(top, Math.min(box.top + box.height, H));
+    let w = right - left;
+    let h = bottom - top;
+    const comfyW = Math.min(Math.max(0, W - 8), 320);
+    if (w < comfyW) {
+      const centre = left + w / 2;
+      w = comfyW;
+      left = Math.max(0, Math.min(W - w, centre - w / 2));
+    }
+    card.style.left = `${left.toFixed(2)}px`;
+    card.style.top = `${top.toFixed(2)}px`;
+    card.style.width = `${w.toFixed(2)}px`;
+    card.style.height = `${h.toFixed(2)}px`;
+    // If the words still do not fit, grow around the page, up to the stage.
+    if (card.scrollHeight > card.clientHeight + 1) {
+      const need = Math.min(Math.max(0, H - 8), card.scrollHeight + 2);
+      if (need > h) {
+        const centre = top + h / 2;
+        h = need;
+        top = Math.max(0, Math.min(H - h, centre - h / 2));
+        card.style.top = `${top.toFixed(2)}px`;
+        card.style.height = `${h.toFixed(2)}px`;
+      }
+    }
   }
 
   /**
@@ -822,7 +867,11 @@ function openReader(editor) {
     // The very end is a place to stop, not a dead button (C1): on the last page,
     // once nothing is left to uncover there, Next offers the card instead. While
     // the card is up it waits: the card's own buttons are the only choices.
+    // The card is the one set of choices while it is up: the bar offers no
+    // second "The end ▶" (hidden, not a greyed-out button still in the way).
+    const bar = readingBarShown({ cardOpen, onFirstPage: index === 0, hasMotion: motions.length > 0 });
     nextBtn.disabled = cardOpen;
+    nextBtn.hidden = !bar.next;
     nextBtn.textContent = index === last && !left ? END_WORDS : nextWords(left);
     wholeBtn.textContent = whole ? 'Panel by panel' : 'Whole page';
     wholeBtn.setAttribute('data-reading', whole ? 'whole' : 'panels');
@@ -833,9 +882,13 @@ function openReader(editor) {
     updateCounter();
   }
 
-  /** "From the start" is there only after the first page (C27). */
+  /**
+   * "From the start" is there only after the first page (C27), and not while
+   * The End is up: the card's own "Read again" does that job, so the bar shows
+   * one set of choices at a time.
+   */
   function updateStart() {
-    startBtn.hidden = index === 0;
+    startBtn.hidden = !readingBarShown({ cardOpen, onFirstPage: index === 0 }).start;
   }
 
   // --- The End: a card at the end of the comic (C1) -----------------------
@@ -855,10 +908,11 @@ function openReader(editor) {
     const box = el('div', 'export-dialog export-reader-end');
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'The End');
-    box.append(el('h2', 'export-dialog-text', END_HEADING));
-    // The pen name, read through one optional hook (C13). A comic without one
-    // shows no line at all, rather than an empty "By".
-    const by = el('p', 'export-end-by', signatureWords(penNameOf(editor.comic)));
+    // The heading, and the pen name read through one optional hook (C13): a
+    // comic without one shows no line at all, rather than an empty "By".
+    const lines = endCardLines(penNameOf(editor.comic));
+    box.append(el('h2', 'export-dialog-text', lines.heading));
+    const by = el('p', 'export-end-by', lines.by);
     by.hidden = !by.textContent;
     box.append(by);
     const buttons = el('div', 'export-end-buttons');
@@ -868,8 +922,12 @@ function openReader(editor) {
       buttons.append(b);
     }
     box.append(buttons);
-    // A way back for a finger as well as a keyboard, without hunting for the bar.
-    const cardBack = makeButton('◀ Back to the page', 'export-pill');
+    // A way back for a finger as well as a keyboard, without hunting for the
+    // bar. It names the page it goes back to, and is an ordinary 44 px button.
+    const cardBack = makeButton(backToPageWords(editor.comic.pages.length), 'export-pill');
+    // The protected reader specs look this button up by "Back to the page", so
+    // those words stay its spoken name while the page number is on the button.
+    cardBack.setAttribute('aria-label', '◀ Back to the page');
     cardBack.addEventListener('click', backToPage);
     buttons.append(cardBack);
     card = box;
@@ -904,11 +962,16 @@ function openReader(editor) {
     if (closed || cardOpen) return;
     cardOpen = true;
     showBarForCard();
+    // The card takes the page's place: nothing of the page behind it shows.
+    overlay.classList.add('export-card-open');
+    // 🎉 The End is drawn in the comic font the app already uses for titles.
+    fancyFontReady().catch(() => {});
     // Nothing carries on moving behind the card, as when the tab is hidden.
     pauseMotions();
     // Nor is anything read out behind it.
     readAloud.stop();
     stage.append(buildCard());
+    placeCard();
     note.textContent = '';
     const first = card.querySelector('button');
     if (first) first.focus();
@@ -916,14 +979,16 @@ function openReader(editor) {
 
   /** Pause and Replay show only with something moving to press them for. */
   function showMotionPills() {
-    pauseBtn.hidden = cardOpen || !motions.length;
-    replayBtn.hidden = cardOpen || !motions.length;
+    const bar = readingBarShown({ cardOpen, hasMotion: motions.length > 0 });
+    pauseBtn.hidden = !bar.pause;
+    replayBtn.hidden = !bar.replay;
   }
 
   /** While the card is up it has the choices: the bar does not offer them twice. */
   function showBarForCard() {
-    printBtn.hidden = cardOpen;
-    episodeBtn.hidden = cardOpen;
+    const bar = readingBarShown({ cardOpen });
+    printBtn.hidden = !bar.print;
+    episodeBtn.hidden = !bar.episode;
     showMotionPills();
     updateNext();
   }
@@ -932,6 +997,7 @@ function openReader(editor) {
   function closeCard() {
     if (!cardOpen) return;
     cardOpen = false;
+    overlay.classList.remove('export-card-open');
     showBarForCard();
     if (card) card.remove();
     if (!userPaused) playMotions();
@@ -948,6 +1014,9 @@ function openReader(editor) {
   function backToPage() {
     closeCard();
     sayStop();
+    // The way on is where a keyboard child lands again: pressing Enter opens
+    // the card (or uncovers the next panel) exactly where they were.
+    if (!closed) nextBtn.focus();
   }
 
   /**

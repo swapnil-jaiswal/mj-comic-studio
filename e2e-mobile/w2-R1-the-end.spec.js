@@ -304,7 +304,7 @@ test('when this comic cannot be saved, no episode starts and the saved comic sta
   await expect(page.locator('.page-thumb')).toHaveCount(4);
 });
 
-test('the card signs the comic with its pen name, and From the start shuts it', async ({ page }) => {
+test('the card signs the comic with its pen name, and From the start is back once the card shuts', async ({ page }) => {
   await page.goto('/');
   await page.locator('#tools button[data-tool="caption"]').click();
   await page.locator('.captions-style').getByRole('button', { name: 'Fancy title' }).click();
@@ -315,7 +315,13 @@ test('the card signs the comic with its pen name, and From the start shuts it', 
   const reader = page.locator('.export-reader');
   await (await readToTheEnd(reader)).click();
   await expect(reader.locator('.export-end-by')).toHaveText('By Captain Ink');
-  await reader.getByRole('button', { name: '⏮ From the start' }).click();
+  // While the card is up the bar does not offer "From the start" too: the
+  // card's own "Read again" does that job, so there is one set of choices.
+  await expect(reader.getByRole('button', { name: '⏮ From the start' })).toHaveCount(0);
+  // Back on the page, the bar is its own self again: From the start is there
+  // and still starts the comic over from page 1.
+  await reader.locator('.export-reader-end').getByRole('button', { name: /Back to the page/ }).click();
   await expect(reader.locator('.export-reader-end')).toHaveCount(0);
+  await reader.getByRole('button', { name: '⏮ From the start' }).click();
   await expect(reader.locator('.export-reader-count')).toHaveText(/^Page 1 /);
 });
