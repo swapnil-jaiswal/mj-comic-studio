@@ -22,7 +22,7 @@ import { rotatedBounds } from '../../src/packages/shapes/bounds.js';
 import { addBubble } from '../../src/packages/bubbles/index.js';
 import {
   bubblePlacement, chooseSpeaker, characterFace, characterInk, characterHasBubble,
-  wordRects, overlapArea, FACE_SHARE, DEFAULT_BUBBLE_W, DEFAULT_BUBBLE_H,
+  pageWordRects, wordRects, overlapArea, FACE_SHARE, DEFAULT_BUBBLE_W, DEFAULT_BUBBLE_H,
 } from '../../src/packages/bubbles/place.js';
 
 /**
@@ -294,6 +294,46 @@ describe('the face and the figure bounds follow the drawn transforms', () => {
     // The same bubble upside-down puts the tail at (300 + 150, 150 + (100 - 100)) = far right.
     const flipped = createObject('bubble', { text: 'Me!', x: 300, y: 150, w: 200, h: 100, flipY: true, tail: { x: 150, y: 100 } });
     expect(characterHasBubble(kid, [flipped], comic)).toBe(false);
+  });
+});
+
+describe('the words the page itself draws', () => {
+  it('lists the title bar and the story text box, and nothing for a blank page', () => {
+    const { comic, page } = twoPanelPage();
+    expect(pageWordRects(page, comic.page)).toEqual([]);
+    page.titleBar = { text: 'Episode 1', color: '#7fd3ff' };
+    page.narration = 'JJ finds a map.';
+    const size = comic.page;
+    expect(pageWordRects(page, size)).toEqual([
+      { x: 0, y: 0, w: size.width, h: 110 },
+      { x: 40, y: size.height - 40 - 420, w: size.width - 80, h: 420 },
+    ]);
+    // A dialogue line alone fills the story box too; a splash page has none.
+    page.narration = '';
+    page.dialogue = [{ speaker: 'JJ', text: 'Run!' }];
+    expect(pageWordRects(page, size).filter((r) => r.h === 420)).toHaveLength(1);
+    page.layout = 'splash';
+    expect(pageWordRects(page, size).filter((r) => r.h === 420)).toHaveLength(0);
+  });
+
+  it('keeps a bubble off the title bar and the story text', () => {
+    const { comic, page } = twoPanelPage();
+    page.titleBar = { text: 'Episode 1', color: '#7fd3ff' };
+    page.narration = 'JJ finds a map.';
+    const size = comic.page;
+    const captionBox = caption(40, 300, 1160, 900);
+    page.objects.push(captionBox);
+    const spot = bubblePlacement(comic, page, { selected: [], rememberedId: null });
+    expect(spot).not.toBeNull();
+    const titleBar = { x: 0, y: 0, w: size.width, h: 110 };
+    const story = { x: 40, y: size.height - 40 - 420, w: size.width - 80, h: 420 };
+    const drawn = { x: spot.x, y: spot.y, w: spot.w, h: spot.h, tail: spot.tail };
+    expect(drawnCovers(drawn, titleBar)).toBe(false);
+    expect(drawnCovers(drawn, story)).toBe(false);
+    expect(drawnCovers(drawn, captionBox)).toBe(false);
+    expect(wordOverlap({ x: spot.x, y: spot.y, w: spot.w, h: spot.h }, page.objects)).toBe(0);
+    // Sanity: a full-size bubble at the top-left clear spot would sit on the title bar.
+    expect(drawnCovers({ x: 410, y: 10, w: 420, h: 260, tail: { x: 80, y: 330 } }, titleBar)).toBe(true);
   });
 });
 

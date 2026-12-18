@@ -24,6 +24,8 @@ import { panelForPaste } from '../images/paste.js';
 import { readingOrder } from '../publish/panelOrder.js';
 import { rotatedBounds } from '../shapes/bounds.js';
 import { characterTurn } from '../characters/turn.js';
+import { hasStoryText, storyTextBox } from '../captions/story.js';
+import { metricsFor } from '../panels/layouts.js';
 import { normalizeTail } from './shape.js';
 
 /** The box a new bubble starts with, as it always has. */
@@ -195,6 +197,29 @@ export function wordRects(objects) {
     if (!object || !WORD_TYPES.includes(object.type)) continue;
     const rect = rectOf(object);
     if (rect) rects.push(rect);
+  }
+  return rects;
+}
+
+/**
+ * The words the page itself draws, as boxes a new bubble must keep clear of:
+ * the title bar's band when the page has one, and the story text block
+ * (narration or dialogue) when it has words in it. These are the same boxes
+ * the page layers draw and the panels layout reserves (panels/layouts.js,
+ * captions/story.js).
+ * @param {object} page
+ * @param {{ width: number, height: number }} pageSize
+ * @returns {{ x: number, y: number, w: number, h: number }[]}
+ */
+export function pageWordRects(page, pageSize) {
+  const size = pageSize || { width: 0, height: 0 };
+  const rects = [];
+  if (page && page.titleBar) {
+    rects.push({ x: 0, y: 0, w: num(size.width), h: metricsFor(size).titleBar });
+  }
+  if (page && hasStoryText(page)) {
+    const box = storyTextBox(size, typeof page.layout === 'string' ? page.layout : '');
+    if (box) rects.push(box);
   }
   return rects;
 }
@@ -499,9 +524,10 @@ function freeSpot({ left, top, right, bottom, w, h, words, bodies, prefer, tailA
  * @param {object[]} objects
  * @param {{ width: number, height: number }} pageSize
  * @param {object} comic
+ * @param {object} page
  * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } }}
  */
-function placeForSpeaker(character, frame, objects, pageSize, comic) {
+function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
   const margin = Math.max(0, Math.min(PANEL_EDGE, num(frame.w) / 4, num(frame.h) / 4));
   const fullW = Math.min(DEFAULT_BUBBLE_W, Math.max(1, num(pageSize.width) - PAGE_EDGE * 2));
   const fullH = Math.min(DEFAULT_BUBBLE_H, Math.max(1, num(pageSize.height) - PAGE_EDGE * 2));
@@ -513,7 +539,7 @@ function placeForSpeaker(character, frame, objects, pageSize, comic) {
   const box = rotatedBounds(character);
   const head = characterInk(character, comic);
   const face = characterFace(character, comic);
-  const words = wordRects(objects);
+  const words = [...wordRects(objects), ...pageWordRects(page, pageSize)];
   // The tail always ends on the face, so where it hangs from depends on the
   // candidate's own corner; a bubble never puts its body or its tail over words.
   const tailAt = (x, y) => ({ x: face.x - x, y: face.y - y });
@@ -626,7 +652,7 @@ function finishBubble(spot, w, h, face) {
  */
 function placeWithoutSpeaker(page, selected, pageSize) {
   const objects = Array.isArray(page && page.objects) ? page.objects : [];
-  const words = wordRects(objects);
+  const words = [...wordRects(objects), ...pageWordRects(page, pageSize)];
   let best = null; // least word overlap, for a page so full no spot is clear
   for (const scale of SMALLER) {
     const w = Math.max(1, Math.round(Math.min(DEFAULT_BUBBLE_W, Math.max(1, num(pageSize.width) - PAGE_EDGE * 2)) * scale));
@@ -687,5 +713,5 @@ export function bubblePlacement(comic, page, { selected = [], rememberedId = nul
       h: Math.max(1, num(pageSize.height) - PAGE_EDGE * 2),
     };
   }
-  return placeForSpeaker(speaker, frame, objects, pageSize, comic);
+  return placeForSpeaker(speaker, frame, objects, pageSize, comic, page);
 }
