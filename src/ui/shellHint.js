@@ -25,6 +25,12 @@ const NOTE_KEY = 'comic-studio.sample-note-seen';
 /** The button on the sample note that opens the new-comic form. */
 export const START_LABEL = '✨ Make my own comic';
 
+/** Screens this small are phones: the query the shell, the dock and the CSS share. */
+const PHONE_QUERY = '(max-width: 700px), (max-height: 500px)';
+
+/** The breathing space kept between the note and the page on a phone. */
+const NOTE_GAP = 8;
+
 /** The three things a child is most likely to want on a blank page. */
 const FIRST_STEPS = Object.freeze([
   { tool: 'layout', label: '🔲 Pick panels' },
@@ -130,6 +136,88 @@ export function setupShellHint(editor, {
 
   const dialogOpen = () => Boolean(document.querySelector('dialog[open]'));
 
+  /** True on the phones the CSS treats as phones (a narrow or short screen). */
+  function onPhone() {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    try {
+      return Boolean(window.matchMedia(PHONE_QUERY).matches);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Does one of the app's floating panels sit over the note's box?
+   *
+   * A tool's panel is a layer put straight on <body> and floating over the
+   * stage: the "This thing" dock, the sticker shelf, the layout and panel
+   * colour popovers, the save menu, the reader. A dialog is left to
+   * dialogOpen(); every other layer is simply compared with the note's own
+   * rectangle, so a panel only hides the note when it really would cover it.
+   */
+  function panelCoversNote() {
+    if (typeof note.getBoundingClientRect !== 'function') return false;
+    const box = note.getBoundingClientRect();
+    if (!box || box.width <= 0 || box.height <= 0) return false;
+    const body = document.body;
+    if (!body || !body.children) return false;
+    const view = document.defaultView || (typeof window !== 'undefined' ? window : null);
+    for (const el of body.children) {
+      if (el === container || el.contains(note)) continue;
+      if (el.tagName === 'DIALOG') continue;
+      const style = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
+      const position = style ? style.position : el.style && el.style.position;
+      if (position !== 'fixed' && position !== 'absolute') continue;
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+      const over = rect.left < box.right && box.left < rect.right
+        && rect.top < box.bottom && box.top < rect.bottom;
+      if (over) return true;
+    }
+    return false;
+  }
+
+  /**
+   * On a phone the note takes a row of its own above the page instead of
+   * sitting over the page's top edge: the stage gives up the note's height
+   * (its own bottom edge plus a small gap) at the top, so the page is fitted
+   * below it. While the note is away (a panel over it, a dialog, put away),
+   * the stage gets its room back. Only CSS reads the measurement (f5-F3.css).
+   */
+  function reserveNoteRow(shown) {
+    const body = document.body;
+    const root = document.documentElement;
+    if (!body) return;
+    // Only touch an attribute that really changes: the observer above watches
+    // `hidden`, `class` and `style`, so writing the same value again would call
+    // refresh in a loop.
+    const setClass = (on) => {
+      if (body.classList.contains('shell-note-above') !== on) body.classList.toggle('shell-note-above', on);
+    };
+    const setSpace = (value) => {
+      if (!root || !root.style || typeof root.style.setProperty !== 'function') return;
+      if (value === null) {
+        if (root.style.getPropertyValue && root.style.getPropertyValue('--shell-note-space')) {
+          root.style.removeProperty('--shell-note-space');
+        }
+      } else if (root.style.getPropertyValue('--shell-note-space') !== value) {
+        root.style.setProperty('--shell-note-space', value);
+      }
+    };
+    if (!shown || !onPhone()) {
+      setClass(false);
+      setSpace(null);
+      return;
+    }
+    const noteBox = note.getBoundingClientRect ? note.getBoundingClientRect() : null;
+    const top = container.getBoundingClientRect ? container.getBoundingClientRect().top : 0;
+    const bottom = noteBox ? noteBox.bottom : 0;
+    const space = Math.max(Math.round(bottom - top) + NOTE_GAP, 0);
+    setSpace(`${space}px`);
+    setClass(true);
+  }
+
   /** A page is empty when nothing the child added is on it; a panel colour
    * alone does not count (it is a setting, not a thing). */
   function hasChildWork(page) {
@@ -150,13 +238,30 @@ export function setupShellHint(editor, {
     const page = editor.currentPage;
     const empty = !hasChildWork(page);
     const busy = isDrawing() || dialogOpen();
-    steps.hidden = !(empty && !busy);
-    note.hidden = !(sampleId && editor.comic && editor.comic.id === sampleId && !dismissed && !busy);
+    // Write an attribute only when it changes: the observer watches `hidden`
+    // and `class` too, and a same-value write would call refresh again.
+    const setHidden = (element, hidden) => {
+      if (element.hidden !== hidden) element.hidden = hidden;
+    };
+    setHidden(steps, !(empty && !busy));
+    const wantNote = Boolean(
+      sampleId && editor.comic && editor.comic.id === sampleId && !dismissed && !busy,
+    );
+    if (note.hidden === wantNote) note.hidden = !wantNote;
+    // A tool's panel over the note hides it for as long as the panel is open.
+    // It is hidden with a class (visibility: hidden, so its own box can still
+    // be measured while it is away) and is NOT marked as dismissed: it is back
+    // the moment the panel goes.
+    const covered = Boolean(wantNote && !note.hidden && panelCoversNote());
+    if (note.classList.contains('is-away') !== covered) note.classList.toggle('is-away', covered);
+    // On a phone the note sits above the page, not over its top edge.
+    reserveNoteRow(!note.hidden && !covered);
     // A page the child has coloured with a panel colour is not blank any more:
     // the steps go to the bottom of the stage, off the page, so a click aimed
     // at the page cannot land on one (review 20).
-    container.classList.toggle('is-docked', empty && hasPanelColour(page));
-    container.hidden = steps.hidden && note.hidden;
+    const docked = empty && hasPanelColour(page);
+    if (container.classList.contains('is-docked') !== docked) container.classList.toggle('is-docked', docked);
+    setHidden(container, steps.hidden && note.hidden);
     return container.hidden;
   }
 
@@ -165,15 +270,23 @@ export function setupShellHint(editor, {
   editor.on('page', refresh);
   editor.on('comic', refresh);
   // A dialog opening or closing is not an editor event, and Chromium 112 does
-  // not send "toggle" for a <dialog>, so watch the attribute itself.
+  // not send "toggle" for a <dialog>, so watch the attribute itself. The
+  // floating panels open in their own ways too (a popover is put on <body> and
+  // taken off again, the sticker shelf and the dock flip `hidden`, the dock
+  // moves itself with `style`), so those are watched as well.
   if (typeof MutationObserver === 'function') {
     new MutationObserver(refresh).observe(document.body, {
       subtree: true,
+      childList: true,
       attributes: true,
-      attributeFilter: ['open'],
+      attributeFilter: ['open', 'hidden', 'style', 'class'],
     });
   } else {
     document.addEventListener('toggle', refresh, true);
+  }
+  // Turning a phone on its side changes the note's height and the room it needs.
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', refresh);
   }
 
   refresh();
