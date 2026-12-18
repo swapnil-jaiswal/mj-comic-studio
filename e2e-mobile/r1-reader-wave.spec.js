@@ -263,3 +263,127 @@ test('C25: Back in panel by panel covers the last stop again before turning the 
   await expect(counter).toHaveText(lastWords);
   await expect(reader).toBeVisible();
 });
+
+test('P4: the zoomed panel is cropped to its frame plus 12 px, so the dark stage shows all round', async ({ page }) => {
+  const reader = await openReader(page);
+  const next = reader.getByRole('button', { name: NEXT_WORDS });
+  const switchBtn = reader.locator('.export-reader-bar [data-reading]');
+  const pageEl = reader.locator('.export-reader-page');
+
+  // The sample's page 2, picture 1: frame 40,180,1160,527 in a 1240x1754 page.
+  await next.click();
+  await switchBtn.click();
+  await next.click();
+  await expect(pageEl).toHaveAttribute('data-reader-frame', '40.00,180.00,1160.00,527.00');
+  await expect(pageEl).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/);
+  await page.waitForTimeout(500); // let the glide settle
+
+  const seen = await page.evaluate(() => {
+    const stageEl = document.querySelector('.export-reader-stage');
+    const stage = stageEl.getBoundingClientRect();
+    const imgEl = document.querySelector('.export-reader-page');
+    const img = imgEl.getBoundingClientRect();
+    const frame = (imgEl.getAttribute('data-reader-frame') || '').split(',').map(Number);
+    const zoom = Number(imgEl.getAttribute('data-reader-zoom'));
+    const pageW = 1240;
+    const pageH = 1754;
+    const mapX = (x) => img.left + (x / pageW) * img.width;
+    const mapY = (y) => img.top + (y / pageH) * img.height;
+    const parseInset = (value) => {
+      const m = /inset\(([^)]+)\)/.exec(String(value));
+      if (!m) return null;
+      const parts = m[1].trim().split(/\s+/).map((p) => Number.parseFloat(p));
+      if (!parts.length || parts.some((n) => Number.isNaN(n))) return null;
+      const [top, right = top, bottom = top, left = right] = parts;
+      return { top, right, bottom, left };
+    };
+    const clipRectOf = (el, scaled) => {
+      const r = el.getBoundingClientRect();
+      const clip = parseInset(getComputedStyle(el).clipPath);
+      if (!clip) return { raw: getComputedStyle(el).clipPath, rect: null };
+      const k = scaled ? zoom : 1;
+      return {
+        raw: getComputedStyle(el).clipPath,
+        rect: {
+          left: r.left + clip.left * k,
+          top: r.top + clip.top * k,
+          right: r.right - clip.right * k,
+          bottom: r.bottom - clip.bottom * k,
+        },
+      };
+    };
+    const cover = document.querySelector('[data-reveal-cover]');
+    const coverBox = cover ? cover.getBoundingClientRect() : null;
+    return {
+      stage: { left: stage.left, top: stage.top, right: stage.right, bottom: stage.bottom },
+      page: {
+        left: mapX(frame[0]),
+        top: mapY(frame[1]),
+        right: mapX(frame[0] + frame[2]),
+        bottom: mapY(frame[1] + frame[3]),
+        centre: { x: mapX(frame[0] + frame[2] / 2), y: mapY(frame[1] + frame[3] / 2) },
+      },
+      imgClip: clipRectOf(imgEl, true),
+      playClip: clipRectOf(document.querySelector('.flipbook-read-layer'), false),
+      cover: coverBox ? {
+        left: coverBox.left, top: coverBox.top, right: coverBox.right, bottom: coverBox.bottom,
+        // The covered picture is the second one: 40,737,1160,527 plus its line
+        // and hair (3 page units all round, 8 on the right and bottom).
+        expected: {
+          left: mapX(37), top: mapY(734), right: mapX(1211), bottom: mapY(1275),
+        },
+      } : null,
+    };
+  });
+
+  // The crop is the stop's frame plus 12 px on every side, on the page and on
+  // the ▶ layer alike.
+  expect(seen.imgClip.raw).not.toBe('none');
+  expect(seen.playClip.raw).not.toBe('none');
+  for (const [name, clip] of Object.entries({ imgClip: seen.imgClip, playClip: seen.playClip })) {
+    expect(Math.abs(clip.rect.left - (seen.page.left - 12)), `${name} left`).toBeLessThan(1.5);
+    expect(Math.abs(clip.rect.top - (seen.page.top - 12)), `${name} top`).toBeLessThan(1.5);
+    expect(Math.abs(clip.rect.right - (seen.page.right + 12)), `${name} right`).toBeLessThan(1.5);
+    expect(Math.abs(clip.rect.bottom - (seen.page.bottom + 12)), `${name} bottom`).toBeLessThan(1.5);
+  }
+  // Dark stage all round: the frame sits at least 12 px inside the stage.
+  expect(seen.page.left - seen.stage.left).toBeGreaterThanOrEqual(12);
+  expect(seen.page.top - seen.stage.top).toBeGreaterThanOrEqual(12);
+  expect(seen.stage.right - seen.page.right).toBeGreaterThanOrEqual(12);
+  expect(seen.stage.bottom - seen.page.bottom).toBeGreaterThanOrEqual(12);
+
+  // The area beyond the crop really is the dark stage: a hit there misses the
+  // page picture, while the middle of the panel is still the page.
+  const hits = await page.evaluate((s) => {
+    const img = document.querySelector('.export-reader-page');
+    const marginX = (s.imgClip.rect.left + s.stage.left) / 2;
+    const centreY = (s.stage.top + s.stage.bottom) / 2;
+    const outside = document.elementFromPoint(marginX, centreY);
+    const inside = document.elementFromPoint(s.page.centre.x, s.page.centre.y);
+    return {
+      outsideIsPage: outside === img || (Boolean(outside) && img.contains(outside)),
+      insideIsPage: inside === img || (Boolean(inside) && img.contains(inside)),
+      outsideTag: outside ? outside.className || outside.tagName : null,
+    };
+  }, seen);
+  expect(hits.outsideIsPage).toBe(false);
+  expect(hits.insideIsPage).toBe(true);
+
+  // The covered second picture's cover still lines up with the same transform.
+  expect(seen.cover).not.toBeNull();
+  for (const side of ['left', 'top', 'right', 'bottom']) {
+    expect(Math.abs(seen.cover[side] - seen.cover.expected[side]), `cover ${side}`).toBeLessThan(1.5);
+  }
+
+  // Whole page: no crop and no move, exactly as before.
+  await reader.getByRole('button', { name: 'Whole page' }).click();
+  await expect(pageEl).not.toHaveAttribute('data-reader-frame', /./);
+  const whole = await page.evaluate(() => ({
+    img: getComputedStyle(document.querySelector('.export-reader-page')).clipPath,
+    play: getComputedStyle(document.querySelector('.flipbook-read-layer')).clipPath,
+    transform: getComputedStyle(document.querySelector('.export-reader-page')).transform,
+  }));
+  expect(whole.img).toBe('none');
+  expect(whole.play).toBe('none');
+  expect(whole.transform).toBe('none');
+});

@@ -369,9 +369,18 @@ export function counterWords(pageAt, pages, place) {
 
 /**
  * The gap left around the panel the reader is reading, so no edge of the child's
- * drawing ever touches the screen's own edge (C8).
+ * drawing ever touches the screen's own edge (C8). It is the 12 px of page the
+ * crop keeps around the frame plus 12 px of dark stage beyond that (P4).
  */
-const FRAME_MARGIN = 8;
+const FRAME_MARGIN = 24;
+
+/**
+ * How much of the enlarged page is kept around the stop's frame, in screen
+ * pixels (P4): the panel frame and its own line sit inside this window, and the
+ * dark stage shows beyond it. Without the crop the white page margin ran from
+ * the panel to the buttons.
+ */
+const FRAME_CROP_PAD = 12;
 
 /**
  * The most the page picture is ever enlarged (C8). Past this the picture turns
@@ -707,8 +716,10 @@ function openReader(editor) {
       node.style.transformOrigin = '';
     }
     // The stage clips, so the enlarged page never reaches the buttons; with the
-    // whole page in it there is nothing to clip.
+    // whole page in it there is nothing to clip. The crop around a stop's frame
+    // (P4) goes with the move.
     stage.style.overflow = '';
+    for (const node of [img, motionHost, revealHost, playLayer]) node.style.clipPath = '';
     img.removeAttribute('data-reader-frame');
     img.removeAttribute('data-reader-zoom');
     placePlayButtons();
@@ -727,8 +738,9 @@ function openReader(editor) {
   function applyFrame(opts = {}) {
     const glide = opts.glide !== false && !prefersReducedMotion(window);
     const rect = whole || !reveal || typeof reveal.frame !== 'function' ? null : reveal.frame();
+    const box = rect ? pageBox() : null;
     const move = rect
-      ? frameMove(rect, editor.comic.page, pageBox(), {
+      ? frameMove(rect, editor.comic.page, box, {
         width: stage.clientWidth,
         height: stage.clientHeight,
       })
@@ -751,8 +763,52 @@ function openReader(editor) {
     // The stage is what the child sees: an enlarged page is clipped to it, so
     // no part of the picture can paint over the buttons or the counter.
     stage.style.overflow = 'hidden';
+    // P4: the enlarged page is cropped to the stop's frame plus a small pad,
+    // so the dark stage shows all round the panel, not the white page margin.
+    cropToFrame(rect, box, move);
     img.setAttribute('data-reader-frame', [rect.x, rect.y, rect.w, rect.h].map((n) => Number(n).toFixed(2)).join(','));
     img.setAttribute('data-reader-zoom', move.scale.toFixed(4));
+  }
+
+  /**
+   * Crop the enlarged page stack to the stop's frame plus a small pad of the
+   * page around it, in screen pixels (P4). Beyond the crop is the dark stage:
+   * scaling alone left the page's own white margin running to the buttons.
+   *
+   * The picture, the covers and the moving things are one transformed stack,
+   * so one `clip-path` in their own coordinates (divided by the zoom, because
+   * the clip travels with the transform) crops them all together and they stay
+   * lined up. The ▶ buttons live in the stage itself and are cropped by the
+   * same window in stage pixels.
+   * @param {{ x: number, y: number, w: number, h: number, kind?: string }} rect the stop's frame, in page units
+   * @param {{ left: number, top: number, width: number, height: number }} box the page picture, in the stage
+   * @param {{ x: number, y: number, scale: number }} move the frame's move
+   */
+  function cropToFrame(rect, box, move) {
+    const page = editor.comic.page || {};
+    const pageW = Number(page.width) > 0 ? Number(page.width) : 1;
+    const pageH = Number(page.height) > 0 ? Number(page.height) : 1;
+    if (!box || !(box.width > 0) || !(box.height > 0)) return;
+    const pad = FRAME_CROP_PAD / move.scale;
+    const fx = ((Number(rect.x) || 0) / pageW) * box.width;
+    const fy = ((Number(rect.y) || 0) / pageH) * box.height;
+    const fw = ((Number(rect.w) || 0) / pageW) * box.width;
+    const fh = ((Number(rect.h) || 0) / pageH) * box.height;
+    const left = Math.max(0, fx - pad);
+    const top = Math.max(0, fy - pad);
+    const right = Math.max(0, box.width - (fx + fw + pad));
+    const bottom = Math.max(0, box.height - (fy + fh + pad));
+    const inset = `inset(${top.toFixed(2)}px ${right.toFixed(2)}px ${bottom.toFixed(2)}px ${left.toFixed(2)}px)`;
+    for (const node of [img, motionHost, revealHost]) node.style.clipPath = inset;
+    const sx = box.left + move.x + fx * move.scale;
+    const sy = box.top + move.y + fy * move.scale;
+    const sw = fw * move.scale;
+    const sh = fh * move.scale;
+    const pl = Math.max(0, sx - FRAME_CROP_PAD);
+    const pt = Math.max(0, sy - FRAME_CROP_PAD);
+    const pr = Math.max(0, stage.clientWidth - (sx + sw + FRAME_CROP_PAD));
+    const pb = Math.max(0, stage.clientHeight - (sy + sh + FRAME_CROP_PAD));
+    playLayer.style.clipPath = `inset(${pt.toFixed(2)}px ${pr.toFixed(2)}px ${pb.toFixed(2)}px ${pl.toFixed(2)}px)`;
   }
 
   /**
@@ -1692,6 +1748,10 @@ function openReader(editor) {
     closed = true;
     token += 1;
     clearTimeout(resizeTimer);
+    if (stageWatch) {
+      stageWatch.disconnect();
+      stageWatch = null;
+    }
     window.removeEventListener('resize', onResize);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     // Leaving the reader leaves full screen too, so the browser's own bar never
@@ -1872,6 +1932,18 @@ function openReader(editor) {
     sharp = null;
     showPage(index, { quiet: true, keepShown: reached });
   }
+  /** The stage's size changes when the reading bar wraps (a phone's words
+   *  change): the layers and the frame follow it, with no window resize. */
+  let stageWatch = null;
+  if (typeof ResizeObserver === 'function') {
+    stageWatch = new ResizeObserver(() => {
+      if (closed) return;
+      placeLayers();
+      applyFrame({ glide: false });
+    });
+    stageWatch.observe(stage);
+  }
+
   window.addEventListener('resize', onResize);
 
   document.body.append(overlay);

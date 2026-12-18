@@ -90,10 +90,11 @@ describe('frameMove: the panel fills the space above the buttons', () => {
     expect(move.scale).toBeLessThan(MAX_PAGE_ZOOM);
     const topLeft = onScreen(box, move, half.x, half.y);
     const bottomRight = onScreen(box, move, half.x + half.w, half.y + half.h);
-    // One of the two directions is filled to the margin.
+    // One of the two directions is filled to the margin: 24 px each side
+    // (12 px of page kept round the frame by the crop, 12 px of dark stage).
     const spareX = room.width - (bottomRight.x - topLeft.x);
     const spareY = room.height - (bottomRight.y - topLeft.y);
-    expect(Math.min(spareX, spareY)).toBeCloseTo(16, 0);
+    expect(Math.min(spareX, spareY)).toBeCloseTo(48, 0);
   });
 
   it('frames a title bar and a narration block the same way', () => {
