@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+/* global document, window */
+/**
+ * W7: the laptop page strip's stable message slot (N1), the 56 px buttons (P5)
+ * and the readable disabled Move (DeepSeek N1).
+ *
+ * The sizes and the places are measured in a real browser
+ * (e2e-mobile/w7-page-strip.spec.js); what is checked here is that the strip
+ * builds the slot for the laptop only (never inside the phone tray), that no
+ * page button lives in it, and that the strip tells the stylesheet about it
+ * through `--w2-R2-slot`.
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { PageStrip } from '../src/canvas/pageStrip.js';
+import { createComic, createPage } from '../src/format/comic.js';
+
+/** Make the page look like a phone (or a laptop) to the strip. */
+function phone(matches) {
+  window.matchMedia = (query) => ({
+    media: query,
+    matches,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { return false; },
+  });
+}
+
+/** A strip on a three-page comic, with the app's message line on the page. */
+function build(isPhone = false) {
+  phone(isPhone);
+  const comic = createComic('Test');
+  comic.pages = [createPage('story', '1'), createPage('story', '1'), createPage('story', '1')];
+  const editor = {
+    comic,
+    currentPageId: comic.pages[0].id,
+    on: vi.fn(() => () => {}),
+    setCurrentPage: vi.fn((id) => { editor.currentPageId = id; }),
+    stack: { execute: vi.fn(), undo: vi.fn(), canUndo: true },
+    currentPage: comic.pages[0],
+  };
+  const stage = document.createElement('div');
+  const view = { stage, thumbnail: () => '' };
+  const el = document.createElement('div');
+  el.id = 'pages';
+  el.className = 'pages';
+  document.body.append(el);
+  const strip = new PageStrip(editor, view, el);
+  return { editor, el, strip };
+}
+
+beforeEach(() => {
+  document.body.textContent = '';
+  document.documentElement.removeAttribute('style');
+  const line = document.createElement('div');
+  line.className = 'status';
+  line.id = 'status';
+  line.hidden = true;
+  document.body.append(line);
+});
+
+describe('the laptop strip keeps a stable slot for the message line (N1)', () => {
+  it('builds the slot between the pictures and the pinned buttons, with no button inside it', () => {
+    const { el } = build(false);
+    const scroller = el.querySelector('.pages-scroll');
+    const slot = el.querySelector('.pages-note-slot');
+    const pinned = el.querySelector('.pages-pinned');
+    expect(slot, 'the laptop strip has a note slot').not.toBeNull();
+    expect(scroller.nextElementSibling).toBe(slot);
+    expect(slot.nextElementSibling).toBe(pinned);
+    expect(slot.getAttribute('aria-hidden')).toBe('true');
+    // The slot is empty space: every page button stays in the pinned row.
+    expect(slot.querySelectorAll('button')).toHaveLength(0);
+    expect(pinned.querySelectorAll('.page-action')).toHaveLength(5);
+  });
+
+  it('sets the slot width variable while the message line is watched', () => {
+    const { el } = build(false);
+    expect(el.style.getPropertyValue('--w2-R2-slot')).toBe('0px');
+  });
+
+  it('keeps the slot over a rebuild of the strip, and the buttons keep their words', () => {
+    const { el, editor, strip } = build(false);
+    editor.setCurrentPage(editor.comic.pages[1].id);
+    strip.render();
+    expect(el.querySelector('.pages-note-slot')).not.toBeNull();
+    const labels = [...el.querySelectorAll('.page-action')].map((b) => b.textContent.trim());
+    expect(labels).toEqual(['➕ Page', '📄 Copy page', '⬅️ Move', 'Move ➡️', '🗑️ Delete page 2']);
+    // Page 1 is gone from the current spot: the arrow words are still there.
+    expect(labels.some((label) => label.includes('⬅️'))).toBe(true);
+  });
+});
+
+describe('the phone tray gets none of the laptop slot (P5, N1)', () => {
+  it('has no note slot in the phone tray', () => {
+    const { el } = build(true);
+    expect(el.querySelector('.pages-note-slot')).toBeNull();
+    expect(el.querySelector('.pages-actions')).not.toBeNull();
+  });
+
+  it('still dims only the disabled Move through the strip class, keeping its words', () => {
+    const { el } = build(true);
+    const left = el.querySelector('[data-page-action="left"]');
+    expect(left.disabled).toBe(true);
+    expect(left.textContent.trim()).toBe('⬅️ Move left');
+  });
+});

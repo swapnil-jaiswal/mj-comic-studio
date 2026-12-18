@@ -101,6 +101,13 @@
     padding: 0.3rem 0.6rem;
     font-size: 0.95em;
   }
+  /* DeepSeek N1: a disabled Move (and any disabled page button) keeps its
+     arrow and word readable in ink: the whole button is dimmed a little
+     through opacity, not faded out to near-white. */
+  #pages.pages .page-action:disabled {
+    opacity: 0.65;
+    color: var(--ink);
+  }
   .pages-actions .page-add { margin-left: 0; }
 }
 
