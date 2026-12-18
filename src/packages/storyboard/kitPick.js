@@ -37,17 +37,39 @@ function showPicture(img, hash, assets) {
 }
 
 /**
+ * Show a picture that is not in the picture store: a drawn character's own
+ * art, or the URL of a picture already read. A promise that fails leaves the
+ * chip's empty room as it is.
+ * @param {HTMLImageElement} img
+ * @param {string | Promise<string | null> | null | undefined} url
+ */
+function showUrl(img, url) {
+  if (typeof url === 'string' && url) {
+    img.src = url;
+    return;
+  }
+  if (url && typeof url.then === 'function') {
+    url.then((ready) => {
+      if (typeof ready === 'string' && ready) img.src = ready;
+    }).catch((error) => console.warn('Could not show a picture in the 4-page adventure:', error));
+  }
+}
+
+/**
  * Fill one pick chip with its picture, its name and its tick. The name is the
  * button's accessible name, so it is exactly the label the row was given; the
  * picture is `alt=""` (the name is right next to it).
+ *
+ * `hash` and `assets` are a picture read from the picture store (a picture
+ * character or a place); `url` is a picture that is already a URL or a promise
+ * of one (a drawn ready-made hero); `plain` is the plain-background chip,
+ * which has no picture at all (its name's ⬜ is its mark).
  * @param {HTMLButtonElement} button  the chip, already made and classed
- * @param {{ label?: string, hash?: string, assets?: { url?: Function } | null }} choice
+ * @param {{ label?: string, hash?: string, assets?: { url?: Function } | null,
+ *           url?: string | Promise<string | null> | null, plain?: boolean }} choice
  */
 export function dressPick(button, choice = {}) {
   const label = typeof choice.label === 'string' ? choice.label : '';
-  const img = document.createElement('img');
-  img.className = 'storyboard-pick-picture';
-  img.alt = '';
   const name = document.createElement('span');
   name.className = 'storyboard-pick-name';
   name.textContent = label;
@@ -56,6 +78,15 @@ export function dressPick(button, choice = {}) {
   tick.setAttribute('aria-hidden', 'true');
   tick.textContent = TICK;
   button.textContent = '';
+  if (choice.plain) {
+    // No picture at all: the ⬜ in its name is its own mark.
+    button.append(name, tick);
+    return;
+  }
+  const img = document.createElement('img');
+  img.className = 'storyboard-pick-picture';
+  img.alt = '';
   button.append(img, name, tick);
-  showPicture(img, choice.hash, choice.assets);
+  if (choice.url) showUrl(img, choice.url);
+  else showPicture(img, choice.hash, choice.assets);
 }

@@ -234,10 +234,19 @@ test('a background already in the comic can be the place', async ({ page }) => {
   });
 });
 
-test('an empty row says what to do first', async ({ page }) => {
+test('an empty comic still offers a ready-made hero, a plain background and a picture chooser', async ({ page }) => {
   const { file } = comicFile({ hero: false, shelfBackground: false });
   const dialog = await openKit(page, file);
-  await expect(dialog.getByText('Make a character with 🧺 My stuff first.')).toBeVisible();
-  await expect(dialog.getByText('Paste or drop a background picture first.')).toBeVisible();
+  // Ready-made heroes are always on offer, so the hero row is never empty.
+  const ready = dialog.locator('.storyboard-pick[data-ready]').first();
+  await expect(ready).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '⬜ Plain background' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '🖼️ Choose a picture' })).toBeVisible();
+  await expect(dialog.getByText('or paste one with Ctrl+V')).toBeVisible();
   await expect(dialog.getByRole('button', { name: '✅ Make my 4 pages' })).toBeDisabled();
+  // A hero plus a plain background turns Make on.
+  await ready.click();
+  await expect(dialog.getByRole('button', { name: '✅ Make my 4 pages' })).toBeDisabled();
+  await dialog.getByRole('button', { name: '⬜ Plain background' }).click();
+  await expect(dialog.getByRole('button', { name: '✅ Make my 4 pages' })).toBeEnabled();
 });
