@@ -1512,6 +1512,7 @@ function openReader(editor) {
    * before, with all its panels showing.
    */
   function goBack() {
+    const wasOnBack = document.activeElement === backBtn;
     if (cardOpen) {
       backToPage();
       return;
@@ -1524,16 +1525,26 @@ function openReader(editor) {
         updateNext();
         applyFrame();
         sayStop();
+        keepFocusInReader(wasOnBack);
         return;
       }
     }
     // On page 1 there is nothing before: stay put (the Back button is disabled).
     if (index <= 0) return;
-    const wasOnBack = document.activeElement === backBtn;
     showPage(index - 1, { allPanels: true });
-    // On page 1 Back goes disabled: keep the keyboard in the reader rather than
-    // dropping focus onto the page behind it.
-    if (wasOnBack && backBtn.disabled && !nextBtn.hidden) nextBtn.focus();
+    keepFocusInReader(wasOnBack);
+  }
+
+  /**
+   * Back has just become disabled while it held the keyboard (the first stop of
+   * page 1, whatever branch got there): hand focus to Next, which is still a
+   * live button, so the arrow keys and Enter keep working in the reader instead
+   * of focus falling out onto the page behind it.
+   * @param {boolean} wasOnBack did Back have focus before the step?
+   */
+  function keepFocusInReader(wasOnBack) {
+    if (closed || !wasOnBack || !backBtn.disabled || nextBtn.hidden || nextBtn.disabled) return;
+    nextBtn.focus();
   }
 
   /**
