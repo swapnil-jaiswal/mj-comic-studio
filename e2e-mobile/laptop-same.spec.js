@@ -274,9 +274,31 @@ async function openApp(page, url, errors) {
  */
 const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
 
+/**
+ * Approved differences, for one PR only. On 18 Dec the owner approved Wave 5:
+ * the tool list (the last tile of an odd group fills its row), the page strip
+ * (56 px buttons, a fixed place for the message, a readable disabled Move,
+ * and the sample's new map in page 2's picture), the chosen thing's buttons
+ * (Bigger/Smaller for characters and pictures, Forward/Backward) and the
+ * sample note (it steps aside, a yellow "Make my own comic"). What is inside
+ * those areas is left out of both pictures; every other pixel is compared.
+ *
+ * It holds only against this one commit of main (The End card merge), the one the PR was cut from.
+ * Any later main -- the merge of this PR included -- compares everything again.
+ * Take it out in the next PR.
+ */
+const CHANGED_SINCE = 'e337cc30cb565b5625b1bbecd0a28c70ab021fd8';
+const CHANGED_PARTS = ['#tools *', '#pages *', '.objects-bar > .objects-button', '[data-shell-note]'];
+
+/** Is main still the commit the approved change was made from? */
+function approvedChangeIsNew() {
+  return gitRef(['rev-parse', 'HEAD'], MAIN_DIR) === CHANGED_SINCE;
+}
+
 /** One picture of the window, with the buttons in the top bar left out. */
 async function picture(page) {
-  await page.addStyleTag({ content: '.topbar-actions { visibility: hidden !important; }' });
+  const hidden = ['.topbar-actions', ...(approvedChangeIsNew() ? CHANGED_PARTS : [])];
+  await page.addStyleTag({ content: `${hidden.join(', ')} { visibility: hidden !important; }` });
   // The click that opened this state rests where its tool was, and a tool may
   // have moved a row: park the mouse, so neither side shows a hover.
   await page.mouse.move(0, 0);

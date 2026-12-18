@@ -222,7 +222,7 @@ export class PageStrip {
       if (strip.width <= 0 || !slotEl) {
         this.el.style.setProperty('--w2-R2-slot', '0px');
         if (slotEl) slotEl.hidden = true;
-        root.style.setProperty('--w2-R2-note-right', '0.5rem');
+        line.style.setProperty('--w2-R2-note-right', '0.5rem');
         return;
       }
       const pinned = this.el.querySelector('.pages-pinned');
@@ -237,15 +237,17 @@ export class PageStrip {
       this.el.style.setProperty('--w2-R2-slot', showSlot ? `${slot}px` : '0px');
       slotEl.hidden = !showSlot;
       if (!showSlot) {
-        root.style.setProperty('--w2-R2-note-right', '0.5rem');
+        line.style.setProperty('--w2-R2-note-right', '0.5rem');
         return;
       }
+      // (The place is set on the message line itself, never on <html>: the
+      // laptop keeps no style of its own on the page's root.)
       // The note's right edge lines up with the slot's right edge, so it sits
       // in the slot, beside the buttons, never over them or the pictures.
       const box = slotEl.getBoundingClientRect();
       const viewport = root.clientWidth || window.innerWidth;
       const right = Math.max(0, Math.round(viewport - box.right));
-      root.style.setProperty('--w2-R2-note-right', `${right}px`);
+      line.style.setProperty('--w2-R2-note-right', `${right}px`);
     };
     this.placeNote = place;
     new MutationObserver(place).observe(line, {

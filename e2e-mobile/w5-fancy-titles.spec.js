@@ -224,7 +224,8 @@ test.describe('the laptop window', () => {
     await expect(dialog.locator('textarea')).toHaveValue(MANY);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    expect(await savedCaptionWords(page)).toContain(MANY);
+    // Autosave runs a moment after the change: wait for it rather than read early.
+    await expect.poll(() => savedCaptionWords(page), { timeout: 10000 }).toContain(MANY);
 
     // A few words: the note is not shown on a new look pick.
     await setWords(page, 'Space cats');
