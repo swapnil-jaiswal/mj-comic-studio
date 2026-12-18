@@ -156,6 +156,12 @@ describe('copyToPageAfter', () => {
     editor.stack.undo();
     expect(second.objects.map((o) => o.id)).toEqual([occupied.id]);
     expect(first.objects.map((o) => o.id)).toEqual([hero.id]);
+    // Undo also takes the child back to the page the copy came from, and
+    // redo shows page 2 with the copy again.
+    expect(editor.currentPageId).toBe(first.id);
+    editor.stack.redo();
+    expect(editor.currentPageId).toBe(second.id);
+    expect(second.objects.map((o) => o.id)).toEqual([occupied.id, copy.id]);
   });
 
   it('refuses when the next page has no free panel, and when there is no next page', () => {

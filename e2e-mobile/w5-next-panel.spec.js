@@ -276,10 +276,13 @@ test('C24: on page 1 of 2 the first answer is "➡️ Go on to page 2" and the c
   // Page 1 is as it was.
   expect(after.pages[0].objects.map((o) => o.id)).toEqual(['obj_robo_1']);
 
-  // One undo takes the copy away again.
+  // One undo takes the copy away again and shows the page the child was on.
   await page.locator('#undo').click();
   const undone = await savedComic(page);
   expect(undone.pages[1].objects.map((o) => o.id)).toEqual(['obj_blocker']);
+  await expect.poll(async () => page.locator('.page-thumb').evaluateAll(
+    (thumbs) => thumbs.findIndex((t) => t.getAttribute('aria-current') === 'true'),
+  )).toBe(0);
   expect(errors).toEqual([]);
 });
 

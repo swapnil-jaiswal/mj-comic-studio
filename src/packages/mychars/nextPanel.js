@@ -311,6 +311,31 @@ export function firstFreeFrame(comic, page) {
 }
 
 /**
+ * A command that only shows another page: the comics are untouched, the
+ * child's view moves. Made for "Go on to page N" so that the page switch is
+ * part of the same undo step as the copy: Undo takes the copy off page N and
+ * shows the page the child was drawing on again (otherwise the child would be
+ * left looking at a page the copy has just left), and redo shows page N again.
+ * It names no pageId, so the canvas redraws whichever page is now in front.
+ * @param {import('../../core/editor.js').Editor} editor
+ * @param {string} pageId the page to show when the step is done again
+ * @param {string} backPageId the page to show when the step is undone
+ * @returns {object}
+ */
+function showPage(editor, pageId, backPageId) {
+  const show = (id) => {
+    if (!id) return;
+    const pages = editor.comic && Array.isArray(editor.comic.pages) ? editor.comic.pages : [];
+    if (pages.some((p) => p && p.id === id)) editor.setCurrentPage(id);
+  };
+  return {
+    label: 'next panel',
+    do() { show(pageId); },
+    undo() { show(backPageId); },
+  };
+}
+
+/**
  * "➡️ Go on to page N": a copy of the object in the next page's first free
  * panel, in one 'next panel' undo step, and the editor shows that page with
  * the copy selected. Nothing already on that page is removed or covered: only
@@ -337,9 +362,11 @@ export function copyToPageAfter(editor, objectId) {
   editor.stack.sealLast();
   editor.stack.transaction('next panel', () => {
     editor.stack.execute(addObject(comic, next.page.id, copy));
+    // Showing page N is part of the step itself, so Undo goes back to the
+    // page the child was on when they pressed it.
+    editor.stack.execute(showPage(editor, next.page.id, page.id));
   });
   editor.stack.sealLast();
-  editor.setCurrentPage(next.page.id);
   editor.select([copy.id]);
   // addObject stores its own copy of the object on the page.
   return { object: copy, page: next.page, number: next.number };
