@@ -49,3 +49,8 @@
     margin-top: var(--shell-note-space, 0px);
   }
 }
+
+/* A1 (approved 18 Dec): the button wears the app's existing yellow, the one
+   the reader's big Next and The End's buttons use, so it is the thing to press. */
+.shell-hint .shell-note-start { background: #ffe066; font-weight: 700; }
+.shell-hint .shell-note-start:hover { background: #ffd43b; }

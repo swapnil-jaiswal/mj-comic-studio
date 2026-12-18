@@ -211,7 +211,7 @@ const CSS = `
   border-radius: 14px;
   cursor: pointer;
 }
-.storyboard-add:disabled { opacity: 0.4; cursor: default; }
+.storyboard-add:disabled { opacity: 0.6; cursor: default; }
 .storyboard-msg { min-height: 26px; margin: 0; padding: 0 24px; font-weight: 700; color: #b00020; }
 /* The adventure's own rows sit inside the scrolling list, which already pads
    its left edge: without this their headings, rows and its green button would
@@ -262,7 +262,9 @@ const CSS = `
   cursor: pointer;
 }
 .storyboard-primary { background: #2f8f46; color: #ffffff; }
-.storyboard-primary:disabled { opacity: 0.4; cursor: default; }
+/* Not ready yet: dark words on the light green (no see-through white on pale
+   green, which a child cannot read), still plainly not the bright button. */
+.storyboard-primary:disabled { opacity: 1; background: #d9f2dc; color: #141414; cursor: default; }
 .storyboard-secondary { background: #f2f2f2; color: #141414; }
 `;
 
