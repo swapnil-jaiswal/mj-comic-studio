@@ -183,9 +183,17 @@ describe('the last-panel question at the bar', () => {
     expect(inBar('Stay here')).toBeTruthy();
     const buttons = [...document.querySelectorAll('.mychars-ask-answers button')];
     expect(buttons.map((b) => b.textContent)).toEqual(['➡️ Go on to page 2', 'Stay here']);
-    // Stacked: each answer on its own line, the second under the first.
-    const [a, b] = buttons.map((button) => button.getBoundingClientRect());
-    expect(b.top).toBeGreaterThanOrEqual(a.bottom - 1);
+    // Structure (N2): the question line, then an answers box holding one
+    // .mychars-btn per child, so each answer is its own line. The stacked,
+    // full-width layout is measured in the browser (e2e-mobile/w5-next-panel.spec.js;
+    // jsdom has no boxes to measure).
+    const ask = document.querySelector('.mychars-ask');
+    expect(ask).not.toBeNull();
+    const answers = ask.querySelector('.mychars-ask-answers');
+    expect(answers).not.toBeNull();
+    expect([...answers.children]).toEqual(buttons);
+    expect(buttons.every((btn) => btn.classList.contains('mychars-btn'))).toBe(true);
+    expect([...ask.children].map((el) => el.className)).toEqual(['mychars-note', 'mychars-ask-answers']);
 
     const steps = editor.stack.done.length;
     go.click();

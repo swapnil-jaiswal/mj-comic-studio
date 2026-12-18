@@ -2,30 +2,36 @@
  * Wave 5, piece W13: the little map sticker in the blocky-basic pack, and the
  * sample's map leaning on the stone block in the "Look, a map!" panel.
  *
- * The art is checked as art a child can read: it uses only colours the pack or
- * the app already uses (the app's Tan and Red for the paper and the X), has no
- * words drawn in it, and is drawn in the pack's own frame. The sample is a new
- * sample only: sampleComic() builds it fresh; a saved comic is never touched.
+ * The art is checked as art a child can read: it uses only colours the pack's
+ * other art or the app's palette already uses (the app's Tan for the paper,
+ * the pack's own red for the X), has no words drawn in it, and is drawn in the
+ * pack's own frame. The sample is a new sample only: sampleComic() builds it
+ * fresh; a saved comic is never touched.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { sampleComic } from '../src/sample/sample.js';
 import { validateComic } from '../src/format/comic.js';
 import { rotatedBounds } from '../src/packages/shapes/bounds.js';
+import { PALETTE } from '../src/packages/drawing/colours.js';
 
 const PACK_ID = 'blocky-basic';
 const PACK_DIR = new URL(`../public/packs/${PACK_ID}/`, import.meta.url);
 const packOf = () => JSON.parse(readFileSync(new URL('pack.json', PACK_DIR), 'utf8'));
 const svgOf = (name) => readFileSync(new URL(name, PACK_DIR), 'utf8');
 
-/** Every colour a pack's own art already paints with. */
+/** Every colour the pack's OTHER art already paints with (the new map left out). */
 function packColours() {
   const colours = new Set();
-  for (const file of readdirSync(PACK_DIR).filter((f) => f.endsWith('.svg'))) {
+  const others = readdirSync(PACK_DIR).filter((f) => f.endsWith('.svg') && f !== 'map.svg');
+  for (const file of others) {
     for (const match of svgOf(file).matchAll(/#[0-9a-f]{6}\b/gi)) colours.add(match[0].toLowerCase());
   }
   return colours;
 }
+
+/** The colours the app's own drawing palette already offers. */
+const appColours = new Set(PALETTE.map((swatch) => swatch.color));
 
 /** The overlap of two boxes, in square page units (0 when they do not touch). */
 function overlap(a, b) {
@@ -63,12 +69,21 @@ describe('W13: the blocky-basic map sticker', () => {
     for (const [, body] of svg.matchAll(/>([^<]+)</g)) expect(body.trim()).toBe('');
   });
 
-  it('paints only with colours the pack or the app already uses: tan paper, a red X', () => {
+  it('paints only with colours the pack\'s other art or the app already uses: tan paper, a red X', () => {
     const svg = svgOf('map.svg').toLowerCase();
-    const allowed = new Set([...packColours(), '#d7b899', '#e53935']);
+    const pack = packColours();
+    // The map's own file is never part of the comparison, so a brand-new colour
+    // in it cannot vouch for itself. Each colour it paints must be painted by
+    // another sticker in the pack (blocky-basic red is in acc-headphones.svg,
+    // the ink in every outline) or be one of the app's palette (Tan).
+    expect(pack.size).toBeGreaterThan(0);
+    expect(pack.has('#e53935'), 'the pack already paints red').toBe(true);
+    expect(pack.has('#1d1d1d'), 'the pack already paints its ink').toBe(true);
+    expect(appColours.has('#d7b899'), 'the app palette already has Tan').toBe(true);
+    const allowed = new Set([...pack, ...appColours]);
     for (const match of svg.matchAll(/#[0-9a-f]{6}\b/g)) expect(allowed.has(match[0]), match[0]).toBe(true);
-    // The paper is the app's own Tan, and the X the app's own Red, already
-    // used by the blocky-basic heart.
+    // The paper is the app's own Tan, and the X the pack's own red (the same
+    // red as the headphones).
     expect(svg).toContain('#d7b899');
     expect(svg).toContain('#e53935');
     // The ink outline is the pack's own.
