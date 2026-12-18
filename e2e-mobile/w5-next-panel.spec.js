@@ -27,8 +27,23 @@ const PANELS_2 = [
   { id: 'panel_b1', x: 30, y: 30, w: 1180, h: 500 },
   { id: 'panel_b2', x: 30, y: 560, w: 1180, h: 500 },
 ];
+const PANELS_3 = [
+  ...PANELS_2,
+  { id: 'panel_b3', x: 30, y: 1090, w: 1180, h: 500 },
+];
 const HERO_1 = { x: 400, y: 1140, w: 200, h: 400 };
 const BLOCKER = { x: 200, y: 100, w: 200, h: 300 };
+/** A speech bubble in page 2's first panel whose tail tip hangs into the second. */
+const TAILED_BUBBLE = {
+  id: 'obj_tail_bubble',
+  type: 'bubble',
+  x: 200, y: 60, w: 240, h: 180,
+  rotation: 0, flipX: false, flipY: false, locked: false,
+  panelId: 'panel_b1',
+  style: 'speech', text: 'Hi!', tail: { x: 120, y: 560 },
+  fill: '#ffffff', stroke: '#000000',
+  font: 'core/comic-body', fontSize: null, color: '#000000', align: 'center',
+};
 
 function crc32(bytes) {
   let crc = 0xffffffff;
@@ -90,9 +105,11 @@ const robo = (id, box, panelId) => ({
 /**
  * One .comic file. `twoPages` adds a second page whose first panel is already
  * taken and whose second panel is free; `nextFull` makes that second page have
- * only the taken panel. Without `twoPages` the comic is one page.
+ * only the taken panel; `tailIntoNext` gives the second page three panels and
+ * puts a bubble in the first whose tail hangs into the second, so only the
+ * third panel is free. Without `twoPages` the comic is one page.
  */
-function comicFile({ twoPages = true, nextFull = false } = {}) {
+function comicFile({ twoPages = true, nextFull = false, tailIntoNext = false } = {}) {
   const png = blockPng(300, 600, [200, 30, 30]);
   const hash = createHash('sha256').update(png).digest('hex');
   const now = '2026-12-10T10:00:00.000Z';
@@ -107,15 +124,19 @@ function comicFile({ twoPages = true, nextFull = false } = {}) {
     objects: [robo('obj_robo_1', HERO_1, 'panel_a3')],
   }];
   if (twoPages) {
+    const panels = tailIntoNext ? PANELS_3 : (nextFull ? PANELS_2.slice(0, 1) : PANELS_2);
+    const objects = tailIntoNext
+      ? [{ ...TAILED_BUBBLE, tail: { ...TAILED_BUBBLE.tail } }]
+      : [robo('obj_blocker', BLOCKER, 'panel_b1')];
     pages.push({
       id: 'page_w5_2',
       kind: 'story',
-      layout: nextFull ? '1' : '2',
+      layout: tailIntoNext ? '3' : (nextFull ? '1' : '2'),
       titleBar: null,
       narration: '',
       dialogue: [],
-      panels: (nextFull ? PANELS_2.slice(0, 1) : PANELS_2).map((p) => ({ ...p })),
-      objects: [robo('obj_blocker', BLOCKER, 'panel_b1')],
+      panels: panels.map((p) => ({ ...p })),
+      objects,
     });
   }
   const comic = {
@@ -259,6 +280,33 @@ test('C24: on page 1 of 2 the first answer is "➡️ Go on to page 2" and the c
   await page.locator('#undo').click();
   const undone = await savedComic(page);
   expect(undone.pages[1].objects.map((o) => o.id)).toEqual(['obj_blocker']);
+  expect(errors).toEqual([]);
+});
+
+test('C24: a bubble tail that hangs into the next panel keeps that panel from being used', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== LAPTOP, 'the laptop window');
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openComic(page, { tailIntoNext: true });
+  await selectRobo(page);
+
+  await page.keyboard.press(']');
+  await expect(page.getByText('That was the last panel on this page.')).toBeVisible();
+  await page.getByRole('button', { name: '➡️ Go on to page 2' }).click();
+
+  // Still two pages; the copy skipped the second panel (the tail hangs there)
+  // and landed in the third one, clear of the bubble.
+  await expect(page.locator('.page-thumb')).toHaveCount(2);
+  const after = await savedComic(page);
+  expect(after.pages).toHaveLength(2);
+  const second = after.pages[1];
+  const bubble = second.objects.find((o) => o.id === 'obj_tail_bubble');
+  expect(bubble).toMatchObject({ x: 200, y: 60, w: 240, h: 180, tail: { x: 120, y: 560 } });
+  const copies = second.objects.filter((o) => o.type === 'character');
+  expect(copies).toHaveLength(1);
+  expect(copies[0].panelId).toBe('panel_b3');
+  expect(copies[0].y).toBeGreaterThanOrEqual(PANELS_3[2].y);
+  expect(copies[0].y + copies[0].h).toBeLessThanOrEqual(PANELS_3[2].y + PANELS_3[2].h);
   expect(errors).toEqual([]);
 });
 

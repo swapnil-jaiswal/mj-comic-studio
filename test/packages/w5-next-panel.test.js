@@ -86,6 +86,27 @@ describe('pageAfter and firstFreeFrame', () => {
     expect(freeFrames(comic, second).map((f) => f.id)).toEqual(['b1']);
   });
 
+  it('counts a bubble tail that hangs into the next panel as covering it', () => {
+    const { comic, second } = twoPages();
+    // Hero's bubble has its body in b1 and its tail tip dragged down into b2:
+    // the tail is part of the bubble, so b2 is not free to put a copy in.
+    second.objects.push(createObject('bubble', {
+      id: 'obj_tail', x: 300, y: 100, w: 240, h: 180, panelId: 'b1',
+      style: 'speech', text: 'Hi!', tail: { x: 120, y: 600 },
+    }));
+    expect(freeFrames(comic, second)).toEqual([]);
+    expect(firstFreeFrame(comic, second)).toBeNull();
+  });
+
+  it('leaves the next panel free when the tail stays inside its own panel', () => {
+    const { comic, second } = twoPages();
+    second.objects.push(createObject('bubble', {
+      id: 'obj_tail', x: 300, y: 100, w: 240, h: 180, panelId: 'b1',
+      style: 'speech', text: 'Hi!', tail: { x: 120, y: 160 },
+    }));
+    expect(freeFrames(comic, second).map((f) => f.id)).toEqual(['b2']);
+  });
+
   it('has no free panel when a full-page background covers them all', () => {
     const { comic, second } = twoPages();
     second.objects.push(createObject('image', {

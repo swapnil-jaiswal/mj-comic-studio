@@ -16,6 +16,7 @@ import { addObject, addPage } from '../../core/edits.js';
 import { createPage, newId } from '../../format/comic.js';
 import { effectivePanels, frameOf } from '../panels/effective.js';
 import { readingOrder } from '../publish/panelOrder.js';
+import { rotatedBounds } from '../shapes/bounds.js';
 
 /** What the bar says at the last panel, and its two answers (same behaviour as Yes / No). */
 export const LAST_PANEL_LINE = 'That was the last panel on this page.';
@@ -250,10 +251,13 @@ function sharedArea(a, b) {
 }
 
 /**
- * The frames of a page that nothing on it covers: no object's real (turned)
- * box lies over any part of the frame, so a copy put there removes nothing and
- * covers nothing. Reading order, so the first one is the one a child meets
- * first.
+ * The frames of a page that nothing on it covers: no object's real box lies
+ * over any part of the frame, so a copy put there removes nothing and covers
+ * nothing. The box is rotatedBounds (shapes/bounds.js), the helper the page
+ * previews and bubbles measure with: it turns the object about its top-left
+ * corner AND includes a bubble's tail, so a tail that hangs into the next
+ * panel keeps that panel from counting as free. Reading order, so the first
+ * one is the one a child meets first.
  * @param {object} comic
  * @param {object} page
  * @returns {Frame[]}
@@ -263,7 +267,7 @@ export function freeFrames(comic, page) {
   if (!frames.length) return [];
   const objects = (Array.isArray(page && page.objects) ? page.objects : [])
     .filter((o) => o && typeof o === 'object')
-    .map((o) => turnedBounds(o));
+    .map((o) => rotatedBounds(o));
   return readingOrder(frames)
     .map((index) => frames[index])
     .filter((frame) => frame && !objects.some((box) => sharedArea(box, frame) > 0));
