@@ -4,7 +4,8 @@
  * Two things live here:
  * - three big buttons on an empty page ("Pick panels", "Add a character",
  *   "Add a bubble") that open the same tools the rail does;
- * - a one-time note on the sample comic that can be put away for good.
+ * - a one-time note on the sample comic that can be put away for good, with a
+ *   "✨ Start my own comic" button that opens 📚 My comics' new-comic form.
  *
  * Both are ordinary HTML on top of the page, never comic objects, so nothing
  * here is saved in the comic, printed or exported. The container lets the
@@ -16,9 +17,13 @@
  * empty and keeps showing the first steps.
  */
 import { isPanelColour } from '../packages/panels/isColour.js';
+import './f5-F3.css';
 
 /** Where the "I have read this" flag is kept. */
 const NOTE_KEY = 'comic-studio.sample-note-seen';
+
+/** The button on the sample note that opens the new-comic form. */
+export const START_LABEL = '✨ Start my own comic';
 
 /** The three things a child is most likely to want on a blank page. */
 const FIRST_STEPS = Object.freeze([
@@ -104,7 +109,21 @@ export function setupShellHint(editor, {
     dismissed = true;
     refresh();
   });
-  note.append(noteText, noteClose);
+  // "Start my own comic": the same way in as pressing 📚 My comics itself, so
+  // the child lands on its own new-comic form (the shape cards and the name
+  // field) with the list filled in and the comic saved first, exactly as if
+  // they had opened that dialog themselves. The button lives in shellHint.js
+  // only: it presses the top bar's own button, which owns every step.
+  const noteStart = document.createElement('button');
+  noteStart.type = 'button';
+  noteStart.className = 'shell-note-start';
+  noteStart.dataset.shellNoteStart = '';
+  noteStart.textContent = START_LABEL;
+  noteStart.addEventListener('click', () => {
+    const myComics = document.getElementById('my-comics');
+    if (myComics && typeof myComics.click === 'function') myComics.click();
+  });
+  note.append(noteText, noteClose, noteStart);
 
   container.append(steps, note);
   document.body.append(container);

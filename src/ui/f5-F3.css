@@ -1,0 +1,36 @@
+/* F3: the sample note gets a "✨ Start my own comic" button under its words
+   (src/ui/shellHint.js).
+
+   Layout only. Every colour, border and radius is the one the note and the
+   app's ordinary buttons already use: no new colour, border, shadow or font.
+   Each selector carries .shell-hint so it wins over the note's own rules in
+   app.css whatever order the two files are loaded in. The note sits at the
+   stage's top-left corner and only grows downward by the button; nothing else
+   on the screen moves. */
+
+.shell-hint .shell-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.3rem;
+  row-gap: 0.5rem;
+  padding: 0.2rem 0.6rem 0.6rem 1rem;
+}
+/* The note's own [hidden] rule in app.css must still win: the display above is
+   more specific than a bare class, so say it again here. */
+.shell-hint .shell-note[hidden] { display: none; }
+/* The words keep the note's top-left corner (a tap there still reaches the
+   page underneath: the note itself takes no clicks). */
+.shell-hint .shell-note p { grid-column: 1; grid-row: 1; }
+.shell-hint .shell-note-close { grid-column: 2; grid-row: 1; }
+/* The button sits under the words, in the app's ordinary button look (the
+   global button rule in app.css: 44 px, ink border, white panel). It takes its
+   own clicks, like the ✖ does. */
+.shell-hint .shell-note-start {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+  pointer-events: auto;
+  padding: 0.2rem 0.8rem;
+  font-size: 1em;
+}

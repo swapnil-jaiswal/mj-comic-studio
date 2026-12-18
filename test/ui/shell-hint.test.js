@@ -212,6 +212,33 @@ describe('the one-time note on the sample comic', () => {
     expect(note(element).hidden).toBe(true);
   });
 
+  it('offers ✨ Start my own comic under its words, which presses 📚 My comics', () => {
+    const myComics = document.createElement('button');
+    myComics.type = 'button';
+    myComics.id = 'my-comics';
+    const pressed = vi.fn();
+    myComics.addEventListener('click', pressed);
+    document.body.append(myComics);
+
+    const { element } = build({ sampleId: SAMPLE, editor: stubEditor({ id: SAMPLE }) });
+    const start = note(element).querySelector('[data-shell-note-start]');
+    expect(start).not.toBeNull();
+    expect(start.tagName).toBe('BUTTON');
+    expect(start.getAttribute('type')).toBe('button');
+    expect(start.textContent.trim()).toBe('✨ Start my own comic');
+    // The note's own words are kept beside it.
+    expect(note(element).textContent).toContain('This is a sample comic. Change anything, or start your own.');
+
+    start.click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when 📚 My comics is not on the page', () => {
+    const { element } = build({ sampleId: SAMPLE, editor: stubEditor({ id: SAMPLE }) });
+    const start = note(element).querySelector('[data-shell-note-start]');
+    expect(() => start.click()).not.toThrow();
+  });
+
   it('survives storage that refuses to remember (private browsing)', () => {
     const storage = {
       getItem: () => { throw new Error('no storage'); },
