@@ -45,6 +45,16 @@ function comicFile() {
   return Buffer.from(zipSync({ 'comic.json': strToU8(JSON.stringify(comic)) }, { level: 0 }));
 }
 
+/** A one-page comic whose whole page is already covered in words. */
+function fullPageFile() {
+  const comic = createComic('Full page');
+  const page = createPage('story', '1');
+  page.panels = [{ ...PANEL }];
+  page.objects.push(createObject('caption', { text: 'Lots of words', x: 0, y: 0, w: PAGE.width, h: PAGE.height }));
+  comic.pages = [page];
+  return Buffer.from(zipSync({ 'comic.json': strToU8(JSON.stringify(comic)) }, { level: 0 }));
+}
+
 /** Save the open comic through the real button. */
 async function savedComic(page) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#save-file').click()]);
@@ -132,5 +142,28 @@ test('the bubble tail never crosses a caption between the free space and the fac
   // with its tail, so the caption is what moved the bubble.
   const aboveFullSize = { x: 410, y: 1182, w: 420, h: 260, tail: { x: 210, y: 308 } };
   expect(drawnCovers(aboveFullSize, CAPTION)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('when no spot is clear of words, nothing is added and the child is told', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible({ timeout: 20000 });
+  await page.locator('input[accept*=".comic"]').setInputFiles({ name: 'full.comic', mimeType: 'application/zip', buffer: fullPageFile() });
+  await expect(page.locator('.page-thumb')).toHaveCount(1, { timeout: 20000 });
+  await page.waitForTimeout(500);
+
+  const undoBefore = await page.locator('#undo').getAttribute('title');
+  await page.locator('#tools button[data-tool="bubble"]').click();
+
+  // The child is told, in the app's own status line, that there is no room.
+  await expect(page.locator('#status')).toHaveText('No room for a bubble here. Make the words smaller or pick another panel.');
+  // No undo step was opened and no bubble was added.
+  await expect(page.locator('#undo')).not.toHaveAttribute('title', 'Undo add bubble');
+  expect(await page.locator('#undo').getAttribute('title')).toBe(undoBefore);
+  const after = await savedComic(page);
+  expect(after.pages[0].objects).toHaveLength(1);
+  expect(after.pages[0].objects[0].type).toBe('caption');
   expect(errors).toEqual([]);
 });

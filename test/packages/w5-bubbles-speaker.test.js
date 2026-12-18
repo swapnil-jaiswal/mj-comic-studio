@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Wave 5, piece W2 (idea C18): a new speech bubble aims at a speaker.
  *
@@ -19,7 +20,7 @@ import { createComic, createObject, createPage } from '../../src/format/comic.js
 import { Editor } from '../../src/core/editor.js';
 import { effectivePanels } from '../../src/packages/panels/effective.js';
 import { rotatedBounds } from '../../src/packages/shapes/bounds.js';
-import { addBubble } from '../../src/packages/bubbles/index.js';
+import { addBubble, NO_ROOM_MESSAGE } from '../../src/packages/bubbles/index.js';
 import {
   bubblePlacement, chooseSpeaker, characterFace, characterInk, characterHasBubble,
   pageWordRects, wordRects, overlapArea, FACE_SHARE, DEFAULT_BUBBLE_W, DEFAULT_BUBBLE_H,
@@ -389,7 +390,7 @@ describe('placing the bubble for a character', () => {
     page.objects.push(
       hero,
       caption(120, frame.y + 10, 480, 120),
-      createObject('sfx', { text: 'BANG!', x: 420, y: frame.y + 160, w: 180, h: 260, rotation: 70 }),
+      createObject('sfx', { text: 'BANG!', x: 760, y: frame.y + 160, w: 180, h: 260, rotation: 70 }),
     );
     const spot = bubblePlacement(comic, page, { selected: [hero], rememberedId: null });
     const box = { x: spot.x, y: spot.y, w: spot.w, h: spot.h };
@@ -481,6 +482,45 @@ describe('a page with no character', () => {
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x + box.w).toBeLessThanOrEqual(comic.page.width);
     expect(box.y + box.h).toBeLessThanOrEqual(comic.page.height);
+  });
+});
+
+describe('when every spot already has words in it', () => {
+  it('has no placement to offer, for a speaker or with nobody speaking', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const frame = frames[0];
+    const hero = blocky('char_a', frame.x + frame.w / 2 - 90, frame.y + frame.h - 300, 180, 300, frame.id);
+    const full = caption(frame.x, frame.y, frame.w, frame.h);
+    page.objects.push(hero, full);
+    expect(bubblePlacement(comic, page, { selected: [hero], rememberedId: null })).toBeNull();
+    // With no character at all, a page covered in words has no room either.
+    const other = twoPanelPage([caption(0, 0, comic.page.width, comic.page.height)]);
+    expect(bubblePlacement(other.comic, other.page, { selected: [], rememberedId: null })).toBeNull();
+  });
+
+  it('adds nothing, opens no undo step, and tells the child in the status line', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const frame = frames[0];
+    const hero = blocky('char_a', frame.x + frame.w / 2 - 90, frame.y + frame.h - 300, 180, 300, frame.id);
+    const full = caption(frame.x, frame.y, frame.w, frame.h);
+    page.objects.push(hero, full);
+    const editor = new Editor({ comic });
+    editor.setCurrentPage(page.id);
+    editor.select([hero.id]);
+    const before = JSON.stringify(page.objects);
+    const heard = [];
+    const listen = (e) => heard.push(e.detail);
+    document.addEventListener('app-message', listen);
+    try {
+      expect(addBubble(editor)).toBeNull();
+    } finally {
+      document.removeEventListener('app-message', listen);
+    }
+    expect(JSON.stringify(page.objects)).toBe(before);
+    expect(editor.selection).toEqual([hero.id]);
+    expect(editor.stack.undoLabel).toBeNull();
+    expect(heard).toEqual([NO_ROOM_MESSAGE]);
+    expect(NO_ROOM_MESSAGE).toBe('No room for a bubble here. Make the words smaller or pick another panel.');
   });
 });
 

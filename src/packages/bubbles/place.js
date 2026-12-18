@@ -13,7 +13,9 @@
  * With no character about (a blank page, a page of pictures) the bubble goes
  * where it always went - the middle of the page, or above the one selected
  * thing - but never over words. When the full-size bubble has no word-free spot
- * in the panel, a smaller one is tried, so no word is ever covered.
+ * in the panel, a smaller one is tried, so no word is ever covered; when no
+ * size is clear of words, null is returned and nothing is added, so the caller
+ * can tell the child there is no room.
  *
  * Nothing here touches the DOM, Fabric.js or the canvas, and no existing
  * object is ever changed: the caller adds the one new bubble as a single
@@ -518,14 +520,15 @@ function freeSpot({ left, top, right, bottom, w, h, words, bodies, prefer, tailA
  * A bubble for a character, in that character's panel: above the head, else
  * beside the head, else the nearest clear spot in the panel. Its tail tip is
  * always the face point. When the full size fits nowhere clear of words, a
- * smaller bubble is tried, so no word is covered.
+ * smaller bubble is tried, so no word is covered; when no size is clear of
+ * words anywhere in the panel, null (nothing is added).
  * @param {object} character
  * @param {{ id: string | null, x: number, y: number, w: number, h: number }} frame
  * @param {object[]} objects
  * @param {{ width: number, height: number }} pageSize
  * @param {object} comic
  * @param {object} page
- * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } }}
+ * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } } | null}
  */
 function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
   const margin = Math.max(0, Math.min(PANEL_EDGE, num(frame.w) / 4, num(frame.h) / 4));
@@ -602,8 +605,8 @@ function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
   }
 
   // Then anywhere in the panel that keeps off words and drawn figures, at any
-  // size; else the largest word-free bubble; else the least word overlap.
-  let best = null; // least word overlap, for a panel so full no spot is clear
+  // size; else the largest word-free bubble; when no size is word-free at
+  // all, null: no bubble is added and the child is told there is no room.
   let wordFree = null; // the largest word-free spot, kept for the end
   for (const scale of SMALLER) {
     const s = shape(scale);
@@ -616,15 +619,10 @@ function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
       continue;
     }
     const loose = s.candidates.find((c) => s.inside(c) && !s.coversWords(c));
-    if (loose) {
-      if (!wordFree) wordFree = { ...loose, w: s.w, h: s.h };
-      continue;
-    }
-    if (!best || spot.wordArea < best.wordArea) best = { ...spot, w: s.w, h: s.h };
+    if (loose && !wordFree) wordFree = { ...loose, w: s.w, h: s.h };
   }
   if (wordFree) return finishBubble(wordFree, wordFree.w, wordFree.h, face);
-  const pick = best || { x: left, y: top, w: fullW, h: fullH };
-  return finishBubble(pick, pick.w, pick.h, face);
+  return null;
 }
 
 /**
@@ -644,16 +642,16 @@ function finishBubble(spot, w, h, face) {
  * A bubble when no character is chosen (or on the page): where it always went,
  * the middle of the page or above the one selected thing, but never over
  * words. If the full size cannot keep off the words it shrinks, as a bubble
- * for a character does.
+ * for a character does; when no size is clear of words anywhere on the page,
+ * null (nothing is added).
  * @param {object} page
  * @param {object[]} selected
  * @param {{ width: number, height: number }} pageSize
- * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } }}
+ * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } } | null}
  */
 function placeWithoutSpeaker(page, selected, pageSize) {
   const objects = Array.isArray(page && page.objects) ? page.objects : [];
   const words = [...wordRects(objects), ...pageWordRects(page, pageSize)];
-  let best = null; // least word overlap, for a page so full no spot is clear
   for (const scale of SMALLER) {
     const w = Math.max(1, Math.round(Math.min(DEFAULT_BUBBLE_W, Math.max(1, num(pageSize.width) - PAGE_EDGE * 2)) * scale));
     const h = Math.max(1, Math.round(Math.min(DEFAULT_BUBBLE_H, Math.max(1, num(pageSize.height) - PAGE_EDGE * 2)) * scale));
@@ -678,9 +676,8 @@ function placeWithoutSpeaker(page, selected, pageSize) {
       left, top, right, bottom, w, h, words, bodies: [], prefer: { x, y }, tailAt: () => tail,
     });
     if (spot.wordArea === 0) return { x: spot.x, y: spot.y, w, h, tail };
-    if (!best || spot.wordArea < best.wordArea) best = { x: spot.x, y: spot.y, w, h, tail, wordArea: spot.wordArea };
   }
-  return best ? { x: best.x, y: best.y, w: best.w, h: best.h, tail: best.tail } : { x: PAGE_EDGE, y: PAGE_EDGE, w: 1, h: 1, tail: { x: DEFAULT_TAIL.x, y: 1 } };
+  return null;
 }
 
 /**
@@ -688,7 +685,8 @@ function placeWithoutSpeaker(page, selected, pageSize) {
  * @param {object} comic
  * @param {object} page
  * @param {{ selected?: object[], rememberedId?: string | null }} [options]
- * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } }}
+ * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } } | null}
+ *   null when every spot (at every size) would cover words: nothing is added
  */
 export function bubblePlacement(comic, page, { selected = [], rememberedId = null } = {}) {
   const pageSize = comic.page;

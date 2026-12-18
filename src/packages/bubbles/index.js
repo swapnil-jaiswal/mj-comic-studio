@@ -437,15 +437,30 @@ const bubbleRenderer = {
 renderers.register(bubbleRenderer);
 
 /**
+ * Tell the child something in the app's status line (the existing
+ * `app-message` channel every package uses).
+ * @param {string} message
+ */
+function say(message) {
+  document.dispatchEvent(new CustomEvent('app-message', { detail: message }));
+}
+
+/** What a child is told when every spot for a new bubble already has words in it. */
+export const NO_ROOM_MESSAGE = 'No room for a bubble here. Make the words smaller or pick another panel.';
+
+/**
  * Add a speech bubble aimed at a speaker, and select it (wave 5, C18).
  *
  * The speaker is the chosen character, else the character in the blue-line
  * panel with no bubble yet, else the one nearest that panel's middle (bubbles/
  * place.js). The bubble sits inside that character's panel above the head, or
  * beside it, never over other words, with its tail tip on the face; with no
- * character it goes where it always went, but still never over words. Nothing
- * already on the page moves, and the add is one Undo step.
+ * character it goes where it always went, but still never over words. When no
+ * spot at any size is clear of words, nothing is added, no undo step is
+ * opened, and the child is told there is no room. Nothing already on the page
+ * moves, and the add is one Undo step.
  * @param {import('../../core/editor.js').Editor} editor
+ * @returns {object | null} the new bubble, or null when there was no room
  */
 export function addBubble(editor) {
   const { comic } = editor;
@@ -457,6 +472,10 @@ export function addBubble(editor) {
     selected: chosen,
     rememberedId: nextPanel(editor.currentPageId),
   });
+  if (!spot) {
+    say(NO_ROOM_MESSAGE);
+    return null;
+  }
   const bubble = createObject('bubble', {
     text: 'Hello!',
     w: spot.w,
@@ -651,9 +670,7 @@ export function setup(editor) {
       const partner = nearest(from);
       const reach = JOIN_REACH * Math.max(1, from.w, from.h);
       if (!partner || distanceBetween(from, partner) > reach) {
-        document.dispatchEvent(new CustomEvent('app-message', {
-          detail: 'Pick two bubbles to join.',
-        }));
+        say('Pick two bubbles to join.');
         return;
       }
       members = [from, partner];
