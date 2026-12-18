@@ -313,11 +313,50 @@ export function panelAround(object, panels) {
 }
 
 /**
- * The patch for one press of ➕ Bigger (+1) or ➖ Smaller (-1) on a sticker.
+ * Is this picture a Background: a picture painted over a whole panel, its box
+ * exactly the panel's frame? That is what a background is in a comic (the same
+ * test the 4-page adventure kit uses). Such a picture is sheet-sized and never
+ * offered ➕ Bigger or ➖ Smaller; one placed as an Object or a Character is.
+ * @param {object} object
+ * @param {{ x: number, y: number, w: number, h: number }[]} panels
+ * @returns {boolean}
+ */
+export function isBackgroundPicture(object, panels) {
+  if (!object || object.type !== 'image' || !Array.isArray(panels)) return false;
+  const x = Number(object.x);
+  const y = Number(object.y);
+  const w = Number(object.w);
+  const h = Number(object.h);
+  if (![x, y, w, h].every(Number.isFinite)) return false;
+  return panels.some((frame) => frame
+    && Math.abs(Number(frame.x) - x) <= 1 && Math.abs(Number(frame.y) - y) <= 1
+    && Math.abs(Number(frame.w) - w) <= 1 && Math.abs(Number(frame.h) - h) <= 1);
+}
+
+/**
+ * Can ➕ Bigger and ➖ Smaller be offered for this object? A sticker, a
+ * character, or a picture that is not a Background.
+ * @param {object} object
+ * @param {{ x: number, y: number, w: number, h: number }[]} [panels] `page.panels`, or the layout's frames
+ * @returns {boolean}
+ */
+export function canSize(object, panels = []) {
+  if (!object) return false;
+  if (object.type === 'sticker' || object.type === 'character') return true;
+  if (object.type === 'image') return !isBackgroundPicture(object, panels);
+  return false;
+}
+
+/**
+ * The patch for one press of ➕ Bigger (+1) or ➖ Smaller (-1) on a sticker, a
+ * character or a picture set as Character or Object (never a Background).
  *
- * The sticker grows or shrinks about its centre and keeps its shape: both
- * sides are scaled by the same factor and rounded to whole page units. Two
- * limits bend the step rather than refuse it, so a press never overshoots:
+ * A sticker grows or shrinks about its centre; a character and a picture grow
+ * or shrink about their bottom middle, so a character's feet stay on the same
+ * line and a picture keeps resting on the same edge. Both sides scale by the
+ * same factor and are rounded to whole page units. Flips and turns are never
+ * touched. Two limits bend the step rather than refuse it, so a press never
+ * overshoots:
  *
  *   - the panel it sits in — the one it covers most right now, never the
  *     panel id it was saved with (see panelAround) — which may shrink the
@@ -339,26 +378,39 @@ export function panelAround(object, panels) {
  * @returns {{ x: number, y: number, w: number, h: number } | null} null when it cannot move that way
  */
 export function sizePatch(object, direction, panels, page = PAGE_SIZE) {
-  if (!object || object.type !== 'sticker') return null;
+  if (!canSize(object, panels)) return null;
+  // A sticker scales about its centre; a character or a picture about its
+  // bottom middle, so the feet (or the bottom edge) stay on the same line.
+  const footed = object.type !== 'sticker';
   const w = Number(object.w);
   const h = Number(object.h);
   if (!(w > 0) || !(h > 0)) return null;
   const short = Math.min(w, h);
   const panel = panelAround(object, panels);
   const pageBox = page || PAGE_SIZE;
-  // The frame the sticker is kept inside, or null when it is free to grow
+  // The frame the thing is kept inside, or null when it is free to grow
   // past a panel edge it was already over.
   const frame = (panel && sitsInside(object, panel) ? panel : null)
     || (panel ? null : { x: 0, y: 0, w: pageBox.width, h: pageBox.height });
   const cx = Number(object.x) + w / 2;
   const cy = Number(object.y) + h / 2;
+  const bottom = Number(object.y) + h;
   let factor = direction > 0 ? SIZE_STEP : 1 / SIZE_STEP;
   if (direction > 0) {
     if (frame) {
       // How far it may grow before an edge leaves the panel: twice the room
-      // left of the centre, over the side with the least of it.
+      // left of the centre sideways (and up and down for a sticker); a
+      // bottom-anchored thing only grows upward, into the room above its feet.
       const roomX = (2 * Math.min(cx - frame.x, frame.x + frame.w - cx)) / w;
-      const roomY = (2 * Math.min(cy - frame.y, frame.y + frame.h - cy)) / h;
+      const roomY = footed
+        ? (bottom - frame.y) / h
+        : (2 * Math.min(cy - frame.y, frame.y + frame.h - cy)) / h;
+      factor = Math.min(factor, roomX, roomY);
+    } else if (footed) {
+      // Hanging over a panel edge on purpose: no panel holds it, but the page
+      // still does. Growing up from its feet, kept between the page's sides.
+      const roomX = (2 * Math.min(cx, pageBox.width - cx)) / w;
+      const roomY = bottom / h;
       factor = Math.min(factor, roomX, roomY);
     } else {
       // Hanging over a panel edge on purpose: no panel holds it, but the page
@@ -377,7 +429,7 @@ export function sizePatch(object, direction, panels, page = PAGE_SIZE) {
   // Nothing left to give at this edge: the button closes instead of nudging.
   if (direction > 0 ? (nw <= w || nh <= h) : (nw >= w || nh >= h)) return null;
   let x = Math.round(cx - nw / 2);
-  let y = Math.round(cy - nh / 2);
+  let y = footed ? Math.round(bottom - nh) : Math.round(cy - nh / 2);
   // Rounding may put a rounded corner half a unit over an edge it just fit.
   if (frame && nw <= frame.w) x = Math.round(Math.min(Math.max(x, frame.x), frame.x + frame.w - nw));
   if (frame && nh <= frame.h) y = Math.round(Math.min(Math.max(y, frame.y), frame.y + frame.h - nh));

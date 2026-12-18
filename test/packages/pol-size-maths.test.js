@@ -89,8 +89,9 @@ describe('scale maths', () => {
     expect(back).toEqual({ x: 300, y: 300, w: 200, h: 200 });
   });
 
-  it('does nothing to anything that is not a sticker', () => {
-    for (const type of ['bubble', 'caption', 'sfx', 'image', 'character', 'drawing', 'flipbook']) {
+  it('does nothing to words, drawings or a cartoon', () => {
+    // W1 (wave 5): images and characters now size too (see w5-W1-objects).
+    for (const type of ['bubble', 'caption', 'sfx', 'drawing', 'flipbook']) {
       expect(sizePatch({ ...sticker(), type }, 1, PANEL)).toBeNull();
       expect(sizePatch({ ...sticker(), type }, -1, PANEL)).toBeNull();
     }

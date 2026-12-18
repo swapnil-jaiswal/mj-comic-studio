@@ -327,8 +327,8 @@ for (const size of SIZES) {
       const tipGlyphs = [await turnButton(page, 'tipX', -1).innerText(), await turnButton(page, 'tipX', 1).innerText()];
       expect(tipGlyphs).not.toContain('⬆️');
       expect(tipGlyphs).not.toContain('⬇️');
-      await expect(page.locator('.objects-bar')).toContainText('⬆️ Layer up');
-      await expect(page.locator('.objects-bar')).toContainText('⬇️ Layer down');
+      await expect(page.locator('.objects-bar')).toContainText('⬆️ Forward');
+      await expect(page.locator('.objects-bar')).toContainText('⬇️ Backward');
     });
 
     test('one 30° Turn step really changes the picture', async ({ page }) => {
