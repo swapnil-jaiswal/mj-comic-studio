@@ -144,11 +144,18 @@ test('the pill reads the page the child is on, stop by stop, and stops when it i
     .toBe('JJ and Mikey find an old map inside a stone block.');
 
   // Switched off: nothing more is said, and what was being said is dropped.
+  // C25: in panel by panel Back covers one stop at a time first, so the page
+  // before is a few presses away; none of them may say anything with it off.
   const before = await spoken(page);
   await pill.click();
   await expect(pill).toHaveAttribute('aria-pressed', 'false');
-  await reader.getByRole('button', { name: '◀ Back' }).click();
-  await expect(reader.locator('.export-reader-count')).toHaveText(/^Page 1 \/ \d+/);
+  const back = reader.getByRole('button', { name: '◀ Back' });
+  const counter = reader.locator('.export-reader-count');
+  for (let press = 0; press < 6; press += 1) {
+    if (/^Page 1 \//.test((await counter.textContent()) || '')) break;
+    await back.click();
+  }
+  await expect(counter).toHaveText(/^Page 1 \/ \d+/);
   expect(await spoken(page)).toEqual(before);
 
   // Switched on again, closing the reader stops the voice.

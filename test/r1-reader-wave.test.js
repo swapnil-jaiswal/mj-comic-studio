@@ -1,15 +1,36 @@
+// @vitest-environment jsdom
 /**
  * Reader wave R1: the plain rules behind the reader's changes.
  *
  * P3  ✨ Make another episode leaves the reading bar on ordinary pages (it
  *     stays on The End card); 🖨️ Print stays in the bar on a laptop, and a
  *     phone still gets no printer.
+ * Z1  Reduced motion keeps panel by panel, with jump cuts.
+ * C25 Back covers the last uncovered stop again before turning to the page
+ *     before.
  *
  * The browser checks are in e2e-mobile/r1-reader-wave.spec.js.
  */
 import { describe, expect, it } from 'vitest';
+import { createComic, createPage } from '../src/format/comic.js';
 import { readerBarButtons } from '../src/packages/export/index.js';
 import { endCardActions } from '../src/packages/export/theEnd.js';
+import { createReveal, revealPlan, COVER_FADE_MS } from '../src/packages/export/motion/reveal.js';
+
+/** A story page with a title bar, two pictures and the narration under them. */
+function fourStops() {
+  const comic = createComic('R');
+  comic.page = { width: 1240, height: 1754 };
+  const page = createPage('story', '2');
+  page.titleBar = { text: 'Robo lands' };
+  page.narration = 'And then it was done.';
+  page.panels = [
+    { id: 'p1', x: 40, y: 180, w: 1160, h: 527 },
+    { id: 'p2', x: 40, y: 737, w: 1160, h: 527 },
+  ];
+  comic.pages.push(page);
+  return { comic, page };
+}
 
 describe('P3: the reading bar on an ordinary page', () => {
   it('has no "✨ Make another episode" on a laptop or a phone', () => {
@@ -30,5 +51,57 @@ describe('P3: the reading bar on an ordinary page', () => {
   it('still offers the reading buttons, in their old order', () => {
     expect(readerBarButtons({ phone: false }).slice(0, 6))
       .toEqual(['back', 'next', 'pause', 'replay', 'whole', 'read']);
+  });
+});
+
+describe('C25: Back covers the last uncovered stop again', () => {
+  it('re-covers one stop at a time, and Next uncovers it again with its fade', () => {
+    const { comic, page } = fourStops();
+    const host = document.createElement('div');
+    const r = createReveal({ host, comic, page });
+    const rects = revealPlan(comic, page).rects;
+    expect(r.total()).toBe(4);
+    // At the first stop there is nothing to cover again.
+    expect(r.back()).toBe(false);
+    expect(r.shown()).toBe(1);
+
+    r.next();
+    r.next();
+    expect(r.shown()).toBe(3);
+    expect(r.frame()).toEqual(rects[2]);
+    // Back: one stop covered, the frame is the stop before, at once.
+    expect(r.back()).toBe(true);
+    expect(r.shown()).toBe(2);
+    expect(r.frame()).toEqual(rects[1]);
+    const putBack = [...host.querySelectorAll('div')].find((c) => c.hasAttribute('data-reveal-cover') && c.style.opacity === '1');
+    expect(putBack).toBeTruthy();
+    expect(putBack.hidden).toBe(false);
+    expect(putBack.style.transition).toBe('none');
+
+    // Next gives it its fade again before taking it off.
+    expect(r.next()).toBe(true);
+    expect(r.shown()).toBe(3);
+    expect(r.frame()).toEqual(rects[2]);
+    expect(putBack.hasAttribute('data-reveal-cover')).toBe(false);
+    expect(putBack.style.transition).toContain(`${COVER_FADE_MS}ms`);
+    r.destroy();
+  });
+
+  it('with reduced motion the cover comes back at once, and goes at once', () => {
+    const { comic, page } = fourStops();
+    const host = document.createElement('div');
+    const r = createReveal({ host, comic, page, reducedMotion: true });
+    expect(r.next()).toBe(true);
+    expect(r.shown()).toBe(2);
+    expect(r.back()).toBe(true);
+    expect(r.shown()).toBe(1);
+    const putBack = [...host.querySelectorAll('div')].find((c) => c.hasAttribute('data-reveal-cover') && c.style.opacity === '1');
+    expect(putBack).toBeTruthy();
+    expect(putBack.hidden).toBe(false);
+    expect(putBack.style.transition).toBe('none');
+    expect(r.next()).toBe(true);
+    expect(putBack.hidden).toBe(true);
+    expect(putBack.style.opacity).toBe('0');
+    r.destroy();
   });
 });

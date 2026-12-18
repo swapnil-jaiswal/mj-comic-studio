@@ -285,7 +285,7 @@ export function motionGroups(comic, page, opts = {}) {
  *   whole?: boolean,
  *   reducedMotion?: boolean,
  * }} opts
- * @returns {{ next(): boolean, showAll(): void, restore(count: number): void,
+ * @returns {{ next(): boolean, back(): boolean, showAll(): void, restore(count: number): void,
  *   shown(): number, total(): number,
  *   panels(): { shown: number, total: number },
  *   frame(): { x: number, y: number, w: number, h: number, kind: string } | null,
@@ -371,9 +371,11 @@ export function createReveal(opts = {}) {
       if (!reduced) {
         cover.style.transition = `opacity ${COVER_FADE_MS}ms ease`;
         // Once the fade is done the cover has nothing left to do. Stopping the
-        // transition keeps a second press from waiting on the same element.
+        // transition keeps a second press from waiting on the same element;
+        // a cover put back by back() with no transition (opacity 1) must not
+        // be hidden by a stale end event.
         cover.addEventListener('transitionend', () => {
-          cover.hidden = true;
+          if (cover.style.opacity === '0') cover.hidden = true;
         });
       }
       covers.push(cover);
@@ -395,7 +397,33 @@ export function createReveal(opts = {}) {
       cover.hidden = true;
       return;
     }
+    // A cover that back() put back has no transition of its own: give it the
+    // fade again before it goes.
+    cover.style.transition = `opacity ${COVER_FADE_MS}ms ease`;
+    cover.hidden = false;
     cover.style.opacity = '0';
+  }
+
+  /**
+   * Cover the last uncovered stop again (C25). False at the first stop (or on
+   * a page read whole), where the reader turns to the page before instead.
+   *
+   * The cover comes back at once — no fade, whatever the motion setting — so
+   * the stop is hidden again the moment Back is pressed. next() later gives it
+   * its fade back before taking it off again.
+   * @returns {boolean}
+   */
+  function back() {
+    if (whole || visible <= 1) return false;
+    const cover = covers[visible - 2];
+    visible -= 1;
+    if (cover) {
+      cover.setAttribute('data-reveal-cover', '');
+      cover.style.transition = 'none';
+      cover.style.opacity = '1';
+      cover.hidden = false;
+    }
+    return true;
   }
 
   return {
@@ -407,6 +435,8 @@ export function createReveal(opts = {}) {
       visible += 1;
       return true;
     },
+    /** Cover the last uncovered stop again. False at the first stop. */
+    back,
     /** Is everything on screen at once, with no covers made at all? */
     isWhole() {
       return whole;

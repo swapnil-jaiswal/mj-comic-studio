@@ -158,6 +158,33 @@ test('Z1: with reduced motion, Panel by panel is a jump cut that really goes pan
   await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Look, a map!');
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 
+  // C25 with reduced motion: Back puts the picture's cover back at once (no
+  // fade), the frame jumps to the title bar and the voice follows it.
+  const backBtn = reader.locator('.export-reader-bar').getByRole('button', { name: /^◀ Back$/ });
+  await backBtn.click();
+  await expect(covers).toHaveCount(3);
+  await expect(counter).toHaveText(/^Page 2 \/ \d+$/);
+  await expect(pageEl).toHaveAttribute('data-reader-frame', titleFrame);
+  expect(await transitionOf(pageEl)).toBe('0s');
+  // All three covers are in front again, at once, with no transition to run.
+  const backCoverState = await page.evaluate(() => [...document.querySelectorAll('[data-reveal-cover]')]
+    .map((c) => ({
+      hidden: c.hidden,
+      opacity: c.style.opacity,
+      transition: c.style.transition,
+      duration: getComputedStyle(c).transitionDuration,
+    })));
+  expect(backCoverState).toHaveLength(3);
+  expect(backCoverState.every((s) => !s.hidden && s.opacity === '1')).toBe(true);
+  expect(backCoverState.filter((s) => s.transition === 'none')).toHaveLength(1);
+  expect(backCoverState.every((s) => s.duration === '0s')).toBe(true);
+  await expect.poll(async () => (await spoken()).slice(-1)[0]).toBe('Page 1 · Episode 1');
+  // Next uncovers picture 1 again, still as a jump cut.
+  await next.click();
+  await expect(covers).toHaveCount(2);
+  await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 1 of 2$/);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+
   // Press 2: picture 2.
   await next.click();
   await expect(covers).toHaveCount(1);
@@ -170,4 +197,69 @@ test('Z1: with reduced motion, Panel by panel is a jump cut that really goes pan
   await expect(counter).toHaveText(/^Page 2 \/ \d+ · Panel 2 of 2$/);
   await expect(next).toHaveText('Next page ▶');
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test('C25: Back in panel by panel covers the last stop again before turning the page', async ({ page }) => {
+  const reader = await openReader(page);
+  const counter = reader.locator('.export-reader-count');
+  const next = reader.getByRole('button', { name: NEXT_WORDS });
+  const back = reader.locator('.export-reader-bar').getByRole('button', { name: /^◀ Back$/ });
+  const switchBtn = reader.locator('.export-reader-bar [data-reading]');
+  const pageEl = reader.locator('.export-reader-page');
+  const covers = reader.locator('[data-reveal-cover]');
+
+  // Page 1's first stop: Back is disabled, as it always was.
+  await expect(back).toBeDisabled();
+
+  // Page 2, panel by panel: title bar, two pictures, narration.
+  await next.click();
+  await expect(counter).toHaveText(/^Page 2 \/ \d+$/);
+  await switchBtn.click();
+  await expect(covers).toHaveCount(3);
+  await expect(back).toBeEnabled();
+
+  // Press 1 -> picture 1; press 2 -> picture 2.
+  await next.click();
+  await next.click();
+  await expect(counter).toHaveText(/^Page 2 \/ 3 · Panel 2 of 2$/);
+  await expect(covers).toHaveCount(1);
+  await expect(pageEl).toHaveAttribute('data-reader-frame', /./);
+  const frameTwo = await pageEl.getAttribute('data-reader-frame');
+
+  // Back: picture 2 is covered again, the frame goes back to picture 1, the
+  // counter and Next follow it, and focus stays on Back.
+  await back.click();
+  await expect(counter).toHaveText(/^Page 2 \/ 3 · Panel 1 of 2$/);
+  await expect(covers).toHaveCount(2);
+  await expect(next).toHaveText('Next panel ▶');
+  await expect(pageEl).not.toHaveAttribute('data-reader-frame', frameTwo);
+  const frameOne = await pageEl.getAttribute('data-reader-frame');
+  expect(await page.evaluate(() => document.activeElement.textContent.trim())).toContain('Back');
+
+  // Back again: the title bar stop, which is no picture to count.
+  await back.click();
+  await expect(counter).toHaveText(/^Page 2 \/ 3$/);
+  await expect(covers).toHaveCount(3);
+  await expect(pageEl).not.toHaveAttribute('data-reader-frame', frameOne);
+
+  // Back at the first stop opens page 1 with every panel showing; Back is
+  // disabled there and the keyboard moves on to Next.
+  await back.click();
+  await expect(counter).toHaveText(/^Page 1 \/ 3$/);
+  await expect(covers).toHaveCount(0);
+  await expect(switchBtn).toHaveText('Panel by panel');
+  await expect(pageEl).not.toHaveAttribute('data-reader-frame', /./);
+  await expect(back).toBeDisabled();
+  expect(await page.evaluate(() => document.activeElement.textContent.trim())).toBe('Next page ▶');
+
+  // The End open: the bar's Back closes the card first, on the same page.
+  const end = await readToTheEnd(reader);
+  await end.click();
+  const card = reader.locator('.export-reader-end');
+  await expect(card).toBeVisible();
+  const lastWords = await counter.textContent();
+  await back.click();
+  await expect(card).toHaveCount(0);
+  await expect(counter).toHaveText(lastWords);
+  await expect(reader).toBeVisible();
 });

@@ -902,7 +902,20 @@ function openReader(editor) {
     // at a time), so it carries no aria-pressed: "Whole page, pressed" would
     // tell a screen reader the opposite of what is on screen.
     updateStart();
+    updateBack();
     updateCounter();
+  }
+
+  /**
+   * Back is there to undo one step (C25): at a later stop of this page it
+   * covers that stop again, and at the first stop it opens the page before.
+   * On page 1's first stop there is nothing before it, so Back stays disabled
+   * there, exactly as it always did. While The End card is up, the bar's Back
+   * closes the card on any page after the first, also as before.
+   */
+  function updateBack() {
+    const firstStop = whole || !reveal || reveal.shown() <= 1;
+    backBtn.disabled = cardOpen ? index === 0 : index === 0 && firstStop;
   }
 
   /**
@@ -1432,12 +1445,46 @@ function openReader(editor) {
   }
 
   /**
-   * @param {number} wanted
-   * @param {{ quiet?: boolean, keepShown?: number }} [opts]
-   *   quiet: the same page again (a resize), so the reader's own switch and its
-   *   line are left alone; keepShown: how many stops of it the child had read.
+   * Back one step (C25). While The End card is up it closes the card first, as
+   * it always did. In panel by panel with more than the first stop showing, it
+   * covers the last uncovered stop again — the page glides back to the stop
+   * before, that stop's moves stop and the voice says the stop now on screen —
+   * so Next uncovers it again. Only at the first stop does Back open the page
+   * before, with all its panels showing.
    */
-  async function showPage(wanted, { quiet = false, keepShown = 0 } = {}) {
+  function goBack() {
+    if (cardOpen) {
+      backToPage();
+      return;
+    }
+    if (!whole && reveal && typeof reveal.back === 'function' && reveal.shown() > 1) {
+      if (reveal.back()) {
+        // The panel just covered stops its moves; the ones before stay as they
+        // were. The frame glides back and the words follow the stop on screen.
+        syncMotions();
+        updateNext();
+        applyFrame();
+        sayStop();
+        return;
+      }
+    }
+    // On page 1 there is nothing before: stay put (the Back button is disabled).
+    if (index <= 0) return;
+    const wasOnBack = document.activeElement === backBtn;
+    showPage(index - 1, { allPanels: true });
+    // On page 1 Back goes disabled: keep the keyboard in the reader rather than
+    // dropping focus onto the page behind it.
+    if (wasOnBack && backBtn.disabled && !nextBtn.hidden) nextBtn.focus();
+  }
+
+  /**
+   * @param {number} wanted
+   * @param {{ quiet?: boolean, keepShown?: number, allPanels?: boolean }} [opts]
+   *   quiet: the same page again (a resize), so the reader's own switch and its
+   *   line are left alone; keepShown: how many stops of it the child had read;
+   *   allPanels: open it with every panel showing (Back to the page before, C25).
+   */
+  async function showPage(wanted, { quiet = false, keepShown = 0, allPanels = false } = {}) {
     const comic = editor.comic;
     const last = comic.pages.length - 1;
     const at = Math.max(0, Math.min(last, wanted));
@@ -1457,13 +1504,13 @@ function openReader(editor) {
       // The last page's words never run on over the new one.
       readAloud.stop();
     }
-    backBtn.disabled = at === 0;
     buildPlayButtons(comic.pages[at]);
     if (!quiet) {
       note.textContent = '';
       // The switch starts as this page asks: panel by panel only when the page
       // was saved that way. It is the reader's setting, not the comic's.
-      whole = comic.pages[at]?.reveal !== 'panels';
+      // Back to the page before lands with every panel showing (C25).
+      whole = allPanels || comic.pages[at]?.reveal !== 'panels';
     }
     // Where this page starts and what Next does, in words.
     updateNext();
@@ -1708,14 +1755,7 @@ function openReader(editor) {
   document.addEventListener('fullscreenchange', onFullscreenChange);
 
   closeBtn.addEventListener('click', close);
-  backBtn.addEventListener('click', () => {
-    // Back from the card returns to the last page, not to the page before it.
-    if (cardOpen) {
-      backToPage();
-      return;
-    }
-    showPage(index - 1);
-  });
+  backBtn.addEventListener('click', goBack);
   nextBtn.addEventListener('click', goNext);
   startBtn.addEventListener('click', () => {
     closeCard();
@@ -1798,12 +1838,9 @@ function openReader(editor) {
       close();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      // Back from the card returns to the last page, as the button does.
-      if (cardOpen) {
-        backToPage();
-        return;
-      }
-      showPage(index - 1);
+      // The same step as the Back button: the card first, then one stop or the
+      // page before (C25).
+      goBack();
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       goNext();
