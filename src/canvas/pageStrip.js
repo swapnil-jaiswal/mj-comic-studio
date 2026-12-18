@@ -479,10 +479,15 @@ export class PageStrip {
     if (!words) {
       // F5: the laptop button says which page it deletes; its spoken name and
       // tooltip stay "Delete this page" (the protected tests read that).
+      // A narrower laptop-style window (a tablet) shows only the 🗑️, as before:
+      // its strip has no room for the words (src/ui/f5-F5.css).
       const number = document.createElement('span');
       number.className = 'page-delete-number';
       number.textContent = String((at < 0 ? 0 : at) + 1);
-      deleteButton.append('🗑️ Delete page ', number);
+      const words = document.createElement('span');
+      words.className = 'page-delete-words';
+      words.append(' Delete page ', number);
+      deleteButton.append('🗑️', words);
     }
     if (words) {
       action('↩️ Undo', null, () => this.editor.stack.undo(), !this.editor.stack.canUndo, 'undo');

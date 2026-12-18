@@ -37,3 +37,12 @@
     padding-inline: 0.5rem;
   }
 }
+
+/* A tablet held upright (or any laptop-style window under 1200 px) keeps the
+   strip's old lone 🗑️: there the words would push a page picture off the
+   screen. Its name and tooltip say "Delete this page" either way. */
+@media (max-width: 1199.98px) {
+  #pages.pages .page-delete-words {
+    display: none;
+  }
+}
