@@ -112,15 +112,20 @@ describe('C25: Back covers the last uncovered stop again', () => {
 
 describe('C5 words: the Save PNG box', () => {
   const src = readFileSync(resolve(process.cwd(), 'src/packages/export/index.js'), 'utf8');
+  // Only the Save PNG box's own source: the reader has its own "✖ Close" in the
+  // same file, which must not be able to satisfy this check (Opus L5).
+  const boxStart = src.indexOf('function openPicturePanel');
+  const boxEnd = src.indexOf('// "Read my comic" tool', boxStart);
+  const boxSrc = boxStart >= 0 && boxEnd > boxStart ? src.slice(boxStart, boxEnd) : '';
 
   it('says "📦 All pages" and no longer "All pages (zip)"', () => {
-    expect(src).toContain('📦 All pages');
-    expect(src).not.toContain('All pages (zip)');
+    expect(boxSrc).toContain('📦 All pages');
+    expect(boxSrc).not.toContain('All pages (zip)');
   });
 
   it('has a normal button that says "✖ Close", not the underlined "Close the box"', () => {
-    expect(src).not.toContain('Close the box');
-    expect(src).toMatch(/makeButton\('✖ Close', 'export-pill'\)/);
+    expect(boxSrc).not.toContain('Close the box');
+    expect(boxSrc).toMatch(/makeButton\('✖ Close', 'export-pill'\)/);
     expect(closeButtonPlan(false, false).label).toBe('✖ Close');
     expect(closeButtonPlan(false, true).label).toBe('✖ Close');
     expect(closeButtonPlan(true, false).label).toBe('✖ Close');
@@ -129,7 +134,6 @@ describe('C5 words: the Save PNG box', () => {
 
   it('keeps a first button whose words a protected e2e test finds: "This page"', () => {
     // e2e/tools.spec.js presses a button named /This page/.
-    expect(src).toContain('🖼️ This page');
-    expect(src).toContain('🖼️ This page only');
+    expect(boxSrc).toContain("isPhoneView() ? '🖼️ This page only' : '🖼️ This page'");
   });
 });

@@ -417,3 +417,41 @@ test('5c: a stage resize during a glide keeps gliding to the new box instead of 
   await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 1 of 2');
   await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/);
 });
+
+test('6b: moving to the next stop cancels the voice that is still speaking, then speaks the new stop', async ({ page }) => {
+  // A speech engine whose utterances are held open: only the reader's own
+  // cancel() can stop the first one, so the order of events is what is checked.
+  await page.addInitScript(() => {
+    const log = [];
+    const synth = {
+      getVoices: () => [{ name: 'English (United Kingdom)', lang: 'en-GB', localService: true, default: true }],
+      speak(utter) { log.push({ type: 'speak', text: utter.text }); },
+      cancel() { log.push({ type: 'cancel' }); },
+      pause() {}, resume() {}, addEventListener() {}, removeEventListener() {},
+    };
+    class Utterance {
+      constructor(text) { this.text = text; }
+    }
+    Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: Utterance, configurable: true });
+    window.__speechLog = log;
+  });
+  await openComic(page, twoCaptions(), 'two-captions.comic');
+  const reader = await openReader(page);
+  const pill = reader.locator('.export-reader-bar').getByRole('button', { name: /Read to me/ });
+  const next = reader.locator('.export-reader-bar').getByRole('button', { name: NEXT_WORDS });
+  await expect(pill).toBeVisible();
+  await pill.click();
+  await expect.poll(async () => (await page.evaluate(() => window.__speechLog.length))).toBeGreaterThan(0);
+
+  // Panel 1 is speaking (held open): press Next.
+  await next.click();
+  await expect.poll(async () => (await page.evaluate(() => window.__speechLog.filter((e) => e.type === 'speak').length))).toBe(2);
+  const log = await page.evaluate(() => window.__speechLog);
+  const speaks = log.map((e, i) => ({ ...e, i })).filter((e) => e.type === 'speak');
+  expect(speaks[0].text).toContain('One');
+  expect(speaks[1].text).toContain('Two');
+  // A cancel sits between the held utterance and the new speech.
+  const cancelAt = log.findIndex((e, i) => e.type === 'cancel' && i > speaks[0].i && i < speaks[1].i);
+  expect(cancelAt).toBeGreaterThan(-1);
+});
