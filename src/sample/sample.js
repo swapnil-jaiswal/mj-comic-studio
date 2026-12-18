@@ -109,7 +109,11 @@ export function sampleComic() {
 
   // Story page
   const story = withPanels(comic, createPage('story', '2'));
-  story.titleBar = { text: 'Page 1 · Episode 1', color: '#7fd3ff' };
+  // W11 N5: the story page is the comic's second page (after the cover), so
+  // the strip says "Episode 1" with no page number. Only this new sample
+  // changes: saved comics keep their own titles and the reader still counts
+  // pages itself.
+  story.titleBar = { text: 'Episode 1', color: '#7fd3ff' };
   withPanels(comic, story);
   const [top, bottom] = story.panels;
   story.narration = 'JJ and Mikey find an old map inside a stone block.';

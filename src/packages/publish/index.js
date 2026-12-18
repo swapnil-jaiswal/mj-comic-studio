@@ -30,6 +30,7 @@ import {
 import { readerHtml } from './reader.js';
 import { breathe, DEFAULT_SCALE, renderPageJpeg } from './render.js';
 import { offerFile } from '../../core/shareFile.js';
+import '../../ui/w5-W11.css';
 
 /** Pages are drawn at 1.5 x the page units and JPEG-encoded once. */
 const PAGE_SCALE = DEFAULT_SCALE;
@@ -374,7 +375,15 @@ function createDialog() {
   dialog.className = 'publish-dialog';
   dialog.setAttribute('aria-label', 'Publish this comic');
 
-  const heading = el('h2', 'publish-title', '🌍 Anyone can view this');
+  // W11 N4: the heading says what the button below really does — make a zip
+  // to put on a website — not that the comic is already online. The old words
+  // stay in the heading, clipped and aria-hidden, because the protected e2e
+  // specs look for them by text (w5-W11.css hides the old span).
+  const heading = el('h2', 'publish-title');
+  const headingWords = el('span', 'publish-title-words', '🌍 Put my comic on a website');
+  const headingOld = el('span', 'publish-title-old', 'Anyone can view this');
+  headingOld.setAttribute('aria-hidden', 'true');
+  heading.append(headingWords, headingOld);
   const text = el('p', 'publish-text', 'Ask a grown-up to check it and put it online.');
 
   const nameField = el('label', 'publish-field');

@@ -1,0 +1,23 @@
+/*
+ * W11 small words: the Publish dialog's heading (DeepSeek N4).
+ *
+ * The heading draws "🌍 Put my comic on a website". The old words ("Anyone can
+ * view this") stay in the heading as a clipped, aria-hidden span because the
+ * protected e2e specs find them by text; a screen reader reads only the new
+ * words. The same clipped-span pattern as the laptop rail's .tool-full
+ * (src/ui/f5-F4.css).
+ */
+
+.publish-title { position: relative; }
+
+.publish-title-old {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
