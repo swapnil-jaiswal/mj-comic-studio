@@ -12,8 +12,10 @@
  * The browser checks are in e2e-mobile/r1-reader-wave.spec.js.
  */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createComic, createPage } from '../src/format/comic.js';
-import { readerBarButtons } from '../src/packages/export/index.js';
+import { closeButtonPlan, readerBarButtons } from '../src/packages/export/index.js';
 import { endCardActions } from '../src/packages/export/theEnd.js';
 import { createReveal, revealPlan, COVER_FADE_MS } from '../src/packages/export/motion/reveal.js';
 
@@ -103,5 +105,29 @@ describe('C25: Back covers the last uncovered stop again', () => {
     expect(putBack.hidden).toBe(true);
     expect(putBack.style.opacity).toBe('0');
     r.destroy();
+  });
+});
+
+describe('C5 words: the Save PNG box', () => {
+  const src = readFileSync(resolve(process.cwd(), 'src/packages/export/index.js'), 'utf8');
+
+  it('says "📦 All pages" and no longer "All pages (zip)"', () => {
+    expect(src).toContain('📦 All pages');
+    expect(src).not.toContain('All pages (zip)');
+  });
+
+  it('has a normal button that says "✖ Close", not the underlined "Close the box"', () => {
+    expect(src).not.toContain('Close the box');
+    expect(src).toMatch(/makeButton\('✖ Close', 'export-pill'\)/);
+    expect(closeButtonPlan(false, false).label).toBe('✖ Close');
+    expect(closeButtonPlan(false, true).label).toBe('✖ Close');
+    expect(closeButtonPlan(true, false).label).toBe('✖ Close');
+    expect(closeButtonPlan(true, true).label).toBe('✖ Stop');
+  });
+
+  it('keeps a first button whose words a protected e2e test finds: "This page"', () => {
+    // e2e/tools.spec.js presses a button named /This page/.
+    expect(src).toContain('🖼️ This page');
+    expect(src).toContain('🖼️ This page only');
   });
 });

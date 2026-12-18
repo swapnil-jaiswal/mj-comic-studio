@@ -10,9 +10,9 @@ import { describe, it, expect } from 'vitest';
 import { closeButtonPlan } from '../../src/packages/export/index.js';
 
 describe('the export box on a laptop', () => {
-  it('says "Close the box" and is disabled while a file is being made', () => {
-    expect(closeButtonPlan(false, false)).toEqual({ label: '✖ Close the box', disabled: false, stops: false });
-    expect(closeButtonPlan(false, true)).toEqual({ label: '✖ Close the box', disabled: true, stops: false });
+  it('says "Close" and is disabled while a file is being made', () => {
+    expect(closeButtonPlan(false, false)).toEqual({ label: '✖ Close', disabled: false, stops: false });
+    expect(closeButtonPlan(false, true)).toEqual({ label: '✖ Close', disabled: true, stops: false });
   });
 
   it('never turns into a Stop button, so nothing new can be cancelled', () => {
@@ -29,6 +29,6 @@ describe('the export box on a phone', () => {
   });
 
   it('is the ordinary close button when nothing is running', () => {
-    expect(closeButtonPlan(true, false)).toEqual({ label: '✖ Close the box', disabled: false, stops: false });
+    expect(closeButtonPlan(true, false)).toEqual({ label: '✖ Close', disabled: false, stops: false });
   });
 });

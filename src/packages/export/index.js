@@ -163,8 +163,8 @@ function breathe() {
  * @returns {{ label: string, disabled: boolean, stops: boolean }}
  */
 export function closeButtonPlan(phone, busy) {
-  if (!phone) return { label: '✖ Close the box', disabled: busy, stops: false };
-  return { label: busy ? '✖ Stop' : '✖ Close the box', disabled: false, stops: busy };
+  if (!phone) return { label: '✖ Close', disabled: busy, stops: false };
+  return { label: busy ? '✖ Stop' : '✖ Close', disabled: false, stops: busy };
 }
 
 // ---------------------------------------------------------------------------
@@ -191,10 +191,13 @@ function openPicturePanel(editor) {
   // safe thing to make there, and a whole comic can take a while (plan:
   // "this page only" first on phones).
   const oneBtn = makeButton(isPhoneView() ? '🖼️ This page only' : '🖼️ This page', 'export-big');
-  const allBtn = makeButton('📦 All pages (zip)', 'export-big');
+  // A child's words: no "(zip)" — the file name is added when it is saved.
+  const allBtn = makeButton('📦 All pages', 'export-big');
   const status = el('p', 'export-popover-status', '');
   status.setAttribute('aria-live', 'polite');
-  const closeBtn = makeButton('✖ Close the box', 'export-small');
+  // The ✖ is an ordinary button in the box's own button style (C5): a normal
+  // finger-sized button, not an underlined link.
+  const closeBtn = makeButton('✖ Close', 'export-pill');
   pop.append(heading, oneBtn, allBtn, status, closeBtn);
   document.body.append(pop);
 

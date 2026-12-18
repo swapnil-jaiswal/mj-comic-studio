@@ -387,3 +387,36 @@ test('P4: the zoomed panel is cropped to its frame plus 12 px, so the dark stage
   expect(whole.play).toBe('none');
   expect(whole.transform).toBe('none');
 });
+
+test('C5 words: the Save PNG box says this page / all pages, and Close is a normal 44 px button', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await page.locator('#stage canvas.lower-canvas').waitFor({ timeout: 20000 });
+  const add = page.locator('#mob-add');
+  if (await add.isVisible()) {
+    await add.click();
+    await expect(page.locator('#add-sheet')).toBeVisible();
+  }
+  await page.locator('#tools button[data-tool="export-png"]').click();
+  const pop = page.locator('.export-popover');
+  await expect(pop).toBeVisible();
+
+  // Child words: no "(zip)", and the phone keeps its quick "This page only".
+  const one = pop.getByRole('button', { name: /This page/ });
+  await expect(one).toHaveText(testInfo.project.name === PHONE ? '🖼️ This page only' : '🖼️ This page');
+  const all = pop.getByRole('button', { name: /All pages/ });
+  await expect(all).toHaveText('📦 All pages');
+  await expect(pop).not.toContainText('(zip)');
+
+  // "✖ Close" is an ordinary button: 44 px or more, not underlined, not the
+  // old plain link style, and still closes the box.
+  const close = pop.getByRole('button', { name: '✖ Close' });
+  await expect(close).toBeVisible();
+  await expect(close).toHaveText('✖ Close');
+  const box = await close.boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(await close.evaluate((b) => getComputedStyle(b).textDecorationLine)).toBe('none');
+  expect(await close.evaluate((b) => getComputedStyle(b).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  expect(await close.evaluate((b) => b.classList.contains('export-small'))).toBe(false);
+  await close.click();
+  await expect(pop).toHaveCount(0);
+});
