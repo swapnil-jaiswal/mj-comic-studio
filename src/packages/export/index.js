@@ -452,6 +452,14 @@ function openReader(editor) {
   img.className = 'export-reader-page export-loading';
   img.alt = 'Comic page';
   const note = el('p', 'export-reader-note', '');
+  // On The End card the note sits at the card's top; a card that scrolls (a
+  // phone held sideways) brings it back into view whenever it has news.
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (!note.textContent || !note.closest('.export-reader-end')) return;
+      if (typeof note.scrollIntoView === 'function') note.scrollIntoView({ block: 'nearest' });
+    }).observe(note, { childList: true, characterData: true, subtree: true });
+  }
   stage.append(img, note);
 
   const bar = el('div', 'export-reader-bar');

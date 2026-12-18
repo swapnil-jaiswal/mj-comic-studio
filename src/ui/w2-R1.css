@@ -88,7 +88,10 @@
   font-size: 16px;
   text-align: center;
 }
-.export-reader .export-reader-end .export-reader-note:empty { display: none; }
+/* Its line is always kept, so the card's buttons never shift when a note
+   comes or goes (a second tap lands on the same button). */
+.export-reader .export-reader-end .export-reader-note { min-height: 1.3em; }
+.export-reader .export-reader-end .export-reader-note:empty { visibility: hidden; }
 /* 🎉 The End: the biggest words on the card, centred, in the comic font the
    app already draws titles with (Bangers — the same stack as
    FANCY_FONT_FAMILY in captions/fancy/render.js). Smaller on a phone, by the
