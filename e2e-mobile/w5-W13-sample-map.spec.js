@@ -94,7 +94,8 @@ test('the sample opens with a painted map leaning on the stone block, next to th
   const missing = [];
   const mapStatuses = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // WebKit does not know Android's interactive-widget key and says so once.
+  page.on('console', (m) => { if (m.type() === 'error' && !/interactive-widget/.test(m.text())) errors.push(m.text()); });
   page.on('response', (res) => {
     if (res.status() === 404 && res.url().includes('/packs/')) missing.push(res.url());
     if (res.url().includes(`/packs/${PACK_ID}/map.svg`)) mapStatuses.push(res.status());
@@ -125,7 +126,8 @@ test('the sample map sits in the "Look, a map!" panel and the library places a n
   const errors = [];
   const missing = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // WebKit does not know Android's interactive-widget key and says so once.
+  page.on('console', (m) => { if (m.type() === 'error' && !/interactive-widget/.test(m.text())) errors.push(m.text()); });
   page.on('response', (res) => {
     if (res.status() === 404 && res.url().includes('/packs/')) missing.push(res.url());
   });

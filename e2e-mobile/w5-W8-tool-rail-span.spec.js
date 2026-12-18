@@ -137,7 +137,11 @@ test('the laptop rail fills the row with the last tile of every odd group, and a
 });
 
 test('a phone’s ➕ Add sheet keeps its three columns: no tile is stretched wide', async ({ page }) => {
-  test.skip(onLaptop(page.viewportSize()), 'the phone sheet is not drawn on the laptop');
+  // The phone sheet is drawn only where a phone layout is used: width <= 700
+  // or height <= 500 (mobileShell.js). A tablet such as 1024x768 has the
+  // laptop's rail, where the odd group's last tile is meant to span.
+  const size = page.viewportSize();
+  test.skip(!size || (size.width > 700 && size.height > 500), 'the phone sheet is not drawn on a laptop or tablet');
   await page.goto('./');
   await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible();
   const add = page.locator('#mob-add');
