@@ -223,3 +223,43 @@ test('2b: with reduced motion the crop is a jump cut, as instant as the move', a
     await context.close();
   }
 });
+
+test('3: the crop holds a caption that sticks out below its panel', async ({ page }) => {
+  const panels = [
+    { id: 'p1', x: 30, y: 60, w: 1180, h: 400 },
+    { id: 'p2', x: 30, y: 700, w: 1180, h: 400 },
+  ];
+  // Caption assigned to panel 1, hanging 140 page units below its frame.
+  const cap = caption('cap_over', panels[0], 'This caption hangs below its panel.', {
+    x: 90, y: 300, w: 420, h: 300,
+  });
+  await openComic(page, comicFile([pageOf({ id: 'page_one', panels, objects: [cap] })], 'Overhang'), 'overhang.comic');
+  const reader = await openReader(page);
+  const pageEl = reader.locator('.export-reader-page');
+  await expect(pageEl).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/);
+  await page.waitForTimeout(500);
+
+  // The frame is the content-safe stop: grown down to the caption's bottom (600).
+  const frame = (await pageEl.getAttribute('data-reader-frame')).split(',').map(Number);
+  expect(frame[0]).toBeCloseTo(30, 0);
+  expect(frame[1]).toBeCloseTo(60, 0);
+  expect(frame[2]).toBeCloseTo(1180, 0);
+  expect(frame[1] + frame[3]).toBeGreaterThanOrEqual(599);
+
+  // And the crop really shows the caption's bottom on screen.
+  const clip = await clipRectOf(page, '.export-reader-page', true);
+  const imgBox = await pageEl.boundingBox();
+  const captionBottom = imgBox.y + (600 / 1754) * imgBox.height;
+  expect(clip.rect.bottom).toBeGreaterThanOrEqual(captionBottom - 1);
+});
+
+function flipbookComic() {
+  const panels = [
+    { id: 'p1', x: 30, y: 60, w: 1180, h: 500 },
+    { id: 'p2', x: 30, y: 650, w: 1180, h: 500 },
+  ];
+  // Panel 1's cartoon sits right against the panel's right edge; panel 2's is central.
+  const near = flipbookAt({ x: 1145, y: 420, w: 60, h: 60 }, 'p1');
+  const middle = flipbookAt({ x: 400, y: 800, w: 400, h: 300 }, 'p2');
+  return comicFile([pageOf({ id: 'page_one', panels, objects: [near, middle] })], 'Cartoons');
+}

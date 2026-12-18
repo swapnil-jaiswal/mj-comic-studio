@@ -217,8 +217,12 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   // Let the glide finish before measuring where the panel came to rest.
   await page.waitForTimeout(500);
   const first = await readPanel(page);
-  expect(first.frame[0]).toBe(30);
-  expect(first.frame[1]).toBe(60);
+  // The stop's content-safe bounds: the panel grown to its caption, give or take
+  // the rounding of the saved stop fractions (R2 item 3).
+  expect(first.frame[0]).toBeCloseTo(30, 0);
+  expect(first.frame[1]).toBeCloseTo(60, 0);
+  expect(first.frame[2]).toBeCloseTo(1180, 0);
+  expect(first.frame[3]).toBeCloseTo(500, 0);
   // At least 85% of the stage across, with a small margin, and inside it.
   expect(first.panel.width / first.stage.width).toBeGreaterThanOrEqual(0.85);
   expect(first.panel.left).toBeGreaterThan(0);
@@ -235,7 +239,7 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
   await page.waitForTimeout(400);
   const second = await readPanel(page);
-  expect(second.frame[1]).toBe(600);
+  expect(second.frame[1]).toBeCloseTo(600, 0);
   expect(second.panel.width / second.stage.width).toBeGreaterThanOrEqual(0.85);
   expect(second.panel.top + second.panel.height).toBeLessThanOrEqual(second.stage.height);
   // Both panels are read, so no cover is left anywhere.
@@ -248,7 +252,7 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
   await expect(reader.locator('[data-reveal-cover]')).toHaveCount(0);
   const afterResize = await readPanel(page);
-  expect(afterResize.frame[1]).toBe(600);
+  expect(afterResize.frame[1]).toBeCloseTo(600, 0);
   expect(afterResize.panel.width / afterResize.stage.width).toBeGreaterThanOrEqual(0.85);
   expect(afterResize.panel.left + afterResize.panel.width).toBeLessThanOrEqual(afterResize.stage.width);
   expect(afterResize.panel.top + afterResize.panel.height).toBeLessThanOrEqual(afterResize.stage.height);
@@ -405,7 +409,10 @@ test('the page jumps for a child who asked for less motion, and glides for every
     await expect(quietReader.locator('.export-reader-page')).toHaveAttribute('src', /^data:/, { timeout: 20000 });
     await quietPage.waitForTimeout(600);
     const still = await readPanel(quietPage);
-    expect(still.frame).toEqual([30, 60, 1180, 500]);
+    expect(still.frame[0]).toBeCloseTo(30, 0);
+    expect(still.frame[1]).toBeCloseTo(60, 0);
+    expect(still.frame[2]).toBeCloseTo(1180, 0);
+    expect(still.frame[3]).toBeCloseTo(500, 0);
     expect(still.transform).not.toBe('none');
     expect(still.transition).toBe('0s');
     await expect(quietReader.locator('[data-reveal-cover]')).toHaveCount(1);
@@ -416,7 +423,10 @@ test('the page jumps for a child who asked for less motion, and glides for every
     await expect(quietReader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
     await expect(quietReader.locator('[data-reveal-cover]')).toHaveCount(0);
     const moved = await readPanel(quietPage);
-    expect(moved.frame).toEqual([30, 600, 1180, 500]);
+    expect(moved.frame[0]).toBeCloseTo(30, 0);
+    expect(moved.frame[1]).toBeCloseTo(600, 0);
+    expect(moved.frame[2]).toBeCloseTo(1180, 0);
+    expect(moved.frame[3]).toBeCloseTo(500, 0);
     expect(moved.transition).toBe('0s');
     expect(await quietPage.evaluate(() => document.getAnimations().length)).toBe(0);
     expect(quietErrors).toEqual([]);

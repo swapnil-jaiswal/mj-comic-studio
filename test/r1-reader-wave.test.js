@@ -62,6 +62,8 @@ describe('C25: Back covers the last uncovered stop again', () => {
     const host = document.createElement('div');
     const r = createReveal({ host, comic, page });
     const rects = revealPlan(comic, page).rects;
+    // The frame the reader crops to is the stop's content-safe bounds.
+    const boundsOf = (rect) => ({ x: rect.safe.x, y: rect.safe.y, w: rect.safe.w, h: rect.safe.h, kind: rect.kind });
     expect(r.total()).toBe(4);
     // At the first stop there is nothing to cover again.
     expect(r.back()).toBe(false);
@@ -70,11 +72,11 @@ describe('C25: Back covers the last uncovered stop again', () => {
     r.next();
     r.next();
     expect(r.shown()).toBe(3);
-    expect(r.frame()).toEqual(rects[2]);
+    expect(r.frame()).toEqual(boundsOf(rects[2]));
     // Back: one stop covered, the frame is the stop before, at once.
     expect(r.back()).toBe(true);
     expect(r.shown()).toBe(2);
-    expect(r.frame()).toEqual(rects[1]);
+    expect(r.frame()).toEqual(boundsOf(rects[1]));
     const putBack = [...host.querySelectorAll('div')].find((c) => c.hasAttribute('data-reveal-cover') && c.style.opacity === '1');
     expect(putBack).toBeTruthy();
     expect(putBack.hidden).toBe(false);
@@ -83,7 +85,7 @@ describe('C25: Back covers the last uncovered stop again', () => {
     // Next gives it its fade again before taking it off.
     expect(r.next()).toBe(true);
     expect(r.shown()).toBe(3);
-    expect(r.frame()).toEqual(rects[2]);
+    expect(r.frame()).toEqual(boundsOf(rects[2]));
     expect(putBack.hasAttribute('data-reveal-cover')).toBe(false);
     expect(putBack.style.transition).toContain(`${COVER_FADE_MS}ms`);
     r.destroy();

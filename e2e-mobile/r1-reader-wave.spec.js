@@ -270,11 +270,12 @@ test('P4: the zoomed panel is cropped to its frame plus 12 px, so the dark stage
   const switchBtn = reader.locator('.export-reader-bar [data-reading]');
   const pageEl = reader.locator('.export-reader-page');
 
-  // The sample's page 2, picture 1: frame 40,180,1160,527 in a 1240x1754 page.
+  // The sample's page 2, picture 1: its frame is 40,180,1160,527, grown to hold
+  // the bubble and character assigned to it (content-safe bounds, R2 item 3).
   await next.click();
   await switchBtn.click();
   await next.click();
-  await expect(pageEl).toHaveAttribute('data-reader-frame', '40.00,180.00,1160.00,527.00');
+  await expect(pageEl).toHaveAttribute('data-reader-frame', '40.05,48.94,1160.02,664.06');
   await expect(pageEl).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/);
   await page.waitForTimeout(500); // let the glide settle
 

@@ -103,22 +103,26 @@ export function revealPlan(comic, page) {
     return frame;
   }
   const rects = (Array.isArray(stops) ? stops : []).map((stop) => {
+    // The stop as readingStops grew it: its frame plus everything drawn in it
+    // (assigned objects, bubble tails). The crop and the zoom must hold all of
+    // it or the child's own words are cut off; the cover keeps the plain frame
+    // so it does not reach back over the stop before (P4, Sol M1).
+    const safe = {
+      x: stop.x * width,
+      y: stop.y * height,
+      w: stop.w * width,
+      h: stop.h * height,
+    };
     if (paintFrames && stop.kind === 'panel') {
       const frame = frameAt(panelAt);
       panelAt += 1;
       if (frame) {
         return {
-          x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0, kind: stop.kind,
+          x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0, kind: stop.kind, safe,
         };
       }
     }
-    return {
-      x: stop.x * width,
-      y: stop.y * height,
-      w: stop.w * width,
-      h: stop.h * height,
-      kind: stop.kind,
-    };
+    return { ...safe, kind: stop.kind, safe };
   });
   return { whole: copy.uncovered === true, rects };
 }
@@ -481,8 +485,10 @@ export function createReveal(opts = {}) {
     frame() {
       if (whole || total < 2 || visible < 1) return null;
       const rect = rects[Math.min(visible, total) - 1];
-      if (!rect || !(rect.w > 0) || !(rect.h > 0)) return null;
-      return rect;
+      // The content-safe bounds: the frame grown to hold what is drawn in it.
+      const box = rect && rect.safe ? rect.safe : rect;
+      if (!box || !(box.w > 0) || !(box.h > 0)) return null;
+      return { x: box.x, y: box.y, w: box.w, h: box.h, kind: rect.kind };
     },
     /** How many stops the reader can see now. */
     shown() {
