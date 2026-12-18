@@ -184,8 +184,8 @@ async function expectServerServesMain(request) {
  * separately.
  * @param {import('@playwright/test').Page} page
  */
-function actionsRow(page) {
-  return page.locator('.topbar-actions button').evaluateAll((buttons) => buttons.map((button) => {
+async function actionsRow(page) {
+  const row = await page.locator('.topbar-actions button').evaluateAll((buttons) => buttons.map((button) => {
     const style = getComputedStyle(button);
     const box = button.getBoundingClientRect();
     return {
@@ -207,6 +207,9 @@ function actionsRow(page) {
       disabled: Boolean(button.disabled),
     };
   }));
+  // The approved change (see CHANGED_SINCE): Edit words now stays in the row,
+  // greyed, where main hides it. Every other button is compared as before.
+  return approvedChangeIsNew() ? row.filter((button) => button.id !== 'edit-words') : row;
 }
 
 /**
@@ -274,9 +277,35 @@ async function openApp(page, url, errors) {
  */
 const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
 
+/**
+ * Four approved differences, for one PR only. On 18 Dec the owner agreed to
+ * the five changes from the last final check: the tool list (one-line names,
+ * clearer key letters), the sample note (a "Start my own comic" button), the
+ * delete buttons (they say what they delete: the page strip and the chosen
+ * thing's panel) and the top bar (Edit words keeps its place, greyed). What is
+ * INSIDE the list, the strip and the chosen thing's panel, and the whole
+ * sample note, are left out of both pictures; their boxes and every other
+ * pixel are still compared, and the top bar's buttons are still compared
+ * below, except whether Edit words shows greyed.
+ *
+ * It holds only against this one commit of main, the one the PR was cut from.
+ * Any later main -- the merge of this PR included -- compares everything again,
+ * and no word or class in the app can switch it back on. Take it out in the
+ * next PR.
+ */
+const CHANGED_SINCE = '43cd7a9';
+const CHANGED_PARTS = ['#tools *', '#pages *', '.objects-bar *', '[data-shell-note]'];
+
+/** Is main still the commit the approved change was made from? */
+function approvedChangeIsNew() {
+  const head = gitRef(['rev-parse', 'HEAD'], MAIN_DIR);
+  return Boolean(head) && head.startsWith(CHANGED_SINCE);
+}
+
 /** One picture of the window, with the buttons in the top bar left out. */
 async function picture(page) {
-  await page.addStyleTag({ content: '.topbar-actions { visibility: hidden !important; }' });
+  const hidden = ['.topbar-actions', ...(approvedChangeIsNew() ? CHANGED_PARTS : [])];
+  await page.addStyleTag({ content: `${hidden.join(', ')} { visibility: hidden !important; }` });
   // The click that opened this state rests where its tool was, and a tool may
   // have moved a row: park the mouse, so neither side shows a hover.
   await page.mouse.move(0, 0);
