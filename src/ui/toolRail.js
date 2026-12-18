@@ -7,6 +7,7 @@
  * arrow show that the rail scrolls.
  */
 import './w2-R3.css';
+import './f5-F4.css';
 
 /**
  * From this order on, a page-group tool shows the comic or gives it away.
@@ -48,6 +49,33 @@ export function headingKey(tool) {
 }
 
 /**
+ * Short words the laptop rail draws on a tile, by tool id, so every tile
+ * shows its icon and one line of words without the icon touching them. The
+ * tile's own text stays the tool's full name (so a screen reader, a spec and
+ * an older browser all still read "✨ Make with ChatGPT"), and the stylesheet
+ * draws these short words in its place only on a laptop. A phone keeps the
+ * full name in its ➕ Add sheet.
+ * @type {Readonly<Record<string, string>>}
+ */
+const SHORT_LABELS = Object.freeze({
+  'ai-picture': 'ChatGPT',
+  'block-stickers': 'Blocks',
+  'change-shape': 'Page shape',
+  'panel-colour': 'Colour',
+  read: 'Read it',
+});
+
+/**
+ * The short words for a tool on the laptop rail, or null when the tool's own
+ * label already fits on one line.
+ * @param {{ id: string }} tool
+ * @returns {string | null}
+ */
+export function shortLabel(tool) {
+  return SHORT_LABELS[tool.id] || null;
+}
+
+/**
  * One heading row. It spans the rail's two columns, so it reads as a title
  * over everything below it, and it is a real heading, so a screen reader can
  * jump from one group to the next. The words take the tiles' own small label
@@ -86,10 +114,29 @@ export function toolTile(tool) {
   }
   const label = document.createElement('span');
   label.className = 'tool-label';
-  label.textContent = tool.label;
+  const short = shortLabel(tool);
+  if (short) {
+    // The full words stay the tile's own text and accessible name; the short
+    // words are drawn from data-short by the laptop stylesheet, and the full
+    // words sit in a clipped span so a real screen reader reads them too.
+    label.classList.add('tool-short');
+    label.dataset.short = short;
+    const full = document.createElement('span');
+    full.className = 'tool-full';
+    full.textContent = tool.label;
+    label.append(full);
+    button.setAttribute('aria-label', tool.icon ? `${tool.icon} ${tool.label}` : tool.label);
+  } else {
+    label.textContent = tool.label;
+  }
   button.append(label);
+  if (short) {
+    button.title = tool.shortcut
+      ? `${tool.label} (Shortcut: ${tool.shortcut.toUpperCase()})`
+      : tool.label;
+  }
   if (tool.shortcut) {
-    button.title = `Shortcut: ${tool.shortcut.toUpperCase()}`;
+    if (!short) button.title = `Shortcut: ${tool.shortcut.toUpperCase()}`;
     const key = document.createElement('span');
     key.className = 'tool-key';
     // The letter itself is drawn by the stylesheet from this attribute, so the
