@@ -93,6 +93,37 @@ describe('the laptop strip keeps a stable slot for the message line (N1)', () =>
   });
 });
 
+describe('a narrow laptop-style strip with no room for the slot (Sol M6)', () => {
+  /** Give the strip and its pinned buttons a real size in jsdom. */
+  function sized(width, buttons) {
+    const built = build(false);
+    const line = document.getElementById('status');
+    line.hidden = false;
+    line.textContent = 'Your comic could not be saved in this browser.';
+    built.el.getBoundingClientRect = () => ({ left: 0, top: 656, right: width, bottom: 768, width, height: 112 });
+    const pinned = built.el.querySelector('.pages-pinned');
+    pinned.getBoundingClientRect = () => ({ left: width - 8 - buttons, top: 666, right: width - 8, bottom: 760, width: buttons, height: 94 });
+    built.strip.placeNote();
+    return { ...built, line };
+  }
+
+  it('closes the slot and puts the note just above the strip, not over the buttons', () => {
+    const { el, line } = sized(1024, 529);
+    expect(el.style.getPropertyValue('--w2-R2-slot')).toBe('0px');
+    expect(el.querySelector('.pages-note-slot').hidden).toBe(true);
+    // 768 - 656 = 112 px of strip, plus the 8 px gap: the note's bottom edge.
+    expect(line.style.getPropertyValue('--w2-R2-note-bottom')).toBe('120px');
+    expect(line.style.getPropertyValue('--w2-R2-note-right')).toBe('0.5rem');
+  });
+
+  it('also fits at 768 px wide', () => {
+    const { el, line } = sized(768, 529);
+    expect(el.style.getPropertyValue('--w2-R2-slot')).toBe('0px');
+    expect(el.querySelector('.pages-note-slot').hidden).toBe(true);
+    expect(line.style.getPropertyValue('--w2-R2-note-bottom')).toBe('120px');
+  });
+});
+
 describe('the phone tray gets none of the laptop slot (P5, N1)', () => {
   it('has no note slot in the phone tray', () => {
     const { el } = build(true);

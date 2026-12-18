@@ -63,9 +63,13 @@
 
   /* The message line (src/ui/app.css: `.status`, fixed to the right edge) is
      placed in that slot, in the same row, while the strip is on screen. While
-     drawing it rides above the drawing bar, so it stays where app.css puts it. */
+     drawing it rides above the drawing bar, so it stays where app.css puts it.
+     On a narrow strip with no room for the slot, pageStrip.js sets
+     --w2-R2-note-bottom so the same line sits just above the strip instead,
+     clear of the pinned buttons and the pictures (Sol M6). */
   body:not(.drawing-on) #status {
     right: var(--w2-R2-note-right, 0.5rem);
+    bottom: var(--w2-R2-note-bottom, 0.5rem);
   }
 
   /* DeepSeek N1: a disabled Move keeps its arrow and word readable in ink.

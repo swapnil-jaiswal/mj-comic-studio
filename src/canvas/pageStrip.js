@@ -223,6 +223,7 @@ export class PageStrip {
         this.el.style.setProperty('--w2-R2-slot', '0px');
         if (slotEl) slotEl.hidden = true;
         line.style.setProperty('--w2-R2-note-right', '0.5rem');
+        line.style.removeProperty('--w2-R2-note-bottom');
         return;
       }
       const pinned = this.el.querySelector('.pages-pinned');
@@ -237,7 +238,13 @@ export class PageStrip {
       this.el.style.setProperty('--w2-R2-slot', showSlot ? `${slot}px` : '0px');
       slotEl.hidden = !showSlot;
       if (!showSlot) {
+        // No room for the slot in the row (a tablet, or a phone turned into a
+        // laptop window): the note sits just above the strip, the same look,
+        // clear of the pinned buttons and the page pictures (Sol M6).
         line.style.setProperty('--w2-R2-note-right', '0.5rem');
+        const viewHeight = window.innerHeight || root.clientHeight || 0;
+        const above = Math.max(0, Math.round(viewHeight - strip.top + gap));
+        line.style.setProperty('--w2-R2-note-bottom', `${above}px`);
         return;
       }
       // (The place is set on the message line itself, never on <html>: the
@@ -248,6 +255,7 @@ export class PageStrip {
       const viewport = root.clientWidth || window.innerWidth;
       const right = Math.max(0, Math.round(viewport - box.right));
       line.style.setProperty('--w2-R2-note-right', `${right}px`);
+      line.style.removeProperty('--w2-R2-note-bottom');
     };
     this.placeNote = place;
     new MutationObserver(place).observe(line, {

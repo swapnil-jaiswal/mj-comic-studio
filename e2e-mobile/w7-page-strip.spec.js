@@ -185,7 +185,7 @@ test.describe('W7 on the laptop strip (1366x768)', () => {
       .toEqual(before.actions.map((a) => [round(a.left), round(a.top), round(a.width), round(a.height)]));
   });
 
-  test('tablet (1024x768): the slot closes, the lone 🗑️ stays, and the buttons still never move', async ({ page }) => {
+  test('tablet (1024x768): the slot closes, the lone 🗑️ stays, and the note sits just above the strip', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await ready(page);
     const now = await places(page);
@@ -213,10 +213,55 @@ test.describe('W7 on the laptop strip (1366x768)', () => {
       detail: { message: 'Your comic could not be saved in this browser. Please use "Save file" now.', sticky: true },
     })));
     await expect(page.locator('#status')).toBeVisible();
+    await expect.poll(async () => (await places(page)).status !== null).toBe(true);
     await page.waitForTimeout(100);
     const after = await places(page);
     expect(after.actions.map((a) => [round(a.left), round(a.top)]))
       .toEqual(now.actions.map((a) => [round(a.left), round(a.top)]));
+
+    // Sol M6: with no slot in the row the note sits just above the strip (same
+    // look), so it covers neither the pinned buttons nor the page pictures.
+    const note = after.status;
+    expect(note, 'the note is on screen').not.toBeNull();
+    expect(note.bottom, 'the note ends above the strip').toBeLessThanOrEqual(after.strip.top - 0.5);
+    expect(note.top, 'the whole note is on screen').toBeGreaterThanOrEqual(0);
+    expect(note.left, 'the whole note is inside the window').toBeGreaterThanOrEqual(0);
+    expect(note.right).toBeLessThanOrEqual(after.window.width + 0.5);
+    for (const action of after.actions) {
+      expect(overlaps(action, note), `${action.text} is not covered by the note`).toBe(false);
+    }
+    expect(overlaps(after.pinned, note), 'the pinned buttons are not covered by the note').toBe(false);
+    expect(overlaps(after.scroller, note), 'the scrolling pictures are not covered by the note').toBe(false);
+    for (const thumb of after.thumbs) {
+      expect(overlaps(thumb, note), 'no page picture is covered by the note').toBe(false);
+    }
+  });
+
+  test('tablet held upright (768x1024): the note sits just above the strip, clear of buttons and pictures', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await ready(page);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('app-message', {
+      detail: { message: 'Your comic could not be saved in this browser. Please use "Save file" now.', sticky: true },
+    })));
+    await expect(page.locator('#status')).toBeVisible();
+    await expect.poll(async () => (await places(page)).status !== null).toBe(true);
+    await page.waitForTimeout(100);
+    const now = await places(page);
+    expect(now.slot.hidden, 'no room for the slot at 768 px').toBe(true);
+    const note = now.status;
+    expect(note, 'the note is on screen').not.toBeNull();
+    expect(note.bottom, 'the note ends above the strip').toBeLessThanOrEqual(now.strip.top - 0.5);
+    expect(note.top, 'the whole note is on screen').toBeGreaterThanOrEqual(0);
+    expect(note.left, 'the whole note is inside the window').toBeGreaterThanOrEqual(0);
+    expect(note.right).toBeLessThanOrEqual(now.window.width + 0.5);
+    for (const action of now.actions) {
+      expect(overlaps(action, note), `${action.text} is not covered by the note`).toBe(false);
+    }
+    expect(overlaps(now.pinned, note), 'the pinned buttons are not covered by the note').toBe(false);
+    expect(overlaps(now.scroller, note), 'the scrolling pictures are not covered by the note').toBe(false);
+    for (const thumb of now.thumbs) {
+      expect(overlaps(thumb, note), 'no page picture is covered by the note').toBe(false);
+    }
   });
 
   test('DeepSeek N1: a disabled Move keeps its arrow and word readable in ink on the laptop', async ({ page }) => {
