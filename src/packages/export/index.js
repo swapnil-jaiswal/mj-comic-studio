@@ -320,6 +320,20 @@ function openPicturePanel(editor) {
 // ---------------------------------------------------------------------------
 
 /**
+ * The buttons the reader's own bar offers on an ordinary page, left to right
+ * (P3): Back, Next, Pause/Replay, the Panel by panel switch and Read to me,
+ * plus 🖨️ Print on a laptop. ✨ Make another episode is The End card's own
+ * choice only — it is not in the bar on an ordinary page — and a phone has no
+ * printer, so it gets no Print. The phone's own top-bar buttons (From the
+ * start, Full screen) join its bar after these.
+ * @param {{ phone?: boolean }} [options]
+ * @returns {string[]}
+ */
+export function readerBarButtons({ phone = false } = {}) {
+  return ['back', 'next', 'pause', 'replay', 'whole', 'read', ...(phone ? [] : ['print'])];
+}
+
+/**
  * What the reader's Next button says. It names what the press will do on the
  * page being read: "Next panel ▶" while a covered stop is left there (a
  * picture, or the narration under the last one), and "Next page ▶" only when
@@ -490,14 +504,13 @@ function openReader(editor) {
   });
   readBtn.hidden = !readAloud.available();
   const printBtn = makeButton('🖨️ Print', 'export-pill');
-  const episodeBtn = makeButton('✨ Make another episode', 'export-pill');
-  // A phone has no printer to send a comic to, so the button is left out
-  // there rather than shown and unable to do anything.
-  bar.append(
-    backBtn, nextBtn, pauseBtn, replayBtn, wholeBtn, readBtn,
-    ...(onPhone ? [] : [printBtn]), episodeBtn,
-    ...(onPhone ? newButtons : []),
-  );
+  // The bar's own buttons, left to right, as readerBarButtons plans them:
+  // ✨ Make another episode is on The End card only (P3), and a phone gets no
+  // Print (it has no printer to send a comic to).
+  const barButtons = { back: backBtn, next: nextBtn, pause: pauseBtn, replay: replayBtn, whole: wholeBtn, read: readBtn, print: printBtn };
+  const barIds = readerBarButtons({ phone: onPhone });
+  for (const id of barIds) bar.append(barButtons[id]);
+  if (onPhone) bar.append(...newButtons);
 
 
   overlay.append(top, stage, bar);
@@ -1011,7 +1024,6 @@ function openReader(editor) {
   function showBarForCard() {
     const bar = readingBarShown({ cardOpen });
     printBtn.hidden = !bar.print;
-    episodeBtn.hidden = !bar.episode;
     showMotionPills();
     updateNext();
   }
@@ -1759,7 +1771,6 @@ function openReader(editor) {
     sayStop();
   });
   printBtn.addEventListener('click', printAll);
-  episodeBtn.addEventListener('click', makeEpisode);
   // The page picture changes size when it loads, so the ▶ buttons and the two
   // layers follow it.
   img.addEventListener('load', () => {
