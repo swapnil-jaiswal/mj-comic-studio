@@ -125,7 +125,10 @@ describe('reveal: the stop being read, and putting the place back', () => {
     expect(r.total()).toBe(4);
     // The page opens on its first stop, which is the title bar.
     const first = revealPlan(comic, page).rects[0];
-    expect(r.frame()).toEqual(first);
+    // The frame on screen is the stop's content-safe box (its own frame grown
+    // around what is drawn in it), which for the title bar is the bar itself.
+    const safe = first.safe || first;
+    expect(r.frame()).toEqual({ x: safe.x, y: safe.y, w: safe.w, h: safe.h, kind: first.kind });
     expect(r.frame().kind).toBe('title');
     r.next();
     expect(r.frame().kind).toBe('panel');
@@ -137,7 +140,7 @@ describe('reveal: the stop being read, and putting the place back', () => {
     const quiet = createReveal({
       host: document.createElement('div'), comic, page, reducedMotion: true,
     });
-    expect(quiet.frame()).toEqual(first);
+    expect(quiet.frame()).toEqual({ x: safe.x, y: safe.y, w: safe.w, h: safe.h, kind: first.kind });
     expect(quiet.shown()).toBe(1);
     expect(quiet.total()).toBe(4);
     r.destroy();
