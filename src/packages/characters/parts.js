@@ -73,7 +73,7 @@ export function starterCharacters() {
   return [
     {
       id: 'char_jj',
-      name: 'JJ',
+      name: 'Max',
       style: 'blocky',
       parts: {
         head: 'blocky-basic/head-hair', eyes: 'blocky-basic/eyes-happy', mouth: 'blocky-basic/mouth-smile',
@@ -83,7 +83,7 @@ export function starterCharacters() {
     },
     {
       id: 'char_mikey',
-      name: 'Mikey',
+      name: 'Leo',
       style: 'blocky',
       parts: {
         head: 'blocky-basic/head-square', eyes: 'blocky-basic/eyes-happy', mouth: 'blocky-basic/mouth-smile',
