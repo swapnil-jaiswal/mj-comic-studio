@@ -4,10 +4,11 @@
  *
  * Two questions, both answered from what the app really did:
  *   1. 📝 Caption puts the new caption inside a panel - the selected thing's
- *      own panel, else the page's first panel in reading order - centred and
- *      80% of that panel wide, below the captions the panel already holds, and
- *      carrying that panel's id. Read back from the comic 💾 Save file writes,
- *      not from a box this spec assumes (it was 500 x 130 at 60, 60).
+ *      own panel, else the panel the blue line names - clear of the words
+ *      already there, with normal story-caption words in a box that hugs one
+ *      line (F5 F2; it used to be 80% of the panel wide, 36 px words, centred
+ *      across the panel). Read back from the comic 💾 Save file writes, not from
+ *      a box this spec assumes (it was 500 x 130 at 60, 60).
  *   2. "No box" and "Best colour for me" are one two-column row, and Top,
  *      Bottom and Corner are one three-column row: the buttons of a row share a
  *      top edge and stand side by side, which is what the Ready-made buttons do.
@@ -91,12 +92,13 @@ test('a row of the caption style panel gets the whole width, with its words unbr
   await expect(panel.getByText('📌 Snap', { exact: true })).toHaveCount(0);
 });
 
-test('a new caption starts centred in the first panel, below the caption already there', async ({ page }) => {
+test('a new caption starts in the first panel, clear of the words already there', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
 
-  // Page 1 of the sample comic: one panel, with its title caption at the top.
+  // Page 1 of the sample comic: one panel, with its title caption at the top,
+  // a WOW! sound word and a caption at the foot.
   await page.locator('#tools button[data-tool="caption"]').click();
   await expect(page.locator('.captions-style')).toBeVisible();
 
@@ -104,7 +106,6 @@ test('a new caption starts centred in the first panel, below the caption already
   const cover = doc.pages[0];
   const panel = cover.panels[0];
   const captions = cover.objects.filter((object) => object.type === 'caption');
-  const title = captions.find((object) => object.panelId === panel.id);
   const made = captions[captions.length - 1];
 
   // The new caption belongs to that panel and fits inside it.
@@ -114,15 +115,27 @@ test('a new caption starts centred in the first panel, below the caption already
   expect(made.x + made.w).toBeLessThanOrEqual(panel.x + panel.w);
   expect(made.y + made.h).toBeLessThanOrEqual(panel.y + panel.h);
 
-  // It is 80% of the panel's width, centred left to right.
-  expect(made.w).toBe(Math.round(panel.w * 0.8));
-  expect(made.x + made.w / 2).toBeCloseTo(panel.x + panel.w / 2, 0);
+  // F5 F2: normal story-caption words - about 22 px on the 1366 x 768 laptop -
+  // in a box that hugs one line of them plus the caption's 16-unit padding.
+  const zoom = await page.evaluate(() => {
+    const el = document.querySelector('#stage canvas.lower-canvas');
+    return el ? el.clientWidth / 1240 : 0;
+  });
+  expect(made.fontSize * zoom, 'the words are about 22 px on the laptop').toBeGreaterThanOrEqual(20);
+  expect(made.fontSize * zoom).toBeLessThanOrEqual(25);
+  expect(made.h).toBeGreaterThanOrEqual(Math.ceil(made.fontSize * 1.16) + 16 * 2 - 1);
+  expect(made.h).toBeLessThanOrEqual(Math.ceil(made.fontSize * 1.16) + 16 * 2 + 4);
+  expect(made.w, 'the box hugs the words, not 80% of the panel').toBeLessThan(panel.w * 0.5);
 
-  // It does not land on the title caption the panel already holds.
-  if (title) expect(made.y).toBeGreaterThanOrEqual(title.y + title.h);
+  // It covers no other words: neither caption nor the sound word.
+  const shares = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const other of cover.objects) {
+    if (other.id === made.id) continue;
+    if (!['caption', 'bubble', 'sfx'].includes(other.type)) continue;
+    expect(shares(made, other), `it must not cover ${other.type} "${other.text || ''}"`).toBe(false);
+  }
 
   // And not where a caption used to start: 500 x 130 at the page's corner.
-  expect(made.w).toBeGreaterThan(500);
   expect(made.x === 60 && made.y === 60).toBe(false);
   expect(errors).toEqual([]);
 });

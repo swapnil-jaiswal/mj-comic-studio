@@ -9,7 +9,7 @@
  * A2 - a new caption finds its panel by where the selected thing sits, not only
  *      by a saved panel id: a fresh page's panels have no id. The sound word
  *      lands in the lower panel, so the caption must join it there, and the
- *      second caption must go under the first rather than on top of it.
+ *      second caption must take the next empty spot without covering the first.
  * A3 - "No box | Best colour for me" and "Top | Bottom | Corner" are full-width
  *      groups now: every button keeps its words on one line at this size.
  *
@@ -154,7 +154,7 @@ test('A1: a narrow caption is widened to 75% of its panel, and one Undo puts it 
   expect(errors).toEqual([]);
 });
 
-test('A2: a new caption joins the panel of the selected thing, and the next one goes under it', async ({ page }) => {
+test('A2: a new caption joins the panel of the selected thing, and the next one lands beside it', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
@@ -213,10 +213,11 @@ test('A2: a new caption joins the panel of the selected thing, and the next one 
     expect(caption.x).toBeGreaterThanOrEqual(frame.x);
     expect(caption.x + caption.w).toBeLessThanOrEqual(frame.x + frame.w);
   }
-  // ... and the second one is below the first, with no pixel of overlap (they
-  // used to be placed on top of each other, to the unit).
-  expect(second.y).toBeGreaterThanOrEqual(first.y + first.h);
+  // ... and the second one takes the next empty spot without sharing a pixel
+  // with the first (F5 F2: top area first, so it lands beside it; they used to
+  // be placed on top of each other, to the unit).
   expect(overlaps(first, second)).toBe(false);
+  expect(first.x === second.x && first.y === second.y).toBe(false);
 
   expect(errors).toEqual([]);
 });
