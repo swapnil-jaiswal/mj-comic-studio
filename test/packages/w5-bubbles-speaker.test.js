@@ -77,6 +77,39 @@ function wordOverlap(box, objects) {
   return wordRects(objects).reduce((sum, rect) => sum + overlapArea(box, rect), 0);
 }
 
+/** The tail's three points as shape.js draws a speech tail, worked out here. */
+function tailPoints(bubble) {
+  const cx = bubble.x + bubble.w / 2;
+  const cy = bubble.y + bubble.h / 2;
+  const rx = Math.max(1, bubble.w / 2 - 4);
+  const ry = Math.max(1, bubble.h / 2 - 4);
+  const tip = { x: bubble.x + bubble.tail.x, y: bubble.y + bubble.tail.y };
+  const t0 = Math.atan2((tip.y - cy) / ry, (tip.x - cx) / rx);
+  const at = (a) => ({ x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) });
+  return [tip, at(t0 + 0.16), at(t0 - 0.16)];
+}
+
+/** Is a point inside a triangle? */
+function inTriangle(p, [a, b, c]) {
+  const d1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+  const d2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y);
+  const d3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+}
+
+/** Does a bubble's drawn body or its tail cover any part of a word's box? */
+function drawnCovers(bubble, rect) {
+  if (overlapArea({ x: bubble.x, y: bubble.y, w: bubble.w, h: bubble.h }, rect) > 0) return true;
+  const tri = tailPoints(bubble);
+  for (let i = 1; i < 24; i += 1) {
+    for (let j = 1; j < 10; j += 1) {
+      const p = { x: rect.x + (rect.w * i) / 24, y: rect.y + (rect.h * j) / 10 };
+      if (inTriangle(p, tri)) return true;
+    }
+  }
+  return false;
+}
+
 describe('choosing the speaker', () => {
   it('picks the chosen character first, above every other character', () => {
     const { comic, page, frames } = twoPanelPage();
@@ -346,6 +379,28 @@ describe('placing the bubble for a character', () => {
     expect(insideFrame(box, frame)).toBe(true);
     expect(wordOverlap(box, page.objects)).toBe(0);
     expect(spot.w).toBeLessThanOrEqual(DEFAULT_BUBBLE_W);
+  });
+
+  it('keeps its tail off a caption that sits between the free space and the face', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const frame = frames[0];
+    // The hero stands low in the panel. The caption lies across the top of the
+    // head: under where an above-the-head bubble ends (y 420) and above the
+    // face (y 468). A full-size bubble above the head has a clear body, but
+    // the tail that reaches down to the face would run through the caption.
+    const hero = blocky('char_a', 430, frame.y + frame.h - 260, 180, 240, frame.id);
+    const captionBox = caption(450, frame.y + frame.h - 270, 160, 40);
+    page.objects.push(hero, captionBox);
+    const spot = bubblePlacement(comic, page, { selected: [hero], rememberedId: null });
+    const box = { x: spot.x, y: spot.y, w: spot.w, h: spot.h };
+    expect(insideFrame(box, frame)).toBe(true);
+    expect(wordOverlap(box, page.objects)).toBe(0);
+    // Nothing the bubble draws (body or tail) lands on the caption.
+    expect(drawnCovers(spot, captionBox)).toBe(false);
+    // Sanity: the full-size spot above the head would have crossed it, so the
+    // tail really is what decided the new spot.
+    const oldSpot = { x: 310, y: 160, w: 420, h: 260, tail: { x: 210, y: 308 } };
+    expect(drawnCovers(oldSpot, captionBox)).toBe(true);
   });
 
   it('keeps existing bubbles and characters exactly where they were', () => {

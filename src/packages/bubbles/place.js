@@ -24,8 +24,6 @@ import { panelForPaste } from '../images/paste.js';
 import { readingOrder } from '../publish/panelOrder.js';
 import { rotatedBounds } from '../shapes/bounds.js';
 import { characterTurn } from '../characters/turn.js';
-import { hasStoryText, storyTextBox } from '../captions/story.js';
-import { metricsFor } from '../panels/layouts.js';
 import { normalizeTail } from './shape.js';
 
 /** The box a new bubble starts with, as it always has. */
@@ -79,6 +77,97 @@ export function overlapArea(a, b) {
   return w > 0 && h > 0 ? w * h : 0;
 }
 
+/** Half the tail's width where it leaves the bubble outline (shape.js speechPath). */
+const TAIL_HALF_BASE = 0.16;
+/** A word area under this (square page units) is a touch, not a cover. */
+const TOUCH_AREA = 1e-3;
+
+/**
+ * The triangle a bubble's tail fills on the page: the tip, and the two points
+ * where the tail meets the outline. The tail is a drawn part of the speech
+ * shape (bubbles/shape.js), so a spot clears the words only when both its
+ * body and this tail miss them.
+ * @param {number} x @param {number} y @param {number} w @param {number} h the bubble's box
+ * @param {{ x: number, y: number }} tail the tip relative to the box's top-left corner
+ * @returns {{ x: number, y: number }[]}
+ */
+function tailTriangle(x, y, w, h, tail) {
+  const cx = w / 2;
+  const cy = h / 2;
+  const rx = Math.max(1, w / 2 - 4);
+  const ry = Math.max(1, h / 2 - 4);
+  const t0 = Math.atan2((tail.y - cy) / ry, (tail.x - cx) / rx);
+  const at = (a) => ({ x: x + cx + rx * Math.cos(a), y: y + cy + ry * Math.sin(a) });
+  return [{ x: x + tail.x, y: y + tail.y }, at(t0 + TAIL_HALF_BASE), at(t0 - TAIL_HALF_BASE)];
+}
+
+/**
+ * A convex polygon cut down to the part inside a rectangle (Sutherland-Hodgman).
+ * @param {{ x: number, y: number }[]} points
+ * @param {{ x: number, y: number, w: number, h: number }} rect
+ * @returns {{ x: number, y: number }[]}
+ */
+function clipToRect(points, rect) {
+  const planes = [
+    {
+      inside: (p) => p.x >= rect.x,
+      edge: (a, b) => ({ x: rect.x, y: a.y + ((b.y - a.y) * (rect.x - a.x)) / (b.x - a.x) }),
+    },
+    {
+      inside: (p) => p.x <= rect.x + rect.w,
+      edge: (a, b) => ({ x: rect.x + rect.w, y: a.y + ((b.y - a.y) * (rect.x + rect.w - a.x)) / (b.x - a.x) }),
+    },
+    {
+      inside: (p) => p.y >= rect.y,
+      edge: (a, b) => ({ x: a.x + ((b.x - a.x) * (rect.y - a.y)) / (b.y - a.y), y: rect.y }),
+    },
+    {
+      inside: (p) => p.y <= rect.y + rect.h,
+      edge: (a, b) => ({ x: a.x + ((b.x - a.x) * (rect.y + rect.h - a.y)) / (b.y - a.y), y: rect.y + rect.h }),
+    },
+  ];
+  let out = points;
+  for (const plane of planes) {
+    const input = out;
+    out = [];
+    for (let i = 0; i < input.length; i += 1) {
+      const cur = input[i];
+      const prev = input[(i + input.length - 1) % input.length];
+      const curIn = plane.inside(cur);
+      const prevIn = plane.inside(prev);
+      if (curIn) {
+        if (!prevIn) out.push(plane.edge(prev, cur));
+        out.push(cur);
+      } else if (prevIn) {
+        out.push(plane.edge(prev, cur));
+      }
+    }
+    if (out.length === 0) break;
+  }
+  return out;
+}
+
+/**
+ * How much of a bubble's tail falls on a word's box, in square page units
+ * (0 when the tail misses the box).
+ * @param {number} x @param {number} y @param {number} w @param {number} h
+ * @param {{ x: number, y: number }} tail the tip relative to the box's top-left corner
+ * @param {{ x: number, y: number, w: number, h: number }} rect
+ * @returns {number}
+ */
+function tailWordArea(x, y, w, h, tail, rect) {
+  const clipped = clipToRect(tailTriangle(x, y, w, h, tail), rect);
+  if (clipped.length < 3) return 0;
+  let twice = 0;
+  for (let i = 0; i < clipped.length; i += 1) {
+    const a = clipped[i];
+    const b = clipped[(i + 1) % clipped.length];
+    twice += a.x * b.y - b.x * a.y;
+  }
+  const area = Math.abs(twice) / 2;
+  return area > TOUCH_AREA ? area : 0;
+}
+
 /**
  * A readable rectangle for an object, or null for one with no box: the turned
  * bounds of what it paints, tail included (rotatedBounds, the helper the
@@ -106,29 +195,6 @@ export function wordRects(objects) {
     if (!object || !WORD_TYPES.includes(object.type)) continue;
     const rect = rectOf(object);
     if (rect) rects.push(rect);
-  }
-  return rects;
-}
-
-/**
- * The words the page itself draws, as boxes a new bubble must keep clear of:
- * the title bar's band when the page has one, and the story text block
- * (narration or dialogue) when it has words in it. These are the same boxes
- * the page layers draw and the panels layout reserves (panels/layouts.js,
- * captions/story.js).
- * @param {object} page
- * @param {{ width: number, height: number }} pageSize
- * @returns {{ x: number, y: number, w: number, h: number }[]}
- */
-export function pageWordRects(page, pageSize) {
-  const size = pageSize || { width: 0, height: 0 };
-  const rects = [];
-  if (page && page.titleBar) {
-    rects.push({ x: 0, y: 0, w: num(size.width), h: metricsFor(size).titleBar });
-  }
-  if (page && hasStoryText(page)) {
-    const box = storyTextBox(size, typeof page.layout === 'string' ? page.layout : '');
-    if (box) rects.push(box);
   }
   return rects;
 }
@@ -382,11 +448,14 @@ export function chooseSpeaker(comic, page, { selected = [], rememberedId = null 
  * The free spot in a box nearest to a wished-for point: over no words at all
  * when any such spot exists (the panel's corners and each thing's edges moved
  * just past the bubble are the only places a clear spot can start), over as
- * little of the other characters as possible, and nearest the wish.
+ * little of the other characters as possible, and nearest the wish. A word
+ * the bubble's tail would cross counts as covered too.
  * @param {object} state
+ * @param {(x: number, y: number) => { x: number, y: number }} [state.tailAt]
+ *   the tail tip, relative to the box, for a bubble at (x, y)
  * @returns {{ x: number, y: number, wordArea: number, bodyArea: number }}
  */
-function freeSpot({ left, top, right, bottom, w, h, words, bodies, prefer }) {
+function freeSpot({ left, top, right, bottom, w, h, words, bodies, prefer, tailAt }) {
   const xs = new Set([left, right]);
   const ys = new Set([top, bottom]);
   xs.add(clamp(Math.round(prefer.x), left, right));
@@ -402,7 +471,10 @@ function freeSpot({ left, top, right, bottom, w, h, words, bodies, prefer }) {
     for (const x of xs) {
       const box = { x, y, w, h };
       let wordArea = 0;
-      for (const r of words) wordArea += overlapArea(box, r);
+      for (const r of words) {
+        wordArea += overlapArea(box, r);
+        if (tailAt) wordArea += tailWordArea(x, y, w, h, tailAt(x, y), r);
+      }
       if (best && wordArea > best.wordArea + 0.001) continue;
       let bodyArea = 0;
       for (const b of bodies) bodyArea += overlapArea(box, b.rect) * b.weight;
@@ -427,10 +499,9 @@ function freeSpot({ left, top, right, bottom, w, h, words, bodies, prefer }) {
  * @param {object[]} objects
  * @param {{ width: number, height: number }} pageSize
  * @param {object} comic
- * @param {object} page
  * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } }}
  */
-function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
+function placeForSpeaker(character, frame, objects, pageSize, comic) {
   const margin = Math.max(0, Math.min(PANEL_EDGE, num(frame.w) / 4, num(frame.h) / 4));
   const fullW = Math.min(DEFAULT_BUBBLE_W, Math.max(1, num(pageSize.width) - PAGE_EDGE * 2));
   const fullH = Math.min(DEFAULT_BUBBLE_H, Math.max(1, num(pageSize.height) - PAGE_EDGE * 2));
@@ -442,7 +513,10 @@ function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
   const box = rotatedBounds(character);
   const head = characterInk(character, comic);
   const face = characterFace(character, comic);
-  const words = [...wordRects(objects), ...pageWordRects(page, pageSize)];
+  const words = wordRects(objects);
+  // The tail always ends on the face, so where it hangs from depends on the
+  // candidate's own corner; a bubble never puts its body or its tail over words.
+  const tailAt = (x, y) => ({ x: face.x - x, y: face.y - y });
   // Other characters' drawn figures, and the speaker's own (heavier, so a spot
   // that keeps off the speaker's hands and legs wins over one that does not).
   const bodies = [{ rect: head, weight: 5 }];
@@ -465,7 +539,8 @@ function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
     const h = Math.max(1, Math.min(Math.round(fullH * scale), Math.floor(num(frame.h) - margin * 2)));
     const maxX = Math.max(left, right - w);
     const maxY = Math.max(top, bottom - h);
-    const coversWords = (c) => words.some((r) => overlapArea({ x: c.x, y: c.y, w, h }, r) > 0);
+    const coversWords = (c) => words.some((r) => overlapArea({ x: c.x, y: c.y, w, h }, r) > 0
+      || tailWordArea(c.x, c.y, w, h, tailAt(c.x, c.y), r) > 0);
     const coversBodies = (c) => bodies.some((b) => overlapArea({ x: c.x, y: c.y, w, h }, b.rect) > 0);
     const inside = (c) => c.x >= left && c.x <= maxX && c.y >= top && c.y <= maxY;
     // 1. Above the head, centred over it.
@@ -507,7 +582,7 @@ function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
   for (const scale of SMALLER) {
     const s = shape(scale);
     const spot = freeSpot({
-      left, top, right: s.maxX, bottom: s.maxY, w: s.w, h: s.h, words, bodies, prefer: s.prefer,
+      left, top, right: s.maxX, bottom: s.maxY, w: s.w, h: s.h, words, bodies, prefer: s.prefer, tailAt,
     });
     if (spot.wordArea === 0) {
       if (spot.bodyArea === 0 && s.w >= TIDY_W) return finishBubble(spot, s.w, s.h, face);
@@ -564,16 +639,19 @@ function placeWithoutSpeaker(page, selected, pageSize) {
     }
     x = Math.round(clamp(x, PAGE_EDGE, Math.max(PAGE_EDGE, num(pageSize.width) - w - PAGE_EDGE)));
     y = Math.round(clamp(y, PAGE_EDGE, Math.max(PAGE_EDGE, num(pageSize.height) - h - PAGE_EDGE)));
-    let tail = { x: DEFAULT_TAIL.x, y: h + DEFAULT_TAIL.y };
+    const tail = { x: DEFAULT_TAIL.x, y: h + DEFAULT_TAIL.y };
     const box = { x, y, w, h };
-    if (words.every((r) => overlapArea(box, r) === 0)) return { x, y, w, h, tail };
+    if (words.every((r) => overlapArea(box, r) === 0 && tailWordArea(x, y, w, h, tail, r) === 0)) {
+      return { x, y, w, h, tail };
+    }
     const left = PAGE_EDGE;
     const top = PAGE_EDGE;
     const right = Math.max(left, Math.floor(num(pageSize.width) - PAGE_EDGE - w));
     const bottom = Math.max(top, Math.floor(num(pageSize.height) - PAGE_EDGE - h));
-    const spot = freeSpot({ left, top, right, bottom, w, h, words, bodies: [], prefer: { x, y } });
+    const spot = freeSpot({
+      left, top, right, bottom, w, h, words, bodies: [], prefer: { x, y }, tailAt: () => tail,
+    });
     if (spot.wordArea === 0) return { x: spot.x, y: spot.y, w, h, tail };
-    tail = { x: DEFAULT_TAIL.x, y: h + DEFAULT_TAIL.y };
     if (!best || spot.wordArea < best.wordArea) best = { x: spot.x, y: spot.y, w, h, tail, wordArea: spot.wordArea };
   }
   return best ? { x: best.x, y: best.y, w: best.w, h: best.h, tail: best.tail } : { x: PAGE_EDGE, y: PAGE_EDGE, w: 1, h: 1, tail: { x: DEFAULT_TAIL.x, y: 1 } };
@@ -609,5 +687,5 @@ export function bubblePlacement(comic, page, { selected = [], rememberedId = nul
       h: Math.max(1, num(pageSize.height) - PAGE_EDGE * 2),
     };
   }
-  return placeForSpeaker(speaker, frame, objects, pageSize, comic, page);
+  return placeForSpeaker(speaker, frame, objects, pageSize, comic);
 }
