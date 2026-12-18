@@ -1,0 +1,309 @@
+/**
+ * Wave 5, piece W2 (idea C18): a new speech bubble aims at a speaker.
+ *
+ * The rules, from the approved brief:
+ *  - the speaker is the chosen character, else the character in the blue-line
+ *    panel with no bubble yet, else the one nearest that panel's middle;
+ *  - the bubble sits inside that character's panel (never across the gutter),
+ *    above the head or beside it when there is no room above, never over other
+ *    words (real turned bounds), and its tail tip lands on the face (the top
+ *    fifth of the drawn figure);
+ *  - with no character: the old placement, but never over words;
+ *  - nothing already on the page moves, and the add is one Undo step.
+ *
+ * The placement rules are pure (src/packages/bubbles/place.js); the last test
+ * drives the real addBubble() through a real Editor and its undo stack.
+ */
+import { describe, it, expect } from 'vitest';
+import { createComic, createObject, createPage } from '../../src/format/comic.js';
+import { Editor } from '../../src/core/editor.js';
+import { effectivePanels } from '../../src/packages/panels/effective.js';
+import { rotatedBounds } from '../../src/packages/shapes/bounds.js';
+import { addBubble } from '../../src/packages/bubbles/index.js';
+import {
+  bubblePlacement, chooseSpeaker, characterFace, characterInk, characterHasBubble,
+  wordRects, overlapArea, FACE_SHARE, DEFAULT_BUBBLE_W, DEFAULT_BUBBLE_H,
+} from '../../src/packages/bubbles/place.js';
+
+/**
+ * A comic with two named characters, and one story page laid out in two panels
+ * (`layout: '2'`), plus whatever objects the test puts on it.
+ * @param {object[]} objects
+ * @returns {{ comic: object, page: object, frames: object[] }}
+ */
+function twoPanelPage(objects = []) {
+  const comic = createComic('Bubble test');
+  comic.characters.push(
+    { id: 'char_a', name: 'Ada', style: 'blocky', parts: {}, colors: {} },
+    { id: 'char_b', name: 'Bo', style: 'blocky', parts: {}, colors: {} },
+    { id: 'char_c', name: 'Cy', style: 'blockworld', parts: {}, colors: {} },
+  );
+  const page = createPage('story', '2');
+  // Saved panels with their own ids, so the blue-line panel can be named.
+  page.panels = effectivePanels(comic, page).map((f, i) => ({ ...f, id: `panel_${i + 1}` }));
+  page.objects.push(...objects);
+  comic.pages.push(page);
+  return { comic, page, frames: effectivePanels(comic, page) };
+}
+
+/** A blocky character (its ink fills its box) in a panel. */
+function blocky(characterId, x, y, w, h, panelId, extra = {}) {
+  return createObject('character', { characterId, x, y, w, h, panelId, ...extra });
+}
+
+/** A caption somewhere, as a word to keep clear of. */
+function caption(x, y, w, h, extra = {}) {
+  return createObject('caption', { text: 'Words here', x, y, w, h, ...extra });
+}
+
+/** A bubble already on the page, with its tail tip on a point. */
+function oldBubble(x, y, w, h, tipX, tipY) {
+  return createObject('bubble', { text: 'Old!', x, y, w, h, tail: { x: tipX - x, y: tipY - y } });
+}
+
+/** The page point a bubble's tail tip lands on. */
+function tipOf(bubble) {
+  return { x: bubble.x + bubble.tail.x, y: bubble.y + bubble.tail.y };
+}
+
+/** Does a box lie wholly inside a frame? */
+function insideFrame(box, frame) {
+  return box.x >= frame.x && box.y >= frame.y
+    && box.x + box.w <= frame.x + frame.w && box.y + box.h <= frame.y + frame.h;
+}
+
+/** How much of any word on the page a box covers. */
+function wordOverlap(box, objects) {
+  return wordRects(objects).reduce((sum, rect) => sum + overlapArea(box, rect), 0);
+}
+
+describe('choosing the speaker', () => {
+  it('picks the chosen character first, above every other character', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const a = blocky('char_a', 100, 300, 200, 400, frames[0].id);
+    const b = blocky('char_b', 500, 300, 200, 400, frames[0].id);
+    page.objects.push(a, b);
+    const speaker = chooseSpeaker(comic, page, { selected: [b], rememberedId: frames[1].id });
+    expect(speaker).toBe(b);
+  });
+
+  it('else takes the character in the blue-line panel with no bubble yet', () => {
+    const { comic, page, frames } = twoPanelPage();
+    // Panel 1: one character whose bubble already talks for her, and one not yet.
+    const withBubble = blocky('char_a', 100, 300, 200, 400, frames[0].id);
+    const fresh = blocky('char_b', 500, 300, 200, 400, frames[0].id);
+    // Panel 2: another character, too far away to be the blue-line panel's.
+    const elsewhere = blocky('char_a', 100, frames[1].y + 100, 200, 300, frames[1].id);
+    page.objects.push(withBubble, fresh, elsewhere);
+    expect(characterHasBubble(withBubble, page.objects, comic)).toBe(false);
+    page.objects.push(oldBubble(100, 100, 200, 100, 200, 400)); // tip on withBubble's face
+    expect(characterHasBubble(withBubble, page.objects, comic)).toBe(true);
+    expect(characterHasBubble(fresh, page.objects, comic)).toBe(false);
+
+    const speaker = chooseSpeaker(comic, page, { selected: [], rememberedId: frames[0].id });
+    expect(speaker).toBe(fresh);
+    // Remembered panel is panel 2: the character there is the one nearest its middle.
+    expect(chooseSpeaker(comic, page, { selected: [], rememberedId: frames[1].id })).toBe(elsewhere);
+  });
+
+  it('else takes the character nearest the panel middle, when all have a bubble', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const edge = blocky('char_a', 60, 300, 160, 400, frames[0].id);
+    const middle = blocky('char_b', 460, 300, 160, 400, frames[0].id);
+    page.objects.push(edge, middle);
+    page.objects.push(oldBubble(0, 0, 100, 80, 140, 320)); // tip on `edge`
+    page.objects.push(oldBubble(0, 120, 100, 80, 540, 320)); // tip on `middle`
+    expect(characterHasBubble(edge, page.objects, comic)).toBe(true);
+    expect(characterHasBubble(middle, page.objects, comic)).toBe(true);
+    expect(chooseSpeaker(comic, page, { selected: [], rememberedId: frames[0].id })).toBe(middle);
+  });
+
+  it('nobody, on a page with no character at all', () => {
+    const { comic, page } = twoPanelPage([caption(100, 100, 300, 100)]);
+    expect(chooseSpeaker(comic, page, { selected: [] })).toBeNull();
+  });
+});
+
+describe('the face of a character', () => {
+  it('is a point in the top fifth of the drawn figure, not of its empty box', () => {
+    const { comic } = twoPanelPage();
+    // A block-world figure's box has empty rows above the head: its ink starts
+    // about 38 % down the box.
+    const figure = createObject('character', {
+      characterId: 'char_c', x: 100, y: 100, w: 326, h: 978,
+    });
+    const ink = characterInk(figure, comic);
+    expect(ink.y).toBeGreaterThan(figure.y + figure.h * 0.35);
+    expect(ink.h).toBeLessThan(figure.h * 0.7);
+    const face = characterFace(figure, comic);
+    expect(face.x).toBe(figure.x + figure.w / 2);
+    expect(face.y).toBeGreaterThanOrEqual(ink.y);
+    expect(face.y).toBeLessThanOrEqual(ink.y + ink.h * 0.2 + 0.01);
+    expect(face.y).toBeCloseTo(ink.y + ink.h * FACE_SHARE, 1);
+  });
+
+  it('turns with a turned character, about the box corner', () => {
+    const { comic } = twoPanelPage();
+    const figure = blocky('char_a', 200, 200, 100, 300, null, { rotation: 90 });
+    const face = characterFace(figure, comic);
+    const box = rotatedBounds(figure);
+    expect(face.x).toBeGreaterThanOrEqual(box.x - 0.01);
+    expect(face.x).toBeLessThanOrEqual(box.x + box.w + 0.01);
+    expect(face.y).toBeGreaterThanOrEqual(box.y - 0.01);
+    expect(face.y).toBeLessThanOrEqual(box.y + box.h + 0.01);
+  });
+});
+
+describe('placing the bubble for a character', () => {
+  it('puts it above the head, inside the character\'s panel, tail tip on the face', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const frame = frames[0];
+    const hero = blocky('char_a', 500, frame.y + frame.h - 300, 200, 280, frame.id);
+    page.objects.push(hero, caption(80, frame.y + frame.h - 90, 260, 70));
+
+    const spot = bubblePlacement(comic, page, { selected: [hero], rememberedId: null });
+    const box = { x: spot.x, y: spot.y, w: spot.w, h: spot.h };
+    expect(insideFrame(box, frame)).toBe(true);
+    // Above the head: the bubble's bottom is above the top of the figure.
+    const head = rotatedBounds(hero);
+    expect(spot.y + spot.h).toBeLessThanOrEqual(head.y);
+    // Tail tip exactly on the face.
+    const tip = { x: spot.x + spot.tail.x, y: spot.y + spot.tail.y };
+    const face = characterFace(hero, comic);
+    expect(tip.x).toBeCloseTo(face.x, 1);
+    expect(tip.y).toBeCloseTo(face.y, 1);
+    // The face is in the top fifth of the character.
+    expect(tip.y).toBeGreaterThanOrEqual(hero.y);
+    expect(tip.y).toBeLessThanOrEqual(hero.y + hero.h * 0.2 + 0.01);
+    expect(wordOverlap(box, page.objects)).toBe(0);
+  });
+
+  it('puts it beside the head when there is no room above', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const frame = frames[0];
+    // Standing at the very top of the panel: nothing fits above.
+    const hero = blocky('char_a', 500, frame.y + 10, 180, 360, frame.id);
+    page.objects.push(hero);
+    const spot = bubblePlacement(comic, page, { selected: [hero], rememberedId: null });
+    const box = { x: spot.x, y: spot.y, w: spot.w, h: spot.h };
+    const body = rotatedBounds(hero);
+    expect(insideFrame(box, frame)).toBe(true);
+    expect(spot.y + spot.h).toBeGreaterThan(body.y + 20); // not above the head
+    const onTheLeft = box.x + box.w <= body.x;
+    const onTheRight = box.x >= body.x + body.w;
+    expect(onTheLeft || onTheRight).toBe(true);
+    const tip = { x: spot.x + spot.tail.x, y: spot.y + spot.tail.y };
+    const face = characterFace(hero, comic);
+    expect(tip.x).toBeCloseTo(face.x, 1);
+    expect(tip.y).toBeCloseTo(face.y, 1);
+  });
+
+  it('never crosses the gutter and never covers other words, even turned ones', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const frame = frames[0];
+    const hero = blocky('char_a', 140, frame.y + 160, 180, 320, frame.id);
+    // A big caption just above the head, and a turned sound word beside it.
+    page.objects.push(
+      hero,
+      caption(120, frame.y + 10, 480, 120),
+      createObject('sfx', { text: 'BANG!', x: 420, y: frame.y + 160, w: 180, h: 260, rotation: 70 }),
+    );
+    const spot = bubblePlacement(comic, page, { selected: [hero], rememberedId: null });
+    const box = { x: spot.x, y: spot.y, w: spot.w, h: spot.h };
+    expect(insideFrame(box, frame)).toBe(true);
+    expect(wordOverlap(box, page.objects)).toBe(0);
+    // The turned sound word really is what was kept clear of: its turned box
+    // reaches further left than its plain box.
+    const turned = rotatedBounds(page.objects[2]);
+    expect(overlapArea(box, turned)).toBe(0);
+    // Wholly inside this panel, never touching the second one.
+    expect(box.y + box.h).toBeLessThanOrEqual(frames[1].y);
+  });
+
+  it('shrinks a crowded panel rather than cover a word', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const frame = frames[0];
+    const hero = blocky('char_a', frame.x + frame.w / 2 - 90, frame.y + frame.h - 320, 180, 300, frame.id);
+    // Captions fill the band above the head and both sides of the panel.
+    page.objects.push(
+      hero,
+      caption(frame.x + 20, frame.y + 20, frame.w - 40, 150),
+      caption(frame.x + 20, frame.y + 200, 330, frame.h - 220),
+      caption(frame.x + frame.w - 350, frame.y + 200, 330, frame.h - 220),
+    );
+    const spot = bubblePlacement(comic, page, { selected: [hero], rememberedId: null });
+    const box = { x: spot.x, y: spot.y, w: spot.w, h: spot.h };
+    expect(insideFrame(box, frame)).toBe(true);
+    expect(wordOverlap(box, page.objects)).toBe(0);
+    expect(spot.w).toBeLessThanOrEqual(DEFAULT_BUBBLE_W);
+  });
+
+  it('keeps existing bubbles and characters exactly where they were', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const hero = blocky('char_a', 200, frames[0].y + 120, 180, 320, frames[0].id);
+    const old = oldBubble(600, frames[0].y + 60, 200, 120, 700, frames[0].y + 200);
+    page.objects.push(hero, old);
+    const before = JSON.stringify(page.objects);
+    bubblePlacement(comic, page, { selected: [hero], rememberedId: null });
+    expect(JSON.stringify(page.objects)).toBe(before);
+  });
+});
+
+describe('a page with no character', () => {
+  it('keeps today\'s middle-of-the-page bubble when the page is blank', () => {
+    const { comic, page } = twoPanelPage();
+    const spot = bubblePlacement(comic, page, { selected: [], rememberedId: null });
+    expect(spot).toEqual({
+      x: Math.round((comic.page.width - Math.min(DEFAULT_BUBBLE_W, comic.page.width - 20)) / 2),
+      y: Math.round((comic.page.height - Math.min(DEFAULT_BUBBLE_H, comic.page.height - 20)) / 2),
+      w: Math.min(DEFAULT_BUBBLE_W, comic.page.width - 20),
+      h: Math.min(DEFAULT_BUBBLE_H, comic.page.height - 20),
+      tail: { x: 80, y: Math.min(DEFAULT_BUBBLE_H, comic.page.height - 20) + 70 },
+    });
+  });
+
+  it('moves off a word that sits where the bubble always went', () => {
+    const { comic, page } = twoPanelPage();
+    // A caption right where the middle-of-page bubble lands.
+    const spot0 = bubblePlacement(comic, page, { selected: [], rememberedId: null });
+    const blocker = caption(spot0.x, spot0.y, spot0.w, spot0.h);
+    page.objects.push(blocker);
+    const spot = bubblePlacement(comic, page, { selected: [], rememberedId: null });
+    const box = { x: spot.x, y: spot.y, w: spot.w, h: spot.h };
+    expect(wordOverlap(box, page.objects)).toBe(0);
+    expect(spot.x !== spot0.x || spot.y !== spot0.y || spot.w < spot0.w || spot.h < spot0.h).toBe(true);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.w).toBeLessThanOrEqual(comic.page.width);
+    expect(box.y + box.h).toBeLessThanOrEqual(comic.page.height);
+  });
+});
+
+describe('the Bubble tool adds it as one Undo step', () => {
+  it('adds the aimed bubble, selects it, and one Undo takes it off again', () => {
+    const { comic, page, frames } = twoPanelPage();
+    const hero = blocky('char_a', 500, frames[0].y + frames[0].h - 420, 200, 400, frames[0].id);
+    const old = oldBubble(100, frames[0].y + 60, 200, 120, 200, frames[0].y + 200);
+    page.objects.push(hero, old);
+    const editor = new Editor({ comic });
+    editor.setCurrentPage(page.id);
+    editor.select([hero.id]);
+
+    const bubble = addBubble(editor);
+    expect(page.objects).toHaveLength(3);
+    expect(editor.selection).toEqual([bubble.id]);
+    expect(editor.stack.undoLabel).toBe('add bubble');
+    const box = { x: bubble.x, y: bubble.y, w: bubble.w, h: bubble.h };
+    expect(wordOverlap(box, page.objects.filter((o) => o.id !== bubble.id))).toBe(0);
+    const tip = tipOf(bubble);
+    expect(tip.x).toBeCloseTo(characterFace(hero, comic).x, 1);
+    expect(tip.y).toBeCloseTo(characterFace(hero, comic).y, 1);
+    // The old bubble is untouched.
+    expect(page.objects[1]).toEqual(old);
+
+    expect(editor.stack.undo()).toBe(true);
+    expect(page.objects).toHaveLength(2);
+    expect(page.objects.map((o) => o.id)).toEqual([hero.id, old.id]);
+    expect(editor.stack.undoLabel).toBeNull();
+  });
+});

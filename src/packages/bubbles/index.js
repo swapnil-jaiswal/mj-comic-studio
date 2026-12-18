@@ -24,6 +24,8 @@ import { currentDock } from '../../ui/dock.js';
 import {
   bubblePath, bubbleStroke, bubbleTextRule, joinPath, normalizeTail, textBox,
 } from './shape.js';
+import { bubblePlacement } from './place.js';
+import { nextPanel } from '../images/paste.js';
 
 const STROKE = 6;
 const TAIL_SIZE = 36;
@@ -435,36 +437,37 @@ const bubbleRenderer = {
 renderers.register(bubbleRenderer);
 
 /**
- * Add a speech bubble centred on the page, or just above the one selected
- * thing, and select it.
+ * Add a speech bubble aimed at a speaker, and select it (wave 5, C18).
+ *
+ * The speaker is the chosen character, else the character in the blue-line
+ * panel with no bubble yet, else the one nearest that panel's middle (bubbles/
+ * place.js). The bubble sits inside that character's panel above the head, or
+ * beside it, never over other words, with its tail tip on the face; with no
+ * character it goes where it always went, but still never over words. Nothing
+ * already on the page moves, and the add is one Undo step.
  * @param {import('../../core/editor.js').Editor} editor
  */
 export function addBubble(editor) {
   const { comic } = editor;
   const page = editor.currentPage;
-  const w = Math.min(420, comic.page.width - 20);
-  const h = Math.min(260, comic.page.height - 20);
   const chosen = editor.selection
     .map((id) => page.objects.find((o) => o.id === id))
     .filter(Boolean);
-  let x = (comic.page.width - w) / 2;
-  let y = (comic.page.height - h) / 2;
-  if (chosen.length === 1) {
-    x = chosen[0].x + chosen[0].w / 2 - w / 2;
-    y = chosen[0].y - h - 30;
-  }
-  x = Math.round(Math.max(10, Math.min(x, comic.page.width - w - 10)));
-  y = Math.round(Math.max(10, Math.min(y, comic.page.height - h - 10)));
+  const spot = bubblePlacement(comic, page, {
+    selected: chosen,
+    rememberedId: nextPanel(editor.currentPageId),
+  });
   const bubble = createObject('bubble', {
     text: 'Hello!',
-    w,
-    h,
-    x,
-    y,
-    // The tail starts below the box, pointing down-left, like a speaker.
-    tail: { x: 80, y: h + 70 },
+    w: spot.w,
+    h: spot.h,
+    x: spot.x,
+    y: spot.y,
+    tail: spot.tail,
   });
+  editor.stack.sealLast();
   editor.stack.execute(addObject(comic, page.id, bubble));
+  editor.stack.sealLast();
   editor.select([bubble.id]);
   return bubble;
 }
