@@ -73,11 +73,12 @@ describe('where a new caption starts', () => {
     registry.get('caption').activate(editor);
 
     const made = addedCaption(page);
-    // F5 F2: a normal story caption's size on a Tall page, one line of
-    // "Meanwhile..." plus the 16-unit padding (measure is mocked to 10).
-    expect(made.fontSize).toBe(70);
-    expect(made.w).toBe(10 + 16 * 2 + 6);
-    expect(made.h).toBe(Math.ceil(70 * 1.16) + 16 * 2 + 2);
+    // F5 F2: Fit (no fixed fontSize), one line of "Meanwhile..." plus the
+    // 16-unit padding, the wrapping slack and the room a Torn box needs
+    // (measure is mocked to 10).
+    expect(made.fontSize).toBeNull();
+    expect(made.w).toBe(10 + 16 * 2 + 6 + 12 * 2);
+    expect(made.h).toBe(Math.ceil(70 * 1.16) + 16 * 2 + 12 * 2);
     // Wholly inside the first panel ...
     expect(made.panelId).toBe(first.id);
     expect(made.x).toBeGreaterThanOrEqual(first.x);

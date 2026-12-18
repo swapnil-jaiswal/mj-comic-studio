@@ -33,6 +33,10 @@ import {
 } from './noBox.js';
 import { chooseInk } from './contrast.js';
 import { effectivePanels, frameOf } from '../panels/effective.js';
+// The turned box of an object (bubble tail included), shared with the page-shape
+// conversion: a new caption keeps clear of what is really painted, not only of
+// the upright box a turned word is saved with.
+import { rotatedBounds } from '../shapes/bounds.js';
 import { readingOrder } from '../publish/panelOrder.js';
 import { nextPanel, panelForPaste } from '../images/paste.js';
 import { buildFancyParts, fancyFontReady } from './fancy/render.js';
@@ -468,16 +472,20 @@ registry.register({
     const objects = editor.currentPage.objects || [];
     // A panel keeps SNAP_MARGIN of its own edge free (A2).
     const margin = Math.max(0, Math.min(SNAP_MARGIN, frame.w / 4, frame.h / 4));
-    let fontSize = startFontSize(editor.comic.page);
-    let box = startBox(fontSize);
+    // The size the box is measured for: left unset on the caption (fontSize
+    // null = Fit), so more words typed later shrink to fit inside this box
+    // instead of spilling past the paper. The box is measured so Fit draws the
+    // first line at about this size.
+    let size = startFontSize(editor.comic.page);
+    let box = startBox(size);
     // A panel smaller than the caption: keep the whole box inside the panel.
     // Only the letters give way, so the box still holds its line.
     const roomW = Math.max(1, frame.w - margin * 2);
     const roomH = Math.max(1, frame.h - margin * 2);
     if (box.h > roomH) {
       const lineRoom = Math.max(0, roomH - CAPTION_PAD * 2);
-      fontSize = Math.max(LIMITS.minFontSize, Math.floor(lineRoom / CAPTION_LINE_HEIGHT));
-      box = startBox(fontSize);
+      size = Math.max(LIMITS.minFontSize, Math.floor(lineRoom / CAPTION_LINE_HEIGHT));
+      box = startBox(size);
     }
     const w = Math.min(box.w, roomW);
     const h = Math.min(box.h, roomH);
@@ -489,7 +497,6 @@ registry.register({
       h,
       x: spot.x,
       y: spot.y,
-      fontSize,
       panelId: frame.id,
     }));
   },
@@ -861,18 +868,28 @@ function startFontSize(pageSize) {
 /**
  * The box a new caption starts with: one line of its words plus the caption's
  * own padding on every side, measured in the font the caption is drawn with.
+ *
+ * The box leaves room for torn paper's own inner margin (TORN_TEXT_INSET on
+ * each side) as well, so a caption whose box shape is changed to Torn still
+ * holds "Meanwhile..." at about this size on one line: Fit shrinks the words
+ * a little rather than breaking the word into letters.
  * @param {number} fontSize page units
  * @returns {{ w: number, h: number }}
  */
 function startBox(fontSize) {
   const measure = canvasMeasure(fontFamilyOf(STORY_FONT));
   const lineWidth = measure(CAPTION_START_TEXT, fontSize);
-  const w = Math.ceil(lineWidth) + CAPTION_PAD * 2 + CAPTION_START_SLACK;
-  const h = Math.ceil(fontSize * CAPTION_LINE_HEIGHT) + CAPTION_PAD * 2 + 2;
+  const torn = TORN_TEXT_INSET * 2;
+  const w = Math.ceil(lineWidth) + CAPTION_PAD * 2 + CAPTION_START_SLACK + torn;
+  const h = Math.ceil(fontSize * CAPTION_LINE_HEIGHT) + CAPTION_PAD * 2 + torn;
   return { w, h };
 }
 
-/** A readable rectangle for an object, or null for one with no box. */
+/**
+ * A readable rectangle for an object, or null for one with no box: the turned
+ * bounds of what it paints (rotatedBounds, shared with the page-shape
+ * conversion: rotation about the top-left corner and, for a bubble, its tail).
+ */
 function rectOf(object) {
   const x = Number(object.x);
   const y = Number(object.y);
@@ -880,7 +897,7 @@ function rectOf(object) {
   const h = Number(object.h);
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
   if (w <= 0 || h <= 0) return null;
-  return { x, y, w, h };
+  return rotatedBounds(object);
 }
 
 /**
@@ -910,6 +927,10 @@ function clamp(value, lo, hi) {
  * how much a box covers are the panel's own edges and each thing's edges moved
  * just past the box (and the gap). Every spot in the panel lies in one of those
  * bands, so this finds the true emptiest spot with very few checks.
+ *
+ * Every thing is its real turned box (rectOf). A word (caption, bubble, sound)
+ * is looked at with CAPTION_START_GAP of air added on every side, so the new
+ * caption never covers a word and never touches it either.
  * @param {{ x: number, y: number, w: number, h: number }} frame
  * @param {number} w @param {number} h the caption's box
  * @param {object[]} objects everything on the page
@@ -922,25 +943,40 @@ function emptiestSpot(frame, w, h, objects, margin) {
   const right = Math.floor(frame.x + frame.w - margin - w);
   const bottom = Math.floor(frame.y + frame.h - margin - h);
   if (right < left || bottom < top) return null;
-  /** @type {{ x: number, y: number, w: number, h: number, words: boolean }[]} */
+  /** @type {{ rect: { x: number, y: number, w: number, h: number }, box: { x: number, y: number, w: number, h: number }, words: boolean }[]} */
   const inside = [];
   for (const object of objects || []) {
     if (!object || typeof object !== 'object') continue;
     const rect = rectOf(object);
-    if (!rect || overlapArea(rect, frame) === 0) continue;
-    inside.push({ ...rect, words: WORD_TYPES.includes(object.type) });
+    if (!rect) continue;
+    const words = WORD_TYPES.includes(object.type);
+    const box = words
+      ? {
+        x: rect.x - CAPTION_START_GAP,
+        y: rect.y - CAPTION_START_GAP,
+        w: rect.w + CAPTION_START_GAP * 2,
+        h: rect.h + CAPTION_START_GAP * 2,
+      }
+      : rect;
+    if (overlapArea(box, frame) === 0) continue;
+    inside.push({ rect, box, words });
   }
   const xs = new Set([left, right]);
   const ys = new Set([top, bottom]);
   for (const o of inside) {
-    xs.add(clamp(Math.round(o.x - CAPTION_START_GAP - w), left, right));
-    xs.add(clamp(Math.round(o.x + o.w + CAPTION_START_GAP), left, right));
-    xs.add(clamp(Math.round(o.x - w), left, right));
-    xs.add(clamp(Math.round(o.x + o.w), left, right));
-    ys.add(clamp(Math.round(o.y - CAPTION_START_GAP - h), top, bottom));
-    ys.add(clamp(Math.round(o.y + o.h + CAPTION_START_GAP), top, bottom));
-    ys.add(clamp(Math.round(o.y - h), top, bottom));
-    ys.add(clamp(Math.round(o.y + o.h), top, bottom));
+    // The spot just outside the thing's own box (words: its box with the air
+    // already in it, so the box lands on the air's edge, never flush).
+    xs.add(clamp(Math.round(o.box.x - w), left, right));
+    xs.add(clamp(Math.round(o.box.x + o.box.w), left, right));
+    ys.add(clamp(Math.round(o.box.y - h), top, bottom));
+    ys.add(clamp(Math.round(o.box.y + o.box.h), top, bottom));
+    if (!o.words) {
+      // Flush against a picture or character is fine; only words keep air.
+      xs.add(clamp(Math.round(o.rect.x - w), left, right));
+      xs.add(clamp(Math.round(o.rect.x + o.rect.w), left, right));
+      ys.add(clamp(Math.round(o.rect.y - h), top, bottom));
+      ys.add(clamp(Math.round(o.rect.y + o.rect.h), top, bottom));
+    }
   }
   let best = null;
   for (const y of ys) {
@@ -949,7 +985,7 @@ function emptiestSpot(frame, w, h, objects, margin) {
       let words = 0;
       let rest = 0;
       for (const o of inside) {
-        const area = overlapArea(box, o);
+        const area = overlapArea(box, o.box);
         if (area === 0) continue;
         if (o.words) {
           words = area;
@@ -969,8 +1005,15 @@ function emptiestSpot(frame, w, h, objects, margin) {
 
 /**
  * The middle of the panel, where a caption goes only when the panel has no
- * spot clear of words. A caption already at that exact spot moves the new one
- * a little along, so two captions in a row never sit on each other.
+ * spot clear of words. It starts at the exact middle; when that box would
+ * overlap a caption (or other word) already placed in the panel, it steps
+ * outward, closest first, until it finds a spot inside the panel whose whole
+ * rectangle shares no pixel with the other words.
+ *
+ * A word that covers (almost) the whole panel is the wall of words that made
+ * the panel full: nothing can keep clear of it, so it is set aside and the
+ * other words are kept clear of instead. Two captions put in a full panel
+ * therefore never sit on each other.
  * @param {{ x: number, y: number, w: number, h: number }} frame
  * @param {number} w @param {number} h
  * @param {object[]} objects
@@ -984,12 +1027,46 @@ function middleSpot(frame, w, h, objects, margin) {
   const bottom = Math.max(top, Math.round(frame.y + frame.h - margin - h));
   const cx = clamp(Math.round(frame.x + (frame.w - w) / 2), left, right);
   const cy = clamp(Math.round(frame.y + (frame.h - h) / 2), top, bottom);
-  const captions = (objects || []).filter((o) => o && o.type === 'caption');
+  const list = (objects || []).filter((o) => o && typeof o === 'object');
+  const captions = list.filter((o) => o.type === 'caption');
+  const frameArea = Math.max(1, frame.w * frame.h);
+  const walls = (o) => {
+    const rect = rectOf(o);
+    return !rect || overlapArea(rect, frame) >= frameArea * 0.9;
+  };
+  const keep = list.filter((o) => WORD_TYPES.includes(o.type) && !walls(o))
+    .map(rectOf).filter(Boolean);
+  const step = 10;
+  const rings = Math.max(1, Math.ceil(Math.max(right - left, bottom - top) / step));
+  /** The nearest spot (centre first) sharing no pixel with the kept words. */
+  const search = (gap) => {
+    const around = keep.map((r) => ({ x: r.x - gap, y: r.y - gap, w: r.w + gap * 2, h: r.h + gap * 2 }));
+    const free = (x, y) => {
+      const box = { x, y, w, h };
+      return around.every((r) => overlapArea(box, r) === 0);
+    };
+    if (free(cx, cy)) return { x: cx, y: cy };
+    for (let ring = 1; ring <= rings; ring += 1) {
+      for (let dy = -ring; dy <= ring; dy += 1) {
+        for (let dx = -ring; dx <= ring; dx += 1) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+          const x = cx + dx * step;
+          const y = cy + dy * step;
+          if (x < left || x > right || y < top || y > bottom) continue;
+          if (free(x, y)) return { x, y };
+        }
+      }
+    }
+    return null;
+  };
+  const clear = search(CAPTION_START_GAP) || search(0);
+  if (clear) return clear;
+  // No spot shares no pixel with the other words: move a little along instead
+  // of stacking exactly, as before.
   const taken = (x, y) => captions.some((o) => Math.abs((Number(o.x) || 0) - x) < 2
     && Math.abs((Number(o.y) || 0) - y) < 2);
   if (!taken(cx, cy)) return { x: cx, y: cy };
-  const step = 10;
-  for (let ring = 1; ring < 200; ring += 1) {
+  for (let ring = 1; ring <= rings; ring += 1) {
     for (let dy = -ring; dy <= ring; dy += 1) {
       for (let dx = -ring; dx <= ring; dx += 1) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
