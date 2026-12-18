@@ -106,3 +106,120 @@ test('1: Back disabled at the first stop hands focus to Next, and the arrows sti
   await expect(counter).toHaveText(/^Page 1 \/ 1 · Panel 2 of 2$/);
   await expect(back).toBeEnabled();
 });
+
+test('2: the crop glides with the page, so the panel being left is still visible mid-glide', async ({ page }) => {
+  await openComic(page, twoPanels(), 'two-panels.comic');
+  const reader = await openReader(page);
+  const next = reader.locator('.export-reader-bar').getByRole('button', { name: NEXT_WORDS });
+  const pageEl = reader.locator('.export-reader-page');
+  await expect(pageEl).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/);
+  await page.waitForTimeout(500);
+
+  await next.click();
+  const mid = await page.evaluate(() => new Promise((resolve) => {
+    const img = document.querySelector('.export-reader-page');
+    const layer = document.querySelector('.flipbook-read-layer');
+    let best = 0;
+    let first = null;
+    const t0 = performance.now();
+    const sample = () => {
+      const style = getComputedStyle(img);
+      const imgRect = img.getBoundingClientRect();
+      const k = imgRect.width / img.offsetWidth;
+      const m = /inset\(([^)]+)\)/.exec(style.clipPath);
+      const parts = m ? m[1].trim().split(/\s+/).map(Number.parseFloat) : [0, 0, 0, 0];
+      const [top, right = top, bottom = top, left = right] = parts;
+      const clip = {
+        left: imgRect.left + left * k,
+        top: imgRect.top + top * k,
+        right: imgRect.right - right * k,
+        bottom: imgRect.bottom - bottom * k,
+      };
+      // The leaving panel: 30,60,1180,500 of the 1240x1754 page.
+      const leave = {
+        left: imgRect.left + (30 / 1240) * imgRect.width,
+        right: imgRect.left + (1210 / 1240) * imgRect.width,
+        top: imgRect.top + (60 / 1754) * imgRect.height,
+        bottom: imgRect.top + (560 / 1754) * imgRect.height,
+      };
+      const overlapW = Math.max(0, Math.min(clip.right, leave.right) - Math.max(clip.left, leave.left));
+      const overlapH = Math.max(0, Math.min(clip.bottom, leave.bottom) - Math.max(clip.top, leave.top));
+      const area = (leave.right - leave.left) * (leave.bottom - leave.top);
+      if (area > 0) best = Math.max(best, (overlapW * overlapH) / area);
+      if (!first) {
+        first = {
+          transition: style.transitionProperty,
+          duration: style.transitionDuration,
+          playTransition: getComputedStyle(layer).transitionProperty,
+        };
+      }
+      if (performance.now() - t0 < 230) requestAnimationFrame(sample);
+      else resolve({ ...first, leaveVisible: best });
+    };
+    requestAnimationFrame(sample);
+  }));
+  expect(mid.transition).toContain('clip-path');
+  expect(mid.duration).toContain('0.26s');
+  expect(mid.playTransition).toContain('clip-path');
+  // The panel being left has not vanished: the moving crop still shows it.
+  expect(mid.leaveVisible).toBeGreaterThan(0.3);
+
+  // It settles on the second panel's crop.
+  await page.waitForTimeout(450);
+  const settled = await page.evaluate(() => {
+    const img = document.querySelector('.export-reader-page');
+    const r = img.getBoundingClientRect();
+    const m = /inset\(([^)]+)\)/.exec(getComputedStyle(img).clipPath);
+    const p = m[1].trim().split(/\s+/).map(Number.parseFloat);
+    const k = r.width / img.offsetWidth;
+    return { top: r.top + p[0] * k, bottom: r.bottom - (p[2] ?? p[0]) * k };
+  });
+  const imgBox = await pageEl.boundingBox();
+  // The second panel starts at page y 600: its crop starts at 600 mapped - 12.
+  const secondY = imgBox.y + (600 / 1754) * imgBox.height;
+  expect(Math.abs(settled.top - (secondY - 12))).toBeLessThan(2);
+});
+
+test('2b: with reduced motion the crop is a jump cut, as instant as the move', async ({ browser }) => {
+  const context = await browser.newContext({
+    reducedMotion: 'reduce', viewport: { width: 1366, height: 768 },
+  });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('comic-studio.install-note-seen', '1');
+        localStorage.setItem('comic-studio.sample-note-seen', '1');
+      } catch { /* nothing to remember */ }
+    });
+    await page.goto(BRANCH_URL);
+    await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible({ timeout: 20000 });
+    await page.locator('input[accept*=".comic"]').setInputFiles({
+      name: 'two-panels.comic', mimeType: 'application/zip', buffer: twoPanels(),
+    });
+    await expect(page.locator('.page-thumb')).toHaveCount(1, { timeout: 20000 });
+    const reader = await openReader(page);
+    const next = reader.locator('.export-reader-bar').getByRole('button', { name: NEXT_WORDS });
+    await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/);
+    await page.waitForTimeout(300);
+    await next.click();
+    const now = await page.evaluate(() => new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        const img = document.querySelector('.export-reader-page');
+        const style = getComputedStyle(img);
+        resolve({
+          transition: style.transitionProperty,
+          duration: style.transitionDuration,
+          animations: document.getAnimations().length,
+          frame: img.getAttribute('data-reader-frame'),
+        });
+      });
+    }));
+    expect(now.transition).toBe('none');
+    expect(now.duration).toBe('0s');
+    expect(now.animations).toBe(0);
+    expect(now.frame).toMatch(/^30\.0/);
+  } finally {
+    await context.close();
+  }
+});

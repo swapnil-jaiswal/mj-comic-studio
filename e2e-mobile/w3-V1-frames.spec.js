@@ -227,7 +227,7 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   expect(first.panel.top + first.panel.height).toBeLessThanOrEqual(first.stage.height);
   // Never blurrier than 3x, and the glide is the reader's own cover length.
   expect(first.zoom).toBeLessThanOrEqual(3);
-  expect(first.transition).toBe('0.26s');
+  expect(first.transition).toContain('0.26s');
   expect(first.transform).not.toBe('none');
 
   // Next uncovers the second panel, and the page moves to it.
@@ -379,8 +379,8 @@ test('the page jumps for a child who asked for less motion, and glides for every
   await openComic(page);
   const reader = await openReader(page);
   await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-frame', /./, { timeout: 20000 });
-  // Everyone else: the glide has the reader's own cover length.
-  expect((await readPanel(page)).transition).toBe('0.26s');
+  // Everyone else: the glide has the reader's own cover length (transform and crop).
+  expect((await readPanel(page)).transition).toContain('0.26s');
 
   // The same reader, in a window where the child asked for less motion.
   const quietContext = await browser.newContext({

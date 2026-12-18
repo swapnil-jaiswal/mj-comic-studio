@@ -722,6 +722,7 @@ function openReader(editor) {
     // whole page in it there is nothing to clip. The crop around a stop's frame
     // (P4) goes with the move.
     stage.style.overflow = '';
+    playLayer.style.transition = 'none';
     for (const node of [img, motionHost, revealHost, playLayer]) node.style.clipPath = '';
     img.removeAttribute('data-reader-frame');
     img.removeAttribute('data-reader-zoom');
@@ -752,13 +753,19 @@ function openReader(editor) {
       clearFrame();
       return;
     }
-    const transition = glide ? `transform ${COVER_FADE_MS}ms ease` : 'none';
+    // The crop glides with the page (P4): the clip is part of the same move, so
+    // the panel being left stays in view until the slide has carried it out.
+    const transition = glide
+      ? `transform ${COVER_FADE_MS}ms ease, clip-path ${COVER_FADE_MS}ms ease`
+      : 'none';
     const spec = `translate(${move.x.toFixed(2)}px, ${move.y.toFixed(2)}px) scale(${move.scale.toFixed(4)})`;
     for (const node of [img, motionHost, revealHost]) {
       node.style.transition = transition;
       node.style.transformOrigin = '0 0';
       node.style.transform = spec;
     }
+    // The ▶ buttons' own crop window in the stage glides with them too.
+    playLayer.style.transition = glide ? `clip-path ${COVER_FADE_MS}ms ease` : 'none';
     // The ▶ buttons follow their flipbooks but keep their own size: enlarged
     // with the page they would hide the panel.
     framed = move;
