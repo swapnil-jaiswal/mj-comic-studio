@@ -1,0 +1,29 @@
+/* W5 / C24 + N2: the last-panel question and its two answers.
+   "That was the last panel on this page." and the answers (Go on to page N or
+   Add a page, and Stay here) sit stacked, each answer one full-width line at
+   least 44 px tall, so the words never wrap and the dock can scroll them into
+   view at 1366x768. Classes and sizes are the bar's own (mychars-btn); only
+   the layout is set here. */
+.mychars-ask {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+  width: 100%;
+  min-width: 0;
+}
+.mychars-ask > .mychars-note {
+  white-space: normal;
+}
+.mychars-ask-answers {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+  width: 100%;
+  min-width: 0;
+}
+.mychars-ask-answers > .mychars-btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  white-space: nowrap;
+}

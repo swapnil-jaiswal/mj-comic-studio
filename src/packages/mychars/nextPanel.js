@@ -22,6 +22,16 @@ export const LAST_PANEL_LINE = 'That was the last panel on this page.';
 export const ADD_PAGE_YES = '➕ Add a page';
 export const ADD_PAGE_NO = 'Stay here';
 
+/**
+ * The first answer when the next page already exists: go on to that page
+ * (W5 / Fable C24). The page number is the one the page strip shows, 1 first.
+ * @param {number} pageNumber
+ * @returns {string}
+ */
+export function goOnToPageLabel(pageNumber) {
+  return `➡️ Go on to page ${pageNumber}`;
+}
+
 /** @typedef {{ id: string | null, x: number, y: number, w: number, h: number }} Frame */
 /** @typedef {{ x: number, y: number, w: number, h: number, panelId: string | null }} Box */
 
@@ -208,6 +218,100 @@ export function copyToNextPanel(editor, objectId) {
   editor.stack.sealLast();
   editor.select([copy.id]);
   return { object: copy };
+}
+
+/**
+ * The page right after this one in the comic, and the number a child sees for
+ * it on the page strip (1 is the first page). Null on the last page.
+ * @param {object} comic
+ * @param {object} page
+ * @returns {{ page: object, number: number } | null}
+ */
+export function pageAfter(comic, page) {
+  const pages = comic && Array.isArray(comic.pages) ? comic.pages : [];
+  const at = pages.findIndex((p) => p && page && p.id === page.id);
+  if (at < 0 || at + 1 >= pages.length) return null;
+  return { page: pages[at + 1], number: at + 2 };
+}
+
+/**
+ * The area two upright boxes share. Zero when they do not touch.
+ * @param {{ x: number, y: number, w: number, h: number }} a
+ * @param {{ x: number, y: number, w: number, h: number }} b
+ * @returns {number}
+ */
+function sharedArea(a, b) {
+  const left = Math.max(a.x, b.x);
+  const top = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  if (right <= left || bottom <= top) return 0;
+  return (right - left) * (bottom - top);
+}
+
+/**
+ * The frames of a page that nothing on it covers: no object's real (turned)
+ * box lies over any part of the frame, so a copy put there removes nothing and
+ * covers nothing. Reading order, so the first one is the one a child meets
+ * first.
+ * @param {object} comic
+ * @param {object} page
+ * @returns {Frame[]}
+ */
+export function freeFrames(comic, page) {
+  const frames = effectivePanels(comic, page);
+  if (!frames.length) return [];
+  const objects = (Array.isArray(page && page.objects) ? page.objects : [])
+    .filter((o) => o && typeof o === 'object')
+    .map((o) => turnedBounds(o));
+  return readingOrder(frames)
+    .map((index) => frames[index])
+    .filter((frame) => frame && !objects.some((box) => sharedArea(box, frame) > 0));
+}
+
+/**
+ * The first free panel of a page, in reading order; null when there is none.
+ * @param {object} comic
+ * @param {object} page
+ * @returns {Frame | null}
+ */
+export function firstFreeFrame(comic, page) {
+  return freeFrames(comic, page)[0] || null;
+}
+
+/**
+ * "➡️ Go on to page N": a copy of the object in the next page's first free
+ * panel, in one 'next panel' undo step, and the editor shows that page with
+ * the copy selected. Nothing already on that page is removed or covered: only
+ * a panel with nothing over it is used, and the copy is fitted inside it.
+ * @param {import('../../core/editor.js').Editor} editor
+ * @param {string} objectId
+ * @returns {{ object: object, page: object, number: number }}
+ */
+export function copyToPageAfter(editor, objectId) {
+  const comic = editor.comic;
+  const page = editor.currentPage;
+  const object = page && Array.isArray(page.objects)
+    ? page.objects.find((o) => o && o.id === objectId)
+    : null;
+  if (!object) throw new Error('That thing is not on this page any more.');
+  const frames = effectivePanels(comic, page);
+  const from = frameIndexOf(object, frames);
+  if (from < 0) throw new Error('That thing is not in a panel on this page any more.');
+  const next = pageAfter(comic, page);
+  if (!next) throw new Error('There is no next page.');
+  const frame = firstFreeFrame(comic, next.page);
+  if (!frame) throw new Error('The next page has no free panel.');
+  const copy = copyOf(object, carryBox(object, frames[from], frame));
+  editor.stack.sealLast();
+  editor.stack.transaction('next panel', () => {
+    editor.stack.execute(addObject(comic, next.page.id, copy));
+  });
+  editor.stack.sealLast();
+  editor.setCurrentPage(next.page.id);
+  editor.select([copy.id]);
+  // addObject stores its own copy of the object on the page.
+  return { object: copy, page: next.page, number: next.number };
 }
 
 /**

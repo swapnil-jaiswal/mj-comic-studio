@@ -174,13 +174,13 @@ test('] copies Robo into the next panels, then asks before adding a page', async
   await page.keyboard.press(']');
   await expect(page.getByText('That was the last panel on this page.')).toBeVisible();
   await expect(page.locator('.page-thumb')).toHaveCount(1);
-  // Final-check U7: the two answers sit side by side (one row), and the old
-  // Yes / No words are gone.
+  // W5 / N2: the two answers are stacked, each full width on one line, and
+  // the old Yes / No words are gone.
   const addBox = await page.getByRole('button', { name: '➕ Add a page' }).boundingBox();
   const stayBox = await page.getByRole('button', { name: 'Stay here' }).boundingBox();
-  expect(Math.abs((addBox.y + addBox.height / 2) - (stayBox.y + stayBox.height / 2))).toBeLessThan(4);
-  expect(stayBox.x).toBeGreaterThan(addBox.x + addBox.width - 1);
-  // ... and under the line, which does not squeeze them off the row.
+  expect(stayBox.y).toBeGreaterThanOrEqual(addBox.y + addBox.height - 1);
+  expect(Math.abs(addBox.width - stayBox.width)).toBeLessThan(2);
+  // ... and under the line, which sits above the first answer.
   const lineBox = await page.getByText('That was the last panel on this page.').boundingBox();
   expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(addBox.y + 1);
   await expect(page.getByRole('button', { name: '✔️ Yes' })).toHaveCount(0);
