@@ -179,7 +179,7 @@ afterEach(() => {
   const shown = dialog();
   if (!shown) return;
   const cancel = [...shown.querySelectorAll('button')]
-    .find((b) => b.textContent === 'Cancel' || b.textContent === '✖ Stop' || b.textContent === 'Close');
+    .find((b) => b.textContent === 'Cancel' || b.textContent === '✖ Stop' || b.textContent === '✖ Close');
   if (cancel) cancel.click();
 });
 
@@ -210,7 +210,7 @@ describe('the door in the PDF box', () => {
     expect(dialog().textContent).toContain('Want a Word file instead?');
     expect(button(DOOR)).toBeTruthy();
     const buttons = [...dialog().querySelectorAll('button')];
-    expect(buttons.indexOf(button(DOOR))).toBeGreaterThan(buttons.indexOf(button('Close')));
+    expect(buttons.indexOf(button(DOOR))).toBeGreaterThan(buttons.indexOf(button('✖ Close')));
   });
 
   it('is named as both files in the dialog’s own label', () => {
@@ -269,9 +269,9 @@ describe('the door while the Word box is on its way', () => {
     openPdf(makeEditor());
     button(DOOR).click();
     // Nothing is running yet, so Close still says what it does.
-    expect(button('Close')).toBeTruthy();
+    expect(button('✖ Close')).toBeTruthy();
     expect(button('✖ Stop')).toBeNull();
-    button('Close').click();
+    button('✖ Close').click();
     await settle();
     // The box was closed before the fetch came back, so the Word box must not
     // open behind the child's back.
@@ -282,7 +282,7 @@ describe('the door while the Word box is on its way', () => {
     const tile = railTile();
     openPdf(makeEditor());
     button(DOOR).click();
-    button('Close').click();
+    button('✖ Close').click();
     await settle();
     // The box was opened from that tile: shutting it while another file is
     // still on its way leaves the keyboard where it started, not on the page.
@@ -483,7 +483,7 @@ describe('where the focus goes when the box closes', () => {
       const add = phoneAddButton();
       openPdf(makeEditor());
       button(DOOR).click();
-      button('Close').click();
+      button('✖ Close').click();
       await settle();
       expect(document.activeElement).toBe(add);
     } finally {

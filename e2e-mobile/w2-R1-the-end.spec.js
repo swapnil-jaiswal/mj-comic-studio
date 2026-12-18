@@ -161,7 +161,7 @@ test('Save PDF on the card opens the app\'s own Save PDF box', async ({ page }) 
   // The rail's own box, not a second one written for the card.
   const box = page.getByRole('dialog', { name: 'Save as PDF or Word' });
   await expect(box).toBeVisible();
-  await expect(box.getByRole('heading', { name: '📄 Save as PDF' })).toBeVisible();
+  await expect(box.getByRole('heading', { name: '📄 A book (PDF)' })).toBeVisible();
   await expect(box.getByRole('button', { name: '📄 Make PDF' })).toBeVisible();
   await box.getByRole('button', { name: 'Close' }).click();
   await expect(box).toHaveCount(0);
