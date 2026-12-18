@@ -59,16 +59,36 @@
   text-align: center;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  justify-content: safe center;
+  /* The one inner block is centred by its own auto top and bottom margins:
+     they take up the spare room when the words fit and become zero once there
+     is none, so a card that has to scroll starts from its very top and the
+     heading is never clipped. (No `justify-content: safe center`: Chromium
+     112 has no `safe`, so it would fall back to plain `center`, which clips
+     the top of a scrolling column.) */
+  justify-content: flex-start;
 }
+.export-reader .export-reader-end .export-end-inner { margin: auto 0; }
 /* While the card is up the page behind it is not seen at all: the card is the
    last page now, and nothing on the stage behind it can be touched or
-   tabbed to. The reader's own note line is left alone: it is where an error
-   about a card button ("the new episode did not start") is said. */
-.export-reader.export-card-open .export-reader-stage > :not(.export-reader-end):not(.export-reader-note) {
+   tabbed to. (The reader's note line is not on the stage while the card is
+   up: openCard() moves it to the top of the card, where an error about a card
+   button — "the new episode did not start" — is read on the card's own paper.) */
+.export-reader.export-card-open .export-reader-stage > :not(.export-reader-end) {
   visibility: hidden;
 }
+/* The reader's note line, at the top of the card while it is open: an ordinary
+   line of the card, in the card's own ink, not a yellow line on the dark stage. */
+.export-reader .export-reader-end .export-reader-note {
+  position: static;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  margin: 0 0 8px;
+  color: #2f2a3f;
+  font-size: 16px;
+  text-align: center;
+}
+.export-reader .export-reader-end .export-reader-note:empty { display: none; }
 /* 🎉 The End: the biggest words on the card, centred, in the comic font the
    app already draws titles with (Bangers — the same stack as
    FANCY_FONT_FAMILY in captions/fancy/render.js). Smaller on a phone, by the
@@ -128,15 +148,17 @@
   .export-reader .export-end-by { margin-bottom: 8px; }
 }
 /* A phone held sideways (or a short window): a short page, so smaller words
-   again and tighter rows, so the card still fits without scrolling. */
+   again and tighter rows, so the card still fits without scrolling. The
+   heading is sized by the window's height as well as its width: 6.5 vh is
+   about 25 px in a 390 px-high window, about 39 px in a 600 px-high one. */
 @media (max-height: 600px) {
-  .export-reader .export-reader-end { padding: 10px; }
+  .export-reader .export-reader-end { padding: 8px 10px; }
   .export-reader .export-reader-end .export-dialog-text {
-    font-size: min(56px, 10vw, 8vh);
+    font-size: min(56px, 10vw, 6.5vh);
     margin-bottom: 2px;
   }
-  .export-reader .export-end-by { font-size: min(20px, 4.4vw, 3.6vh); margin-bottom: 6px; }
-  .export-reader .export-end-buttons { gap: 6px; }
-  .export-reader .export-end-buttons .export-big { padding: 8px 12px; font-size: 18px; }
-  .export-reader .export-end-buttons .export-pill { padding: 6px 10px; font-size: 16px; }
+  .export-reader .export-end-by { font-size: min(20px, 4.4vw, 3.2vh); margin-bottom: 4px; }
+  .export-reader .export-end-buttons { gap: 4px; }
+  .export-reader .export-end-buttons .export-big { padding: 6px 12px; font-size: 18px; }
+  .export-reader .export-end-buttons .export-pill { padding: 4px 10px; font-size: 16px; }
 }

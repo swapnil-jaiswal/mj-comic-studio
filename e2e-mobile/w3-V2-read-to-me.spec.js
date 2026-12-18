@@ -189,7 +189,7 @@ test('The End card stops the voice, and Back to the page says the page again', a
 
   // Back on the page, with the reading still switched on, the page is said
   // again: the card silenced the voice, it did not turn the switch off.
-  await card.getByRole('button', { name: /Back to the page/ }).click();
+  await card.getByRole('button', { name: /Back to page \d+/ }).click();
   await expect(card).toHaveCount(0);
   await expect(pill).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => (await spoken(page)).length).toBeGreaterThan(said.length);

@@ -908,28 +908,32 @@ function openReader(editor) {
     const box = el('div', 'export-dialog export-reader-end');
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'The End');
+    // One inner block, centred on the card by its own auto margins: when the
+    // words are taller than the card it starts at the very top instead, so the
+    // heading is never pushed above the edge (see w2-R1.css).
+    const inner = el('div', 'export-end-inner');
     // The heading, and the pen name read through one optional hook (C13): a
     // comic without one shows no line at all, rather than an empty "By".
     const lines = endCardLines(penNameOf(editor.comic));
-    box.append(el('h2', 'export-dialog-text', lines.heading));
+    inner.append(el('h2', 'export-dialog-text', lines.heading));
     const by = el('p', 'export-end-by', lines.by);
     by.hidden = !by.textContent;
-    box.append(by);
+    inner.append(by);
     const buttons = el('div', 'export-end-buttons');
     for (const action of endCardActions({ phone: isPhoneView() })) {
       const b = makeButton(action.label, action.kind === 'big' ? 'export-big' : 'export-pill');
       b.addEventListener('click', () => runEndAction(action.id));
       buttons.append(b);
     }
-    box.append(buttons);
     // A way back for a finger as well as a keyboard, without hunting for the
     // bar. It names the page it goes back to, and is an ordinary 44 px button.
     const cardBack = makeButton(backToPageWords(editor.comic.pages.length), 'export-pill');
-    // The protected reader specs look this button up by "Back to the page", so
-    // those words stay its spoken name while the page number is on the button.
-    cardBack.setAttribute('aria-label', '◀ Back to the page');
+    // No aria-label: the button's visible words ("◀ Back to page 3") are its
+    // accessible name too, so a voice command says what the screen shows.
     cardBack.addEventListener('click', backToPage);
     buttons.append(cardBack);
+    inner.append(buttons);
+    box.append(inner);
     card = box;
     return card;
   }
@@ -940,6 +944,8 @@ function openReader(editor) {
       // The same first page the reader opens on, with the same rules for it.
       closeCard();
       showPage(0);
+      // Focus lands on a button again (Next), not on the reader's own box.
+      if (!closed) nextBtn.focus();
       return;
     }
     if (id === 'print') {
@@ -965,14 +971,23 @@ function openReader(editor) {
     // The card takes the page's place: nothing of the page behind it shows.
     overlay.classList.add('export-card-open');
     // 🎉 The End is drawn in the comic font the app already uses for titles.
-    fancyFontReady().catch(() => {});
+    // The card is placed once more when that font has arrived, so its box is
+    // measured with the words as they are really drawn.
+    fancyFontReady().then(() => {
+      if (cardOpen && !closed) placeCard();
+    }, () => {});
     // Nothing carries on moving behind the card, as when the tab is hidden.
     pauseMotions();
     // Nor is anything read out behind it.
     readAloud.stop();
     stage.append(buildCard());
-    placeCard();
+    // The reader's note line moves to the top of the card while it is open:
+    // it is where an error about a card button ("the new episode did not
+    // start") is said, and on the stage the card would paint over it. At the
+    // top it is read first, even when the words then scroll.
     note.textContent = '';
+    card.prepend(note);
+    placeCard();
     const first = card.querySelector('button');
     if (first) first.focus();
   }
@@ -999,6 +1014,8 @@ function openReader(editor) {
     cardOpen = false;
     overlay.classList.remove('export-card-open');
     showBarForCard();
+    // The note line goes back on the stage, where it was, before the card goes.
+    img.after(note);
     if (card) card.remove();
     if (!userPaused) playMotions();
     // And any layer made while the card was up starts now.
@@ -1726,6 +1743,8 @@ function openReader(editor) {
     }
     if (resized) layOutAgain();
     sayStop();
+    // The pressed button is still on screen: focus stays on it, not on the box.
+    if (!closed) wholeBtn.focus();
   });
   readBtn.addEventListener('click', () => {
     readBtn.setAttribute('aria-pressed', String(readAloud.toggle()));

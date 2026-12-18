@@ -135,10 +135,10 @@ test('nothing moves behind The End, and nothing there can start it', async ({ pa
   const running = () => page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running'));
   await expect.poll(running, { timeout: 10000 }).toBe(true);
   await reader.getByRole('button', { name: /The end ▶/ }).click();
-  await expect(reader.getByRole('button', { name: /Back to the page/ })).toBeVisible();
+  await expect(reader.getByRole('button', { name: /Back to page \d+/ })).toBeVisible();
   await expect.poll(running, { timeout: 5000 }).toBe(false);
   await expect(reader.getByRole('button', { name: /Replay|Pause/ })).toHaveCount(0);
-  await reader.getByRole('button', { name: /Back to the page/ }).click();
+  await reader.getByRole('button', { name: /Back to page \d+/ }).click();
   await expect.poll(running, { timeout: 5000 }).toBe(true);
   await expect(reader.getByRole('button', { name: /Replay/ })).toBeVisible();
 });

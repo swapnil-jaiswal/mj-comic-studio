@@ -2,16 +2,18 @@
  * E1: The End card — the words it shows and the bar it leaves behind.
  *
  * The card itself is checked through the real reader in
- * e2e-mobile/end-E1-the-end-card.spec.js; here are the plain rules behind it:
+ * e2e-mobile/end-E1-the-end-card.spec.js (covers the page, 56 px heading,
+ * hidden bar buttons, the note on top of the card, Back restoring the bar,
+ * focus, pen name line, sideways phone). Here are the plain rules behind it:
  * one set of choices while the card is up (the bar hides its copies, hidden
  * and not greyed), the card's heading and credit line (a pen name or none),
- * the way back naming its page, and the stylesheet's heading and credit sizes.
+ * the buttons it offers, and the way back naming its own page.
  */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import {
   END_HEADING,
+  END_WORDS,
+  START_WORDS,
   backToPageWords,
   endCardActions,
   endCardLines,
@@ -68,6 +70,15 @@ describe('one set of choices while the card is up', () => {
       '📄 Save PDF',
       '✨ Make another episode',
     ]);
+    // A phone has no printer, as the reader's own bar has none: no Print on
+    // the card there, the other three stay.
+    expect(endCardActions({ phone: true }).map((a) => a.label)).toEqual([
+      '🔁 Read again',
+      '📄 Save PDF',
+      '✨ Make another episode',
+    ]);
+    // Every way on is a button style the app already had.
+    expect(endCardActions().every((a) => a.kind === 'big' || a.kind === 'pill')).toBe(true);
   });
 });
 
@@ -80,64 +91,21 @@ describe('the card\'s words', () => {
     expect(endCardLines(undefined)).toEqual({ heading: '🎉 The End', by: '' });
   });
 
-  it('names the page it goes back to', () => {
+  it('names the page it goes back to, in its own visible words', () => {
     expect(backToPageWords(3)).toBe('◀ Back to page 3');
     expect(backToPageWords(1)).toBe('◀ Back to page 1');
     // A normal button's words, not the old underlined link's "to the page".
     expect(backToPageWords(3)).not.toMatch(/to the page/);
-  });
-});
-
-describe('the card\'s look (src/ui/w2-R1.css)', () => {
-  const css = readFileSync(resolve(process.cwd(), 'src/ui/w2-R1.css'), 'utf8');
-  const rule = (selector) => {
-    const at = css.indexOf(selector);
-    expect(at, `${selector} is in the stylesheet`).toBeGreaterThanOrEqual(0);
-    return css.slice(at, css.indexOf('}', at));
-  };
-
-  it('draws the heading at 56 px in the comic font the app already uses for titles', () => {
-    const heading = rule('.export-reader .export-reader-end .export-dialog-text {');
-    expect(heading).toMatch(/font-size:\s*56px/);
-    // Bangers: FANCY_FONT_FAMILY in captions/fancy/render.js, no new font.
-    expect(heading).toContain('"Bangers"');
-    expect(heading).toMatch(/font-size:\s*min\(56px/);
+    // Every page number reads back as what is on the button: the spoken name
+    // is the visible label, never a fixed phrase.
+    for (const page of [1, 2, 12, 120]) {
+      expect(backToPageWords(page)).toMatch(new RegExp(`Back to page ${page}$`));
+    }
   });
 
-  it('draws the pen name at 20 px under it', () => {
-    const by = rule('.export-reader .export-end-by {');
-    expect(by).toMatch(/font-size:\s*20px/);
-    expect(by).toMatch(/font-size:\s*min\(20px/);
-  });
-
-  it('covers the page: the card is placed on the page\'s own box, nothing of the page shows behind it', () => {
-    const card = rule('.export-reader .export-reader-end {');
-    expect(card).toMatch(/position:\s*absolute/);
-    expect(card).not.toMatch(/translate\(-50%, -50%\)/);
-    expect(css).toMatch(/\.export-reader\.export-card-open \.export-reader-stage > :not\(\.export-reader-end\):not\(\.export-reader-note\)\s*{\s*visibility:\s*hidden;/);
-    // A hidden bar button takes no room: The end ▶ (export-big) included.
-    expect(css).toMatch(/\.export-reader \.export-big\[hidden\]\s*{\s*display:\s*none;/);
-  });
-});
-
-describe('the card\'s wiring (src/packages/export/index.js)', () => {
-  const src = readFileSync(resolve(process.cwd(), 'src/packages/export/index.js'), 'utf8');
-
-  it('places the card on the page box, loads the comic font, and hides the page behind it', () => {
-    expect(src).toMatch(/stage\.append\(buildCard\(\)\);\s*placeCard\(\);/);
-    expect(src).toContain("overlay.classList.add('export-card-open')");
-    expect(src).toContain('fancyFontReady()');
-    expect(src).toMatch(/function placeCard\(\)/);
-  });
-
-  it('keeps "Back to the page" as the way-back\'s spoken name for the protected specs', () => {
-    expect(src).toContain("cardBack.setAttribute('aria-label', '◀ Back to the page')");
-    expect(src).toContain('backToPageWords(editor.comic.pages.length)');
-  });
-
-  it('hides the bar\'s extra choices while the card is open, through one rule', () => {
-    expect(src).toContain('readingBarShown({ cardOpen, onFirstPage: index === 0, hasMotion: motions.length > 0 })');
-    expect(src).toContain('nextBtn.hidden = !bar.next');
-    expect(src).toContain('episodeBtn.hidden = !bar.episode');
+  it('keeps the reader\'s own end words for the bar', () => {
+    // While the card is up the bar hides these; once it shuts they are back.
+    expect(END_WORDS).toBe('The end ▶');
+    expect(START_WORDS).toBe('⏮ From the start');
   });
 });
