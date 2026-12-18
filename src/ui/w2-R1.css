@@ -26,6 +26,7 @@
 .export-reader-top-actions .export-pill { min-height: 44px; }
 /* A hidden button takes no room, however the pill is drawn. */
 .export-reader .export-pill[hidden] { display: none; }
+.export-reader .export-big[hidden] { display: none; }
 /* A narrow laptop window wraps the top bar rather than running the reader off
    the side of it. (A phone keeps its own top bar: counter and Close only.) */
 @media (max-width: 720px) {
@@ -36,24 +37,81 @@
   .export-reader .export-reader-bar .export-pill { padding-left: 12px; padding-right: 12px; }
 }
 
-/* The End: a card over the page picture, so the reader's own bar — Back, Next
-   and Close — stays in reach underneath it. The width is given outright: a
-   box placed with left/top 50% would otherwise be squeezed into the half of
-   the stage beside its own left edge, and its buttons would break over two
-   lines on a phone. */
+/* The End: the card takes the page's place. Its box is the page picture's own
+   box (export/index.js, placeCard), so the card covers the whole page area of
+   the reader and no part of the page under it shows around it — no recap
+   strip, no panel line, no white corner. The card keeps the app's own paper
+   box: the same colours, the same 3 px border and the same rounded corner.
+   (No width of its own: a box placed with left/top 50% would be squeezed into
+   half the stage beside its own left edge.) */
 .export-reader .export-reader-end {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(420px, 92%);
+  top: 0;
+  left: 0;
+  transform: none;
+  width: 0;
+  height: 0;
   margin: 0;
-  max-height: calc(100% - 16px);
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
   overflow: auto;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  /* The one inner block is centred by its own auto top and bottom margins:
+     they take up the spare room when the words fit and become zero once there
+     is none, so a card that has to scroll starts from its very top and the
+     heading is never clipped. (No `justify-content: safe center`: Chromium
+     112 has no `safe`, so it would fall back to plain `center`, which clips
+     the top of a scrolling column.) */
+  justify-content: flex-start;
 }
-.export-reader .export-reader-end .export-dialog-text { margin: 0 0 4px; }
-.export-reader .export-end-by { margin: 0 0 12px; font-size: 18px; color: #2f2a3f; }
+.export-reader .export-reader-end .export-end-inner { margin: auto 0; }
+/* While the card is up the page behind it is not seen at all: the card is the
+   last page now, and nothing on the stage behind it can be touched or
+   tabbed to. (The reader's note line is not on the stage while the card is
+   up: openCard() moves it to the top of the card, where an error about a card
+   button — "the new episode did not start" — is read on the card's own paper.) */
+.export-reader.export-card-open .export-reader-stage > :not(.export-reader-end) {
+  visibility: hidden;
+}
+/* The reader's note line, at the top of the card while it is open: an ordinary
+   line of the card, in the card's own ink, not a yellow line on the dark stage. */
+.export-reader .export-reader-end .export-reader-note {
+  position: static;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  margin: 0 0 8px;
+  color: #2f2a3f;
+  font-size: 16px;
+  text-align: center;
+}
+/* Its line is always kept, so the card's buttons never shift when a note
+   comes or goes (a second tap lands on the same button). */
+.export-reader .export-reader-end .export-reader-note { min-height: 1.3em; }
+.export-reader .export-reader-end .export-reader-note:empty { visibility: hidden; }
+/* 🎉 The End: the biggest words on the card, centred, in the comic font the
+   app already draws titles with (Bangers — the same stack as
+   FANCY_FONT_FAMILY in captions/fancy/render.js). Smaller on a phone, by the
+   screen's own size, so the card still fits without scrolling. */
+.export-reader .export-reader-end .export-dialog-text {
+  margin: 0 0 4px;
+  font-family: "Bangers", "Arial Black", Impact, "Comic Sans MS", "DejaVu Sans", sans-serif;
+  font-size: 56px;
+  font-size: min(56px, 10vw, 9vh);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+}
+/* By <pen name>: one line under the heading, about 20 px on the laptop. */
+.export-reader .export-end-by {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-size: min(20px, 4.6vw, 4vh);
+  color: #2f2a3f;
+}
 .export-reader .export-end-buttons {
   display: flex;
   flex-direction: column;
@@ -82,4 +140,28 @@
   margin-top: 12px;
   min-height: 44px;
   color: #5a5470;
+}
+/* A phone: the card is the page, so it is as narrow as the page is. The words
+   and the buttons keep their 44 px height and fit without scrolling. */
+@media (max-width: 720px) {
+  .export-reader .export-reader-end { padding: 14px; }
+  .export-reader .export-end-buttons { gap: 8px; }
+  .export-reader .export-end-buttons .export-big { padding: 10px 12px; font-size: 20px; }
+  .export-reader .export-end-buttons .export-pill { padding: 8px 12px; }
+  .export-reader .export-end-by { margin-bottom: 8px; }
+}
+/* A phone held sideways (or a short window): a short page, so smaller words
+   again and tighter rows, so the card still fits without scrolling. The
+   heading is sized by the window's height as well as its width: 6.5 vh is
+   about 25 px in a 390 px-high window, about 39 px in a 600 px-high one. */
+@media (max-height: 600px) {
+  .export-reader .export-reader-end { padding: 8px 10px; }
+  .export-reader .export-reader-end .export-dialog-text {
+    font-size: min(56px, 10vw, 6.5vh);
+    margin-bottom: 2px;
+  }
+  .export-reader .export-end-by { font-size: min(20px, 4.4vw, 3.2vh); margin-bottom: 4px; }
+  .export-reader .export-end-buttons { gap: 4px; }
+  .export-reader .export-end-buttons .export-big { padding: 6px 12px; font-size: 18px; }
+  .export-reader .export-end-buttons .export-pill { padding: 4px 10px; font-size: 16px; }
 }

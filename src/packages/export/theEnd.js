@@ -40,6 +40,48 @@ export function endCardActions({ phone = false } = {}) {
 }
 
 /**
+ * What the card's way back says: the page it returns to, by its number, so a
+ * child always knows which page is behind the card ("◀ Back to page 3").
+ * @param {number} page the last page, numbered from 1
+ * @returns {string}
+ */
+export function backToPageWords(page) {
+  return `◀ Back to page ${page}`;
+}
+
+/**
+ * The words a card shows above its buttons, top to bottom: the heading, and
+ * the credit line only when the comic has a pen name (never an empty "By").
+ * @param {string} [penName]
+ * @returns {{ heading: string, by: string }}
+ */
+export function endCardLines(penName) {
+  return { heading: END_HEADING, by: signatureWords(penName) };
+}
+
+/**
+ * One set of choices while The End card is up: the card holds the ways on
+ * (Read again, Print, Make another episode), so the reading bar hides its own
+ * copies of them — and "From the start", which "Read again" already does. The
+ * bar keeps what the card does not do: Back, Panel by panel, Read to me, Full
+ * screen and Close. Hidden, not greyed: a child sees one way on, and Tab never
+ * lands on a put-away button.
+ * @param {{ cardOpen?: boolean, onFirstPage?: boolean, hasMotion?: boolean }} [state]
+ * @returns {{ next: boolean, start: boolean, print: boolean, episode: boolean,
+ *   pause: boolean, replay: boolean }} true = the button is shown
+ */
+export function readingBarShown({ cardOpen = false, onFirstPage = false, hasMotion = false } = {}) {
+  return {
+    next: !cardOpen,
+    start: !cardOpen && !onFirstPage,
+    print: !cardOpen,
+    episode: !cardOpen,
+    pause: !cardOpen && hasMotion,
+    replay: !cardOpen && hasMotion,
+  };
+}
+
+/**
  * The card's one credit line: "By Robin", or nothing at all without a pen name.
  * The name is already one short line (captions/fancy/pen.js).
  * @param {string} [name]

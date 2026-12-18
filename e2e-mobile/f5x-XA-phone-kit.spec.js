@@ -16,7 +16,10 @@ test('a phone keeps its 54 px adventure chips and does not see the paste hint', 
   await dialog.getByRole('button', { name: '📖 4-page adventure' }).click();
   const chip = dialog.locator('.storyboard-pick').first();
   await expect(chip).toBeVisible();
-  const box = await chip.boundingBox();
-  expect(box.height).toBeGreaterThanOrEqual(54);
+  // The row is drawn again as the pictures arrive: read the chip once it settles.
+  await expect.poll(async () => {
+    const box = await chip.boundingBox();
+    return box ? box.height : 0;
+  }, { timeout: 10000 }).toBeGreaterThanOrEqual(54);
   await expect(dialog.locator('.storyboard-kit-hint')).toBeHidden();
 });

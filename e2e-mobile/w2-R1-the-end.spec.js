@@ -90,7 +90,7 @@ test('the last page says "The end ▶", and the card offers every way on', async
   await expect(counter).toHaveText(lastWords);
 
   // Back to the page: the card shuts and the same page is still being read.
-  await card.getByRole('button', { name: /Back to the page/ }).click();
+  await card.getByRole('button', { name: /Back to page \d+/ }).click();
   await expect(card).toHaveCount(0);
   await expect(counter).toHaveText(lastWords);
 
@@ -290,7 +290,16 @@ test('when this comic cannot be saved, no episode starts and the saved comic sta
   });
   await reader.locator('.export-reader-end').getByRole('button', { name: '✨ Make another episode' }).click();
   await page.locator('dialog.export-dialog').getByRole('button', { name: '✨ Yes, start it' }).click();
-  await expect(reader.getByText(/the new episode did not start/)).toBeVisible();
+  const note = reader.locator('.export-reader-note');
+  await expect(note).toHaveText(/the new episode did not start/);
+  // It is really on top, not just in the DOM: the pixel at the note's centre
+  // belongs to the note itself, not to the opaque card painted over it.
+  const onTop = await note.evaluate((n) => {
+    const r = n.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return Boolean(hit) && (hit === n || n.contains(hit));
+  });
+  expect(onTop, 'the error note is painted over by the card').toBe(true);
   await expect(page.locator('.page-thumb')).toHaveCount(4);
 
   // The button asks again: the one that failed is over.
@@ -304,7 +313,7 @@ test('when this comic cannot be saved, no episode starts and the saved comic sta
   await expect(page.locator('.page-thumb')).toHaveCount(4);
 });
 
-test('the card signs the comic with its pen name, and From the start shuts it', async ({ page }) => {
+test('the card signs the comic with its pen name, and From the start is back once the card shuts', async ({ page }) => {
   await page.goto('/');
   await page.locator('#tools button[data-tool="caption"]').click();
   await page.locator('.captions-style').getByRole('button', { name: 'Fancy title' }).click();
@@ -315,7 +324,13 @@ test('the card signs the comic with its pen name, and From the start shuts it', 
   const reader = page.locator('.export-reader');
   await (await readToTheEnd(reader)).click();
   await expect(reader.locator('.export-end-by')).toHaveText('By Captain Ink');
-  await reader.getByRole('button', { name: '⏮ From the start' }).click();
+  // While the card is up the bar does not offer "From the start" too: the
+  // card's own "Read again" does that job, so there is one set of choices.
+  await expect(reader.getByRole('button', { name: '⏮ From the start' })).toHaveCount(0);
+  // Back on the page, the bar is its own self again: From the start is there
+  // and still starts the comic over from page 1.
+  await reader.locator('.export-reader-end').getByRole('button', { name: /Back to page \d+/ }).click();
   await expect(reader.locator('.export-reader-end')).toHaveCount(0);
+  await reader.getByRole('button', { name: '⏮ From the start' }).click();
   await expect(reader.locator('.export-reader-count')).toHaveText(/^Page 1 /);
 });

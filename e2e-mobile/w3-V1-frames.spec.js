@@ -282,10 +282,10 @@ test('a window resized behind The End still shows the last panel whole', async (
   await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/, { timeout: 20000 });
   await reader.getByRole('button', { name: /Next panel/ }).click();
   await reader.getByRole('button', { name: /The end ▶/ }).click();
-  await expect(reader.getByRole('button', { name: /Back to the page/ })).toBeVisible();
+  await expect(reader.getByRole('button', { name: /Back to page \d+/ })).toBeVisible();
   await page.setViewportSize({ width: 900, height: 560 });
   await page.waitForTimeout(600);
-  await reader.getByRole('button', { name: /Back to the page/ }).click();
+  await reader.getByRole('button', { name: /Back to page \d+/ }).click();
   await page.waitForTimeout(1200);
   const { panel, stage } = await readPanel(page);
   await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
@@ -315,11 +315,13 @@ test('The End opened while a resize is still being drawn keeps its card quiet', 
     watch.observe(picture, { attributes: true, attributeFilter: ['class'] });
   });
   await page.setViewportSize({ width: 900, height: 560 });
-  await expect(reader.getByRole('button', { name: /Back to the page/ })).toBeVisible();
+  await expect(reader.getByRole('button', { name: /Back to page \d+/ })).toBeVisible();
   await page.waitForTimeout(2000);
-  await expect(reader.getByRole('button', { name: /The end ▶/ })).toBeDisabled({ timeout: 500 });
+  // While the card is up the bar shows no "The end ▶" at all: hidden, not a
+  // greyed-out second way in.
+  await expect(reader.getByRole('button', { name: /The end ▶/ })).toHaveCount(0, { timeout: 500 });
   // Back on the page, it is drawn for the new window at the same place.
-  await reader.getByRole('button', { name: /Back to the page/ }).click();
+  await reader.getByRole('button', { name: /Back to page \d+/ }).click();
   await page.waitForTimeout(1200);
   const { panel, stage } = await readPanel(page);
   expect(Math.max(panel.width / stage.width, panel.height / stage.height)).toBeGreaterThan(0.85);
