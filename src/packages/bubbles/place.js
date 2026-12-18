@@ -23,6 +23,9 @@ import { effectivePanels, frameOf } from '../panels/effective.js';
 import { panelForPaste } from '../images/paste.js';
 import { readingOrder } from '../publish/panelOrder.js';
 import { rotatedBounds } from '../shapes/bounds.js';
+import { characterTurn } from '../characters/turn.js';
+import { hasStoryText, storyTextBox } from '../captions/story.js';
+import { metricsFor } from '../panels/layouts.js';
 import { normalizeTail } from './shape.js';
 
 /** The box a new bubble starts with, as it always has. */
@@ -108,18 +111,39 @@ export function wordRects(objects) {
 }
 
 /**
- * The real drawn body of a character inside its box, in page coordinates and
- * before any turn: the art frames leave empty rows around the figure (the
- * block-world pack's head starts about 38 % down its box; a modern kid's ink
- * is the bottom 695 of a 900 frame), so the face and the top of the head are
- * read from the ink, not from the empty box.
+ * The words the page itself draws, as boxes a new bubble must keep clear of:
+ * the title bar's band when the page has one, and the story text block
+ * (narration or dialogue) when it has words in it. These are the same boxes
+ * the page layers draw and the panels layout reserves (panels/layouts.js,
+ * captions/story.js).
+ * @param {object} page
+ * @param {{ width: number, height: number }} pageSize
+ * @returns {{ x: number, y: number, w: number, h: number }[]}
+ */
+export function pageWordRects(page, pageSize) {
+  const size = pageSize || { width: 0, height: 0 };
+  const rects = [];
+  if (page && page.titleBar) {
+    rects.push({ x: 0, y: 0, w: num(size.width), h: metricsFor(size).titleBar });
+  }
+  if (page && hasStoryText(page)) {
+    const box = storyTextBox(size, typeof page.layout === 'string' ? page.layout : '');
+    if (box) rects.push(box);
+  }
+  return rects;
+}
+
+/**
+ * The real drawn body of a character inside its own box (0, 0)-(w, h),
+ * before any turn, flip or rotation: the art frames leave empty rows around
+ * the figure (the block-world pack's head starts about 38 % down its box; a
+ * modern kid's ink is the bottom 695 of a 900 frame), so the face and the top
+ * of the head are read from the ink, not from the empty box.
  * @param {object} character a character object
  * @param {object} [comic] the comic, to know the character's style
  * @returns {{ x: number, y: number, w: number, h: number }}
  */
-export function characterInk(character, comic) {
-  const x = num(character && character.x);
-  const y = num(character && character.y);
+function inkInBox(character, comic) {
   const w = Math.max(1, num(character && character.w));
   const h = Math.max(1, num(character && character.h));
   const list = comic && Array.isArray(comic.characters) ? comic.characters : [];
@@ -128,34 +152,109 @@ export function characterInk(character, comic) {
   const s = Math.min(w / 300, h / 900);
   if (style === 'blockworld') {
     const height = Math.min(h, 542 * s);
-    return { x, y: y + Math.max(0, h * 0.98 - height), w, h: height };
+    return { x: 0, y: Math.max(0, h * 0.98 - height), w, h: height };
   }
   if (style === 'modern') {
     const height = Math.min(h, 695 * s);
-    return { x, y: y + h - height, w, h: height };
+    return { x: 0, y: h - height, w, h: height };
   }
-  return { x, y, w, h };
+  return { x: 0, y: 0, w, h };
+}
+
+/**
+ * Where a point given in an object's own box coordinates (0, 0)-(w, h) is
+ * drawn on the page: the transforms the canvas draws with (src/canvas/page.js
+ * and characters/turn.js). A character's art is turned inside its box first
+ * (foreshortened about its middle across and its floor down: turnY and tipX),
+ * then the object is flipped inside its box (flipX, flipY), then turned about
+ * its own x, y (rotation).
+ * @param {object} object
+ * @param {number} lx
+ * @param {number} ly
+ * @returns {{ x: number, y: number }}
+ */
+function boxToPage(object, lx, ly) {
+  const x = num(object && object.x);
+  const y = num(object && object.y);
+  const w = Math.max(1, num(object && object.w));
+  const h = Math.max(1, num(object && object.h));
+  const turn = characterTurn(object);
+  const rotation = num(object && object.rotation);
+  const flipX = Boolean(object && object.flipX);
+  const flipY = Boolean(object && object.flipY);
+  if (turn.scaleX === 1 && turn.scaleY === 1 && !flipX && !flipY && !rotation) return { x: x + lx, y: y + ly };
+  let px = w / 2 + (lx - w / 2) * turn.scaleX;
+  let py = h + (ly - h) * turn.scaleY;
+  if (flipX) px = w - px;
+  if (flipY) py = h - py;
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return { x: x + px * cos - py * sin, y: y + px * sin + py * cos };
+}
+
+/**
+ * The axis-aligned box on the page of a rectangle given in an object's own
+ * box coordinates, carried through the object's turn, flip and rotation.
+ * @param {object} object
+ * @param {{ x: number, y: number, w: number, h: number }} rect
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+function boxOnPage(object, rect) {
+  const corners = [
+    boxToPage(object, rect.x, rect.y),
+    boxToPage(object, rect.x + rect.w, rect.y),
+    boxToPage(object, rect.x + rect.w, rect.y + rect.h),
+    boxToPage(object, rect.x, rect.y + rect.h),
+  ];
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of corners) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+/**
+ * The real drawn body of a character as the child sees it: its ink cutout
+ * with the same turn, flip and rotation the canvas draws it with.
+ * @param {object} character a character object
+ * @param {object} [comic] the comic, to know the character's style
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+export function characterInk(character, comic) {
+  return boxOnPage(character, inkInBox(character, comic));
 }
 
 /**
  * The point a bubble's tail should touch: the middle of the character's face,
- * in the top fifth of its drawn figure. A turned character turns this point
- * with it, about the same top-left corner rotatedBounds uses.
+ * in the top fifth of its drawn figure, carried through the same cutout, flip,
+ * tip and rotation the canvas draws it with.
  * @param {object} character
  * @param {object} [comic]
  * @returns {{ x: number, y: number }}
  */
 export function characterFace(character, comic) {
-  const ink = characterInk(character, comic);
-  const lx = ink.w / 2;
-  const ly = ink.h * FACE_SHARE;
-  const rad = (num(character && character.rotation) * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  return {
-    x: round1(ink.x + lx * cos - ly * sin),
-    y: round1(ink.y + lx * sin + ly * cos),
-  };
+  const ink = inkInBox(character, comic);
+  const at = boxToPage(character, ink.x + ink.w / 2, ink.y + ink.h * FACE_SHARE);
+  return { x: round1(at.x), y: round1(at.y) };
+}
+
+/**
+ * The page point a bubble's tail tip lands on: the stored tail is relative to
+ * the bubble's top-left corner, and the bubble is drawn with its own flips and
+ * rotation about its x, y (the same transforms as the canvas).
+ * @param {object} bubble
+ * @returns {{ x: number, y: number }}
+ */
+function bubbleTailTip(bubble) {
+  const tail = normalizeTail(bubble.tail, Math.max(1, num(bubble.w)), Math.max(1, num(bubble.h)));
+  return boxToPage(bubble, tail.x, tail.y);
 }
 
 /**
@@ -168,17 +267,13 @@ export function characterFace(character, comic) {
  * @returns {boolean}
  */
 export function characterHasBubble(character, objects, comic) {
-  const figure = characterInk(character, comic);
-  const box = rotatedBounds({ ...figure, rotation: num(character && character.rotation) });
+  const box = characterInk(character, comic);
   if (!(box.w > 0 && box.h > 0)) return false;
   const pad = Math.max(10, 0.06 * Math.max(box.w, box.h));
   const want = { x: box.x - pad, y: box.y - pad, w: box.w + pad * 2, h: box.h + pad * 2 };
   for (const object of objects || []) {
     if (!object || object.type !== 'bubble') continue;
-    // A tail is stored relative to the bubble's top-left; a missing tail means
-    // normalizeTail's default point below the box.
-    const tail = normalizeTail(object.tail, Math.max(1, num(object.w)), Math.max(1, num(object.h)));
-    const tip = { x: num(object.x) + tail.x, y: num(object.y) + tail.y };
+    const tip = bubbleTailTip(object);
     if (tip.x >= want.x && tip.x <= want.x + want.w && tip.y >= want.y && tip.y <= want.y + want.h) return true;
   }
   return false;
@@ -323,18 +418,6 @@ function freeSpot({ left, top, right, bottom, w, h, words, bodies, prefer }) {
 }
 
 /**
- * The turned drawn body of a character (its ink box, turned about the box's
- * top-left as the format turns everything).
- * @param {object} character
- * @param {object} [comic]
- * @returns {{ x: number, y: number, w: number, h: number }}
- */
-function figureBounds(character, comic) {
-  const ink = characterInk(character, comic);
-  return rotatedBounds({ ...ink, rotation: num(character && character.rotation) });
-}
-
-/**
  * A bubble for a character, in that character's panel: above the head, else
  * beside the head, else the nearest clear spot in the panel. Its tail tip is
  * always the face point. When the full size fits nowhere clear of words, a
@@ -344,9 +427,10 @@ function figureBounds(character, comic) {
  * @param {object[]} objects
  * @param {{ width: number, height: number }} pageSize
  * @param {object} comic
+ * @param {object} page
  * @returns {{ x: number, y: number, w: number, h: number, tail: { x: number, y: number } }}
  */
-function placeForSpeaker(character, frame, objects, pageSize, comic) {
+function placeForSpeaker(character, frame, objects, pageSize, comic, page) {
   const margin = Math.max(0, Math.min(PANEL_EDGE, num(frame.w) / 4, num(frame.h) / 4));
   const fullW = Math.min(DEFAULT_BUBBLE_W, Math.max(1, num(pageSize.width) - PAGE_EDGE * 2));
   const fullH = Math.min(DEFAULT_BUBBLE_H, Math.max(1, num(pageSize.height) - PAGE_EDGE * 2));
@@ -356,15 +440,15 @@ function placeForSpeaker(character, frame, objects, pageSize, comic) {
   const bottom = Math.max(top, Math.floor(num(frame.y) + num(frame.h) - margin));
 
   const box = rotatedBounds(character);
-  const head = figureBounds(character, comic);
+  const head = characterInk(character, comic);
   const face = characterFace(character, comic);
-  const words = wordRects(objects);
+  const words = [...wordRects(objects), ...pageWordRects(page, pageSize)];
   // Other characters' drawn figures, and the speaker's own (heavier, so a spot
   // that keeps off the speaker's hands and legs wins over one that does not).
   const bodies = [{ rect: head, weight: 5 }];
   for (const object of objects || []) {
     if (!object || object === character || object.type !== 'character') continue;
-    bodies.push({ rect: figureBounds(object, comic), weight: 1 });
+    bodies.push({ rect: characterInk(object, comic), weight: 1 });
   }
 
   /**
@@ -525,5 +609,5 @@ export function bubblePlacement(comic, page, { selected = [], rememberedId = nul
       h: Math.max(1, num(pageSize.height) - PAGE_EDGE * 2),
     };
   }
-  return placeForSpeaker(speaker, frame, objects, pageSize, comic);
+  return placeForSpeaker(speaker, frame, objects, pageSize, comic, page);
 }

@@ -146,11 +146,121 @@ describe('the face of a character', () => {
     const { comic } = twoPanelPage();
     const figure = blocky('char_a', 200, 200, 100, 300, null, { rotation: 90 });
     const face = characterFace(figure, comic);
-    const box = rotatedBounds(figure);
-    expect(face.x).toBeGreaterThanOrEqual(box.x - 0.01);
-    expect(face.x).toBeLessThanOrEqual(box.x + box.w + 0.01);
-    expect(face.y).toBeGreaterThanOrEqual(box.y - 0.01);
-    expect(face.y).toBeLessThanOrEqual(box.y + box.h + 0.01);
+    // Independently: the face is (w/2, 0.15 h) in the box, turned 90 degrees
+    // about the object's own (x, y): (x - 45, y + 50).
+    expect(face.x).toBeCloseTo(200 - 300 * FACE_SHARE, 5);
+    expect(face.y).toBeCloseTo(200 + 100 / 2, 5);
+  });
+});
+
+/**
+ * Where a point of the box is drawn, worked out here from the drawing rules
+ * (characters/turn.js and src/canvas/page.js) and not by calling place.js.
+ */
+function displayed(object, lx, ly) {
+  const { x, y, w, h } = object;
+  const scaleX = Math.cos(((Number(object.turnY) || 0) * Math.PI) / 180);
+  const scaleY = Math.cos(((Number(object.tipX) || 0) * Math.PI) / 180);
+  let px = w / 2 + (lx - w / 2) * scaleX;
+  let py = h + (ly - h) * scaleY;
+  if (object.flipX) px = w - px;
+  if (object.flipY) py = h - py;
+  const rad = ((Number(object.rotation) || 0) * Math.PI) / 180;
+  return {
+    x: x + px * Math.cos(rad) - py * Math.sin(rad),
+    y: y + px * Math.sin(rad) + py * Math.cos(rad),
+  };
+}
+
+describe('the face and the figure bounds follow the drawn transforms', () => {
+  it('mirrors the face when a character is upside-down', () => {
+    const { comic } = twoPanelPage();
+    const kid = blocky('char_a', 100, 200, 200, 400, null, { flipY: true });
+    const face = characterFace(kid, comic);
+    // A blocky kid's ink is its box: the face (w/2, 0.15 h) is drawn at
+    // (100 + 100, 200 + 400 - 60) = (200, 540) upside-down.
+    expect(face.x).toBeCloseTo(200, 5);
+    expect(face.y).toBeCloseTo(540, 5);
+  });
+
+  it('turns a block-world face and figure bounds about the object\'s own x, y', () => {
+    const { comic } = twoPanelPage();
+    const figure = createObject('character', {
+      characterId: 'char_c', x: 100, y: 100, w: 326, h: 978, rotation: 30,
+    });
+    const s = Math.min(326 / 300, 978 / 900);
+    const inkH = Math.min(978, 542 * s);
+    const inkY = Math.max(0, 978 * 0.98 - inkH);
+    // The face is (163, inkY + 0.15 inkH) in the box, turned about (100, 100).
+    const face = characterFace(figure, comic);
+    const want = displayed(figure, 163, inkY + inkH * FACE_SHARE);
+    expect(face.x).toBeCloseTo(want.x, 1);
+    expect(face.y).toBeCloseTo(want.y, 1);
+    // The ink's four corners, each turned about (100, 100).
+    const corners = [
+      displayed(figure, 0, inkY),
+      displayed(figure, 326, inkY),
+      displayed(figure, 326, inkY + inkH),
+      displayed(figure, 0, inkY + inkH),
+    ];
+    const xs = corners.map((p) => p.x);
+    const ys = corners.map((p) => p.y);
+    const ink = characterInk(figure, comic);
+    expect(ink.x).toBeCloseTo(Math.min(...xs), 5);
+    expect(ink.y).toBeCloseTo(Math.min(...ys), 5);
+    expect(ink.w).toBeCloseTo(Math.max(...xs) - Math.min(...xs), 5);
+    expect(ink.h).toBeCloseTo(Math.max(...ys) - Math.min(...ys), 5);
+  });
+
+  it('squeezes the face from the feet when a character tips forward or back (tipX)', () => {
+    const { comic } = twoPanelPage();
+    const kid = blocky('char_a', 100, 200, 200, 400, null, { tipX: 30 });
+    const face = characterFace(kid, comic);
+    const k = Math.cos((30 * Math.PI) / 180);
+    // The feet stay on the box's floor: y = 200 + 400 + (60 - 400) * cos 30.
+    expect(face.x).toBeCloseTo(200, 5);
+    expect(face.y).toBeCloseTo(200 + 400 + (60 - 400) * k, 1);
+    const ink = characterInk(kid, comic);
+    expect(ink.y).toBeCloseTo(200 + 400 + (0 - 400) * k, 5);
+    expect(ink.h).toBeCloseTo(400 * k, 5);
+  });
+
+  it('narrows the figure about the middle across when a character turns (turnY)', () => {
+    const { comic } = twoPanelPage();
+    const kid = blocky('char_a', 100, 200, 200, 400, null, { turnY: 45 });
+    const ink = characterInk(kid, comic);
+    const half = 100 * Math.cos((45 * Math.PI) / 180);
+    expect(ink.x).toBeCloseTo(200 - half, 5);
+    expect(ink.w).toBeCloseTo(half * 2, 5);
+  });
+
+  it('reads an upside-down block-world figure from its head where it is drawn', () => {
+    const { comic } = twoPanelPage();
+    const upsideDown = createObject('character', {
+      characterId: 'char_c', x: 100, y: 100, w: 326, h: 978, flipY: true,
+    });
+    const s = Math.min(326 / 300, 978 / 900);
+    const inkH = Math.min(978, 542 * s);
+    const inkY = Math.max(0, 978 * 0.98 - inkH);
+    const face = characterFace(upsideDown, comic);
+    // The face point is mirrored inside the box: y = 100 + 978 - (inkY + 0.15 inkH).
+    expect(face.y).toBeCloseTo(100 + 978 - (inkY + inkH * FACE_SHARE), 1);
+    const ink = characterInk(upsideDown, comic);
+    expect(ink.y).toBeCloseTo(100 + 978 - (inkY + inkH), 5);
+    expect(ink.h).toBeCloseTo(inkH, 5);
+  });
+
+  it('reads an existing bubble\'s tail with the bubble\'s own flip and rotation', () => {
+    const { comic } = twoPanelPage();
+    // A blocky kid at (100, 200), 200 x 400: any tail tip inside it talks for him.
+    const kid = blocky('char_a', 100, 200, 200, 400);
+    // A bubble turned 90 degrees about its own (300, 150): its tail at (150, 100)
+    // is drawn at (300 - 100, 150 + 150) = (200, 300), on the kid.
+    const turned = createObject('bubble', { text: 'Me!', x: 300, y: 150, w: 200, h: 100, rotation: 90, tail: { x: 150, y: 100 } });
+    expect(characterHasBubble(kid, [turned], comic)).toBe(true);
+    // The same bubble upside-down puts the tail at (300 + 150, 150 + (100 - 100)) = far right.
+    const flipped = createObject('bubble', { text: 'Me!', x: 300, y: 150, w: 200, h: 100, flipY: true, tail: { x: 150, y: 100 } });
+    expect(characterHasBubble(kid, [flipped], comic)).toBe(false);
   });
 });
 
