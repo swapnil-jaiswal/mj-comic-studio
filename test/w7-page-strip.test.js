@@ -151,6 +151,22 @@ describe('a narrow laptop-style strip with no room for the slot (Sol M6)', () =>
   });
 });
 
+describe('a phone turned into a laptop window (DeepSeek LOW)', () => {
+  it('builds the note slot and places the note at once, before any message arrives', () => {
+    const { el, strip } = build(true);
+    document.getElementById('status').hidden = false;
+    document.getElementById('status').textContent = 'Your comic could not be saved in this browser.';
+    el.getBoundingClientRect = () => ({ left: 0, top: 656, right: 1366, bottom: 768, width: 1366, height: 112 });
+    strip.setPhone(false);
+    const slot = el.querySelector('.pages-note-slot');
+    expect(slot, 'the laptop strip and its slot are built on the resize').not.toBeNull();
+    expect(slot.hidden, 'the slot is placed at once, with the note showing').toBe(false);
+    expect(el.style.getPropertyValue('--w2-R2-slot')).toBe('416px');
+    strip.setPhone(true);
+    expect(el.querySelector('.pages-note-slot')).toBeNull();
+  });
+});
+
 describe('the phone tray gets none of the laptop slot (P5, N1)', () => {
   it('has no note slot in the phone tray', () => {
     const { el } = build(true);

@@ -184,11 +184,12 @@ export class PageStrip {
       this.closeTray();
     });
     this.watchPhone();
+    this.render();
     // The app's message line (src/ui/app.css: `.status`) is fixed over the
     // right-hand end of the strip, which is now where the page buttons are:
     // while it is on screen they stand beside it rather than under it (C3).
+    // Watched after the first render, so the slot it measures already exists.
     if (!this.mobile) this.watchStatusLine();
-    this.render();
   }
 
   /**
@@ -320,8 +321,13 @@ export class PageStrip {
     this.lastKey = '';
     if (wasOpen) this.announceClosed();
     // A window turned from a phone into a laptop gets the strip's own habits.
-    if (!next) this.watchStatusLine();
+    // render() builds the laptop strip and its note slot first, then the note
+    // is placed at once (DeepSeek LOW), before the first message arrives.
     this.render();
+    if (!next) {
+      this.watchStatusLine();
+      if (this.placeNote) this.placeNote();
+    }
   }
 
   /** True while the tray is on screen. */

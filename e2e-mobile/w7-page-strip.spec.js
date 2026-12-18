@@ -280,6 +280,33 @@ test.describe('W7 on the laptop strip (1366x768)', () => {
     }
   });
 
+  test('DeepSeek LOW: a phone window turned into the laptop window places the note in its slot at once', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.goto('./');
+    await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('.page-thumb')).toHaveCount(3);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('app-message', {
+      detail: { message: 'Your comic could not be saved in this browser. Please use "Save file" now.', sticky: true },
+    })));
+    await expect(page.locator('#status')).toBeVisible();
+    // Back to the laptop window: the strip, its slot and the note's place are
+    // made straight away, not on the next message.
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await expect.poll(async () => (await places(page)).slot.hidden).toBe(false);
+    await page.waitForTimeout(100);
+    const now = await places(page);
+    expect(now.status, 'the note is still on screen').not.toBeNull();
+    expect(now.slot.width, 'the slot is open').toBeGreaterThanOrEqual(400);
+    expect(now.slot.width).toBeLessThanOrEqual(416.5);
+    expect(now.status.left).toBeGreaterThanOrEqual(now.slot.left - 0.5);
+    expect(now.status.right).toBeLessThanOrEqual(now.slot.right + 0.5);
+    expect(now.status.top).toBeGreaterThanOrEqual(now.strip.top - 0.5);
+    expect(now.status.bottom).toBeLessThanOrEqual(now.strip.bottom + 0.5);
+    for (const action of now.actions) {
+      expect(overlaps(action, now.status), `${action.text} is not covered`).toBe(false);
+    }
+  });
+
   test('DeepSeek N1: a disabled Move keeps its arrow and word readable in ink on the laptop', async ({ page }) => {
     await ready(page);
     const now = await places(page);
