@@ -193,10 +193,17 @@ const STYLES = `
   left: 10.5rem;
   top: 4.5rem;
   z-index: 50;
-  width: 22rem;
-  max-height: calc(100vh - 6rem);
+  /* 24rem, not 22: wide enough to hold "Sky and ground" beside "No colour"
+     on one row (their words are the same size; nothing is shrunk). The
+     swatches still sit six to a row. */
+  width: 24rem;
+  /* Ends above the page strip, never over it. The strip is the bottom 7rem of
+     the laptop window (src/ui/app.css grid: auto 1fr 7rem), the box starts at
+     4.5rem, and half a rem of air is kept between them. Phones set their own
+     max-height in src/ui/mobile-packages.css, which wins on a phone. */
+  max-height: calc(100vh - 12rem);
   overflow-y: auto;
-  padding: 1rem;
+  padding: 0.85rem 1rem 0.7rem;
   border: 3px solid #1d1d1d;
   border-radius: 14px;
   background: #ffffff;
@@ -205,11 +212,11 @@ const STYLES = `
   color: #1d1d1d;
 }
 .panels-colour-popover h2 {
-  margin: 0 0 0.6rem;
+  margin: 0 0 0.4rem;
   font-size: 1.1em;
 }
 .panels-colour-popover h3 {
-  margin: 0.8rem 0 0.4rem;
+  margin: 0.6rem 0 0.3rem;
   font-size: 1em;
 }
 .panels-colour-panels,
@@ -224,7 +231,7 @@ const STYLES = `
   align-items: center;
   gap: 0.35rem;
   min-height: 48px;
-  padding: 0.3rem 0.6rem;
+  padding: 0.3rem 0.5rem;
   font: inherit;
   border: 2px solid #1d1d1d;
   border-radius: 10px;
@@ -265,8 +272,16 @@ const STYLES = `
   background: #ffffff;
   cursor: pointer;
 }
+/* "Sky and ground" beside "No colour" on one row, each taking the width its
+   own words need: the box is one row shorter that way. They still wrap onto
+   two rows if the words ever do not fit together, so no button overflows. */
+.panels-colour-more .panels-colour-wide {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
 .panels-colour-note {
-  margin: 0.8rem 0 0;
+  margin: 0.35rem 0 0;
   opacity: 0.75;
 }
 `.trim();
@@ -346,7 +361,8 @@ function showPopover(editor) {
 
   const note = document.createElement('p');
   note.className = 'panels-colour-note';
-  note.textContent = 'The colour stays behind your pictures, words and stickers.';
+  // One short line, so the box ends above the page strip (Fable N4).
+  note.textContent = 'It stays behind your pictures.';
   popover.append(note);
 
   /** Which panel the next colour goes on. The first frame, until the child picks. */
