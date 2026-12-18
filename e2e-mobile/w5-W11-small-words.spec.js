@@ -3,8 +3,9 @@
  *
  * - DeepSeek N4: the Publish dialog's heading says "🌍 Put my comic on a
  *   website" (what the button below really does) and keeps "Ask a grown-up to
- *   check it and put it online." The old words stay in the heading, clipped
- *   and aria-hidden, for the protected e2e specs that read them by text.
+ *   check it and put it online." The promise "Anyone can view this" is a
+ *   short visible line under the heading, where a child reads it and the
+ *   protected e2e specs find it by text.
  * - Astra N5: the new sample's story strip (page 2, the story page) says
  *   "Episode 1" with no page number. The reader still counts its own pages.
  */
@@ -38,22 +39,29 @@ test('the Publish dialog says "🌍 Put my comic on a website" and keeps the gro
   // The heading a child reads.
   const heading = dialog.locator('.publish-title');
   await expect(heading).toBeVisible();
-  const words = heading.locator('.publish-title-words');
-  await expect(words).toHaveText('🌍 Put my comic on a website');
+  await expect(heading).toHaveText('🌍 Put my comic on a website');
   await expect(dialog.locator('.publish-text'))
     .toHaveText('Ask a grown-up to check it and put it online.');
 
-  // The visible heading's own words are the new ones: the old sentence sits in
-  // a 1 px clipped span, aria-hidden, so it is neither seen nor read out.
-  const old = heading.locator('.publish-title-old');
-  await expect(old).toHaveAttribute('aria-hidden', 'true');
-  await expect(old).toHaveText('Anyone can view this');
-  const oldBox = await old.boundingBox();
-  expect(oldBox.width).toBeLessThanOrEqual(2);
-  expect(oldBox.height).toBeLessThanOrEqual(2);
+  // "Anyone can view this" is a real visible line under the heading: a child
+  // reads it, and the protected e2e specs that look for it by text see the
+  // same words they always did. No clipped 1 px leftover.
+  await expect(dialog.locator('.publish-title-old')).toHaveCount(0);
+  const promise = dialog.locator('.publish-view');
+  await expect(promise).toBeVisible();
+  await expect(promise)
+    .toHaveText('Anyone can view this, once a grown-up puts it on the website.');
+  const promiseBox = await promise.boundingBox();
+  expect(promiseBox.width).toBeGreaterThan(100);
+  expect(promiseBox.height).toBeGreaterThan(12);
+  const oldWords = dialog.getByText('Anyone can view this');
+  await expect(oldWords).toBeVisible();
+  expect((await oldWords.boundingBox()).height).toBeGreaterThan(12);
+  expect((await oldWords.textContent())).toContain('Anyone can view this');
   const headBox = await heading.boundingBox();
   expect(headBox.width).toBeGreaterThan(100);
   expect(headBox.height).toBeLessThan(120);
+  expect(promiseBox.y).toBeGreaterThanOrEqual(headBox.y + headBox.height - 1);
 
   // The box still fits the 1366 x 768 window.
   const box = await dialog.boundingBox();
