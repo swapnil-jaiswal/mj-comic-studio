@@ -142,7 +142,9 @@ test('(d) the 4-page adventure lines up with the sentence above it', async ({ pa
     const left = (node) => Math.round(node.getBoundingClientRect().left);
     const kit = box.querySelector('.storyboard-kit');
     const labels = [...kit.querySelectorAll('.storyboard-count-label')];
-    const make = [...kit.querySelectorAll('button')].find((b) => b.textContent === '✅ Make my 4 pages');
+    // W5 moved the adventure's make button into the dialog's footer so the
+    // three rows of hero cards fit the screen; it still lines up on the left.
+    const make = [...box.querySelectorAll('button')].find((b) => b.textContent === '✅ Make my 4 pages');
     return {
       sentence: left(box.querySelector('.storyboard-hint')),
       headings: labels.map((n) => ({ text: n.textContent, left: left(n) })),

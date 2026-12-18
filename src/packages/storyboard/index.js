@@ -34,6 +34,7 @@ import {
   readyMadeHeroes,
 } from './kit.js';
 import { dressPick, isAppleDevice, pasteHintWords, readyMadeChipLabel } from './kitPick.js';
+import '../../ui/w5-adventure.css';
 import {
   DEFAULT_PANELS_PER_PAGE,
   MAX_BEATS,
@@ -522,7 +523,8 @@ function createUI(editor) {
   const headRow = element('div', 'storyboard-head-row');
   headRow.append(element('h2', 'storyboard-title', '📋 Storyboard'));
   head.append(headRow);
-  head.append(element('p', 'storyboard-hint', 'Type what happens in each panel. The app draws the pages, bubbles and people.'));
+  const hint = element('p', 'storyboard-hint', 'Type what happens in each panel. The app draws the pages, bubbles and people.');
+  head.append(hint);
 
   const countRow = element('div', 'storyboard-count');
   // The four choices are one group; the names that share the row are another.
@@ -616,11 +618,10 @@ function createUI(editor) {
 
   const kitPanel = element('div', 'storyboard-list storyboard-kit');
   kitPanel.style.display = 'none';
-  const heroRow = element('div', 'storyboard-count');
+  const heroRow = element('div', 'storyboard-count storyboard-heroes');
   const placeRow = element('div', 'storyboard-count');
   const placeNote = element('p', 'storyboard-empty', '');
   placeNote.hidden = true;
-  const kitRow = element('div', 'storyboard-count');
   const makeKit = document.createElement('button');
   makeKit.type = 'button';
   // The same green as "➕ Add a beat": the dialog's one primary button stays
@@ -633,7 +634,6 @@ function createUI(editor) {
   // (Fable: a child must never be left pressing a button that never turns on).
   const kitNote = element('p', 'storyboard-empty', 'Pick a hero and a place first.');
   kitNote.hidden = true;
-  kitRow.append(makeKit);
   // Under "Pick a place": a picture already copied can be pasted in too. Only
   // a laptop with a mouse shows it (the stylesheet hides it elsewhere), and a
   // Mac says Cmd+V where another computer says Ctrl+V.
@@ -661,7 +661,7 @@ function createUI(editor) {
     message.textContent = '';
     pictureInput.click();
   });
-  kitPanel.append(heroRow, placeRow, kitPasteHint, placeNote, kitRow, kitNote, pictureInput);
+  kitPanel.append(heroRow, placeRow, kitPasteHint, placeNote, pictureInput);
   // A picture pasted while the dialog is open (Ctrl+V) goes to the place pick,
   // as the small hint under the row says; the canvas behind does not get it.
   // While pages are being made the paste does nothing at all.
@@ -695,6 +695,12 @@ function createUI(editor) {
    */
   function showKit(on) {
     kitPanel.style.display = on ? '' : 'none';
+    // The adventure's make button and its quiet line live in the footer (so
+    // the taller picture-card rows all fit 1366x768 without scrolling) and
+    // only show while the adventure is open.
+    makeKit.style.display = on ? '' : 'none';
+    kitNote.style.display = on ? '' : 'none';
+    dialog.classList.toggle('storyboard-kit-open', on);
     countRow.style.display = on ? 'none' : '';
     list.style.display = on ? 'none' : '';
     actions.style.display = on ? 'none' : '';
@@ -702,6 +708,13 @@ function createUI(editor) {
     makeButton.style.display = on ? 'none' : '';
     summary.style.display = on ? 'none' : '';
     summary.textContent = summaryLine(board);
+    // In the adventure the boxes to type in are hidden: the sentence at the
+    // top says what to pick instead, and the toggle back says it goes back to
+    // those panels without losing them.
+    hint.textContent = on
+      ? 'Pick a hero and a place'
+      : 'Type what happens in each panel. The app draws the pages, bubbles and people.';
+    kitButton.textContent = on ? '◀ Back to my panels' : '📖 4-page adventure';
     kitButton.setAttribute('aria-expanded', String(on));
   }
 
@@ -1303,7 +1316,7 @@ function createUI(editor) {
   makeButton.className = 'storyboard-primary';
   makeButton.textContent = '📄 Make pages';
   makeButton.addEventListener('click', () => makePages());
-  foot.append(summary, closeButton, makeButton);
+  foot.append(summary, makeKit, kitNote, closeButton, makeButton);
 
   dialog.append(head, countRow, list, actions, kitPanel, message, foot);
 
