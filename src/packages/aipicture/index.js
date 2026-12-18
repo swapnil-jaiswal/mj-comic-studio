@@ -125,10 +125,17 @@ export const DIALOG_CSS = `
 .aipic-body::-webkit-scrollbar-track { background: #efece3; border-radius: 8px; }
 .aipic-body::-webkit-scrollbar-thumb { background: #b3ad9c; border: 3px solid #fffdf7; border-radius: 8px; }
 .aipic-question { margin: 0; font-size: 18px; font-weight: bold; }
-.aipic-cards { display: flex; flex-wrap: wrap; gap: .6rem; }
+/* The four choices: a 2 x 2 grid of equal cards, so no choice is left alone
+   beside a hole (and the two lines say how the object and the sticker differ).
+   On a narrow phone the four stack in one column instead. */
+.aipic-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr; gap: .6rem; }
 .aipic-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem;
-  flex: 1 1 11rem; min-height: 120px; padding: .5rem; border: 2px solid #1d1d1d; border-radius: 14px;
+  width: 100%; min-height: 120px; padding: .5rem; border: 2px solid #1d1d1d; border-radius: 14px;
   background: #fff; color: #1d1d1d; cursor: pointer; font-family: inherit; font-size: 18px; }
+@media (max-width: 600px) {
+  .aipic-cards { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+}
 .aipic-card:focus-visible { outline: 3px solid #2f6fdf; }
 .aipic-card-emoji { font-size: 24px; line-height: 1.2; }
 .aipic-card-label { font-size: 18px; font-weight: bold; }
@@ -1167,8 +1174,8 @@ function openDialog(editor, opening) {
       render();
     }));
     cards.append(card('🧑', 'A character', 'someone for My stuff', () => startRequest('character')));
-    cards.append(card('📦', 'An object', 'a cave, house, tree, car, animal…', () => startRequest('object')));
-    cards.append(card('⭐', 'A sticker', 'one thing with a white edge', () => startRequest('sticker')));
+    cards.append(card('📦', 'An object', 'something big in the scene, like a cave, a house or a tree', () => startRequest('object')));
+    cards.append(card('⭐', 'A sticker', 'a small thing to stick on top, like a star or a badge', () => startRequest('sticker')));
     frag.append(cards);
 
     if (state.sceneOpen) {
