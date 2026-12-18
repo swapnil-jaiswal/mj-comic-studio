@@ -142,9 +142,7 @@ test('each hero and the place show the picture the kit will paint, beside its na
   const dialog = await openKit(page, file);
 
   const heroes = chips(dialog, '🦸');
-  await expect(heroes).toHaveCount(2);
-  // The words are exactly the choices' names: the picture adds nothing to the
-  // chip's accessible name, so /Robo/ still finds it.
+  // The comic's own heroes come first, then the ready-made ones (F5 F1).
   await expect(heroes.nth(0).locator('.storyboard-pick-name')).toHaveText('Robo');
   await expect(heroes.nth(1).locator('.storyboard-pick-name')).toHaveText('Bo');
   // (Bo is found exactly: "Bo" is inside "Robo", and a substring would find both.)
@@ -152,13 +150,18 @@ test('each hero and the place show the picture the kit will paint, beside its na
   await expect(dialog.getByRole('button', { name: 'Bo', exact: true })).toBeVisible();
 
   // Every chip's picture really loaded: a width of 0 would mean no picture.
-  for (const chip of [heroes.nth(0), heroes.nth(1), chips(dialog, '🏞️').first()]) {
+  const hill = dialog.getByRole('button', { name: 'Hill', exact: true });
+  for (const chip of [heroes.nth(0), heroes.nth(1), hill]) {
     const picture = chip.locator('.storyboard-pick-picture');
     await expect(picture).toBeVisible();
     await expect(picture).toHaveAttribute('alt', '');
     await expect.poll(() => picture.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   }
-  await expect(chips(dialog, '🏞️').first().locator('.storyboard-pick-name')).toHaveText('Hill');
+  await expect(hill.locator('.storyboard-pick-name')).toHaveText('Hill');
+  // Plain background has no picture at all: its ⬜ and its name only.
+  const plain = dialog.getByRole('button', { name: '⬜ Plain background' });
+  await expect(plain.locator('.storyboard-pick-name')).toHaveText('⬜ Plain background');
+  await expect(plain.locator('.storyboard-pick-picture')).toHaveCount(0);
 
   // A finger's target: the picture makes the chip no smaller than 44 px.
   const box = await heroes.nth(0).boundingBox();

@@ -8,7 +8,7 @@ test('a character and a sticker can be added, changed and undone', async ({ page
   await page.goto('./');
 
   // The ready-made blocky JJ (the sample's own JJ is a block-world figure).
-  await addReadyMade(page, 'JJ');
+  await addReadyMade(page, 'Max');
   const sad = page.getByRole('button', { name: '😢 Sad' });
   await expect(sad).toBeVisible();
   await sad.click();

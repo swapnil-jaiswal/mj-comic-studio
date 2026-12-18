@@ -120,7 +120,7 @@ test('a block-world kid can be built with every option group and changes express
 
   // The old styles still draw: a blocky starter and a modern kid.
   // Ready-made, not the sample's block-world JJ.
-  await addReadyMade(page, 'JJ');
+  await addReadyMade(page, 'Max');
   await expect(page.getByRole('button', { name: '😢 Sad' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.locator('#tools button[data-tool="character"]').click();

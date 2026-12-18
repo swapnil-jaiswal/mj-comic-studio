@@ -1,0 +1,48 @@
+/* F5: the Delete button names what it deletes, on one line in its tile.
+   The button keeps its own class and id; the data attribute is a marker set
+   by src/packages/objects/index.js. Layout only: the same border, colours,
+   radius and system-ui font the bar's buttons already use.
+
+   The laptop dock's two-column grid gives each tile about 150 px. The longest
+   name ("🗑️ Delete character") fits one line inside that at the 14 px size the
+   app already uses for small print (src/ui/mobile-packages.css), with a snug
+   side padding. The button keeps its 44 px height (a finger target). */
+/* On the laptop panel the words stay on one line, never spilling out. A phone
+   keeps its Delete button exactly as it was (its words may wrap inside it). */
+@media (min-width: 700.02px) and (min-height: 500.02px) {
+  .dock-panel.objects-bar > .objects-button[data-f5='delete'] {
+    padding: 0 2px;
+    font: 14px/1 system-ui, sans-serif;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+}
+
+/* The laptop page strip's delete button shows the current page's number.
+   A fixed two-digit slot keeps the pinned buttons in exactly the same place
+   whether the page is 3 or 12 or 40 (the test compares 3 and 12 pages). */
+#pages.pages .page-delete-number {
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The delete button now carries words, so on the laptop it gives back a little
+   of the button's side padding: the pinned group still starts right of the
+   strip's middle (w2-R2-strip.spec.js) and leaves the pictures the room they
+   always had. Its 44 px height and border are untouched. */
+@media (min-width: 700.02px) and (min-height: 500.02px) {
+  #pages.pages .page-action[data-page-action='delete'] {
+    padding-inline: 0.5rem;
+  }
+}
+
+/* A tablet held upright (or any laptop-style window under 1200 px) keeps the
+   strip's old lone 🗑️: there the words would push a page picture off the
+   screen. Its name and tooltip say "Delete this page" either way. */
+@media (max-width: 1199.98px) {
+  #pages.pages .page-delete-words {
+    display: none;
+  }
+}

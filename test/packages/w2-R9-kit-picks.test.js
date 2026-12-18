@@ -86,22 +86,28 @@ describe('the 4-page adventure: a picture and a tick on every pick (R9)', () => 
   it('gives each hero and each place its own picture, its name and a tick', async () => {
     openAdventure();
     const heroes = row('🦸').querySelectorAll('.storyboard-pick');
-    expect([...heroes].map((one) => one.querySelector('.storyboard-pick-name').textContent))
+    // The comic's own heroes first, then the ready-made ones (F5 F1).
+    expect([...heroes].slice(0, 2).map((one) => one.querySelector('.storyboard-pick-name').textContent))
       .toEqual(['Robo', 'Bo']);
-    // Every choice has its picture: the very hash the kit would paint.
-    const wanted = [...heroes].map((one) => one.querySelector('.storyboard-pick-picture'));
+    expect(heroes.length).toBeGreaterThan(2);
+    // Every picture hero has its picture: the very hash the kit would paint.
+    const wanted = [...heroes].slice(0, 2).map((one) => one.querySelector('.storyboard-pick-picture'));
     expect(wanted.map((img) => img.getAttribute('alt'))).toEqual(['', '']);
     await Promise.resolve();
     expect(wanted.map((img) => img.getAttribute('src')))
       .toEqual([`blob:test/${H('a')}`, `blob:test/${H('b')}`]);
     expect(asked.slice(0, 2)).toEqual([H('a'), H('b')]);
 
+    // Plain background first (no picture), then the comic's own place.
     const places = row('🏞️').querySelectorAll('.storyboard-pick');
-    expect(places).toHaveLength(1);
-    const hill = places[0].querySelector('.storyboard-pick-picture');
+    expect(places).toHaveLength(2);
+    expect(places[0].querySelector('.storyboard-pick-name').textContent).toBe('⬜ Plain background');
+    // No picture at all for a plain background.
+    expect(places[0].querySelector('.storyboard-pick-picture')).toBeNull();
+    const hill = places[1].querySelector('.storyboard-pick-picture');
     await Promise.resolve();
     expect(hill.getAttribute('src')).toBe(`blob:test/${H('s')}`);
-    expect(places[0].querySelector('.storyboard-pick-name').textContent).toBe('Hill');
+    expect(places[1].querySelector('.storyboard-pick-name').textContent).toBe('Hill');
   });
 
   it('keeps the row\'s words exactly, and the tick out of a screen reader\'s way', () => {
@@ -116,11 +122,11 @@ describe('the 4-page adventure: a picture and a tick on every pick (R9)', () => 
 
   it('says which one is chosen in aria-pressed, and moves the tick with it', () => {
     openAdventure();
-    const heroes = [...row('🦸').querySelectorAll('.storyboard-pick')];
+    const heroes = [...row('🦸').querySelectorAll('.storyboard-pick')].slice(0, 2);
     expect(heroes.map((one) => one.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
 
     heroes[0].click();
-    const after = [...row('🦸').querySelectorAll('.storyboard-pick')];
+    const after = [...row('🦸').querySelectorAll('.storyboard-pick')].slice(0, 2);
     expect(after.map((one) => one.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
     // The rebuilt row keeps the child's place on the keyboard.
     expect(document.activeElement).toBe(after[0]);
@@ -130,7 +136,7 @@ describe('the 4-page adventure: a picture and a tick on every pick (R9)', () => 
     expect(after[1].querySelector('.storyboard-pick-tick')).toBeTruthy();
 
     after[1].click();
-    expect([...row('🦸').querySelectorAll('.storyboard-pick')]
+    expect([...row('🦸').querySelectorAll('.storyboard-pick')].slice(0, 2)
       .map((one) => one.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
   });
 

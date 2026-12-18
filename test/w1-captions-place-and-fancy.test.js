@@ -124,11 +124,11 @@ describe('A2: a new caption finds its panel by position, not only by panelId', (
     const second = addedCaption(page);
 
     expect(second.id).not.toBe(first.id);
-    // The second one is below the first, with air between them ...
-    expect(second.y).toBeGreaterThanOrEqual(first.y + first.h);
-    // ... so the two boxes share no pixel (before the fix they were placed on
-    // top of each other, to the unit).
+    // F5 F2: the second takes the next empty spot in the panel (top area
+    // first), so the two boxes share no pixel. Before the fix they were placed
+    // on top of each other, to the unit.
     expect(overlaps(first, second)).toBe(false);
+    expect(first.x === second.x && first.y === second.y).toBe(false);
     // And both stay in the panel they started in.
     expect(second.y + second.h).toBeLessThanOrEqual(frames[0].y + frames[0].h);
   });

@@ -167,7 +167,8 @@ describe('the one-letter key badge', () => {
     renderToolRail(nav, tools, { onPick: () => {} });
     const chatgpt = /** @type {HTMLElement} */ (nav.querySelector('[data-tool="ai-picture"]'));
     expect(chatgpt.querySelector('.tool-key')).toBe(null);
-    expect(chatgpt.title).toBe('');
+    // F4: the tooltip carries the tool's full name for the short-word tiles.
+    expect(chatgpt.title).toBe('Make with ChatGPT');
     expect(chatgpt.textContent).toBe('✨ Make with ChatGPT');
   });
 

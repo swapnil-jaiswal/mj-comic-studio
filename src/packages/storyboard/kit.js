@@ -19,6 +19,11 @@ import { readingOrder } from '../publish/panelOrder.js';
 import { PICTURE_STYLE, cleanLabel } from '../mychars/poses.js';
 import { shelfItems } from '../mychars/shelf.js';
 import {
+  starterCharacters, placedSize, figureScale, figureFloorGap, standingInFrame,
+  PANEL_FIT_H, PANEL_FIT_W,
+} from '../characters/parts.js';
+import { blockworldPresets } from '../characters/blockworld.js';
+import {
   FLOOR_GAP, SIDE_SHARE, backIndex, coverCrop, placeInFrame,
 } from '../../core/placeInPanel.js';
 import { assetInUse } from '../../core/assetEdits.js';
@@ -141,16 +146,51 @@ function firstPicturePose(comic, character) {
 }
 
 /**
- * The hero the kit will draw: the character and the pose picture the pages get.
- * Null when the character is not in this comic, or has no picture in it.
+ * The ready-made characters the kit always offers as heroes: the same ones the
+ * 🧍 Character drawer lists under "Ready-made" (the blocky starters and the
+ * block-world six). They are drawn figures, not picture characters, so each
+ * comes with its own character record; the kit copies none of them into a
+ * comic until one is picked and the pages are made.
+ * @returns {{ id: string, name: string, character: object }[]}
+ */
+export function readyMadeHeroes() {
+  const found = [];
+  for (const character of [...starterCharacters(), ...blockworldPresets()]) {
+    if (!character || typeof character.id !== 'string' || !character.id) continue;
+    if (character.style === PICTURE_STYLE) continue;
+    found.push({
+      id: character.id,
+      name: cleanLabel(character.name) || 'Hero',
+      character,
+    });
+  }
+  return found;
+}
+
+/**
+ * The hero the kit will draw: the character and, when it is a picture
+ * character, the pose picture the pages get. A drawn character (blocky,
+ * cartoon, modern, block-world) has no picture at all: its `picture` is null
+ * and its `style` says how the pages draw it. Null when the character is not
+ * in this comic, or is a picture character with no picture left in it.
  * @param {object} comic
  * @param {string} heroId
- * @returns {{ characterId: string, poseName: string, picture: { hash: string, width: number, height: number } } | null}
+ * @returns {{ characterId: string, poseName: string,
+ *             picture: { hash: string, width: number, height: number } | null,
+ *             style?: string } | null}
  */
 export function kitHeroOf(comic, heroId) {
   const characters = comic && Array.isArray(comic.characters) ? comic.characters : [];
   const character = characters.find((c) => c && typeof c.id === 'string' && c.id === heroId);
   if (!character) return null;
+  if (character.style !== PICTURE_STYLE) {
+    return {
+      characterId: character.id,
+      poseName: 'happy',
+      picture: null,
+      style: typeof character.style === 'string' && character.style ? character.style : 'blocky',
+    };
+  }
   const found = firstPicturePose(comic, character);
   if (!found) return null;
   const poseName = found.pose && typeof found.pose.name === 'string' ? found.pose.name : '';
@@ -303,24 +343,67 @@ function growBox(box, frame, wantHeight) {
 }
 
 /**
- * The hero standing in one panel, the same way a picture character lands
- * there: their first pose, at the character's share of the panel height.
- * `flipX` is the spec's own flag, so the caller can hand it straight to the
- * saved object; `height` grows the hero for the last panel of a 3-panel page.
- * @param {{ characterId: string, poseName: string, picture: { width: number, height: number } }} hero
+ * The box a drawn hero stands in: the Character tool's own size for its style
+ * (placedSize, scaled by figureScale so it stays inside the panel), with its
+ * feet on the panel's floor and centred across it.
+ * @param {{ style: string }} hero
  * @param {{ id: string | null, x: number, y: number, w: number, h: number }} frame
+ * @param {{ width: number, height: number }} page
+ * @returns {{ x: number, y: number, w: number, h: number, panelId: string | null }}
+ */
+function drawnBox(hero, frame, page) {
+  const style = hero.style || 'blocky';
+  const base = placedSize(style);
+  // figureScale is measured against a blocky kid's box (300 x 600); a taller
+  // style (block-world is 326 x 978) is capped by its own box too, so every
+  // drawn hero stands inside the panel it was painted in.
+  const scale = Math.min(
+    figureScale(frame),
+    (frame.h * PANEL_FIT_H) / base.h,
+    (frame.w * PANEL_FIT_W) / base.w,
+  );
+  const w = Math.max(1, Math.round(base.w * scale));
+  const h = Math.max(1, Math.round(base.h * scale));
+  const at = standingInFrame({ w, h }, frame, page, figureFloorGap(style));
+  return { x: at.x, y: at.y, w, h, panelId: frame && frame.id ? frame.id : null };
+}
+
+/**
+ * The hero standing in one panel, the same way the Character tool lands a
+ * character there: their first pose for a picture character, a happy face in
+ * the style's own box for a drawn one, at the character's share of the panel
+ * height. `flipX` is the spec's own flag, so the caller can hand it straight
+ * to the saved object; `height` grows the hero for the last panel of a 3-panel
+ * page.
+ * @param {{ characterId: string, poseName: string, picture: { width: number, height: number } | null, style?: string }} hero
+ * @param {{ id: string | null, x: number, y: number, w: number, h: number }} frame
+ * @param {{ width: number, height: number }} page
  * @param {{ flipX?: boolean, height?: number }} [look]
  * @returns {object}
  */
-function heroSpec(hero, frame, look = {}) {
-  const placed = placeInFrame('character', hero.picture.width, hero.picture.height, frame);
+function heroSpec(hero, frame, page, look = {}) {
   const look2 = look && typeof look === 'object' ? look : {};
   const want = Number(look2.height);
-  const box = Number.isFinite(want) && want > placed.h ? growBox(placed, frame, want) : placed;
+  let box;
+  let placed;
+  if (hero.picture) {
+    placed = placeInFrame('character', hero.picture.width, hero.picture.height, frame);
+    box = Number.isFinite(want) && want > placed.h ? growBox(placed, frame, want) : placed;
+  } else {
+    const base = drawnBox(hero, frame, page);
+    if (Number.isFinite(want) && want > base.h) {
+      const grown = growBox(base, frame, want);
+      const at = standingInFrame(grown, frame, page, figureFloorGap(hero.style || 'blocky'));
+      box = { ...grown, x: at.x, y: at.y, panelId: base.panelId };
+    } else {
+      box = base;
+    }
+    placed = box;
+  }
   return {
     type: 'character',
     characterId: hero.characterId,
-    expression: hero.poseName,
+    expression: hero.picture ? hero.poseName : 'happy',
     x: box.x,
     y: box.y,
     w: box.w,
@@ -368,10 +451,13 @@ export function kitArt(comic, pages, options = {}) {
       // The third panel of a 3-panel page gets a hero 1.15x the first one, and
       // the growth is measured on what the first hero really got, so the two
       // panels' own shapes can never make it smaller than the rule asks.
-      const first = placeInFrame('character', hero.picture.width, hero.picture.height, order[0]);
+      const first = hero.picture
+        ? placeInFrame('character', hero.picture.width, hero.picture.height, order[0])
+        : drawnBox(hero, order[0], comic.page || { width: 0, height: 0 });
       const taller = order.length >= 3 ? first.h * HERO_BIGGER : 0;
+      const page = comic.page || { width: 0, height: 0 };
       order.forEach((frame, at) => {
-        objects.push(heroSpec(hero, frame, {
+        objects.push(heroSpec(hero, frame, page, {
           flipX: at === 1,
           height: at === 2 ? taller : 0,
         }));

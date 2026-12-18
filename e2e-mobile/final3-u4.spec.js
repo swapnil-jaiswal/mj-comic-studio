@@ -98,7 +98,7 @@ test.describe('the "This thing" panel at 1366x768', () => {
     await placeSticker(page);
 
     expect(await barOrder(page)).toEqual([
-      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete',
+      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete sticker',
       '↔️ Flip', '↕️ Upside-down', '🔄 Turn', 'turn-pad', '➕ Bigger', '➖ Smaller',
       // C20: offered last, and only while something is really underneath; this
       // page's sticker lies on its panel's colour, which is not a thing to pick.
@@ -112,7 +112,7 @@ test.describe('the "This thing" panel at 1366x768', () => {
     await expect(page.locator('.objects-bar')).not.toContainText('Layers');
 
     // The three pairs really are two to a row: same top edge, side by side.
-    const pairs = [['📄 Copy', '🔒 Lock'], ['⬆️ Layer up', '⬇️ Layer down'], ['🧲 Snap', '🗑️ Delete']];
+    const pairs = [['📄 Copy', '🔒 Lock'], ['⬆️ Layer up', '⬇️ Layer down'], ['🧲 Snap', '🗑️ Delete sticker']];
     for (const [left, right] of pairs) {
       const a = await boxOf(page, left);
       const b = await boxOf(page, right);
@@ -231,7 +231,7 @@ test.describe('the "This thing" panel at 1366x768', () => {
     // What a caption is offered: the six everyday buttons, nothing else.
     expect(seen.labels).toBe(0);
     expect(seen.rows.flatMap((row) => row.buttons.map((b) => b.text))).toEqual([
-      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete',
+      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete caption',
     ]);
     // Three rows, two buttons each: that is what the panel was on main.
     expect(seen.rowCount).toBe(3);

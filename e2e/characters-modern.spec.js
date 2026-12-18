@@ -138,7 +138,7 @@ test('a new modern kid stands as tall as a blocky kid', async ({ page }) => {
   await page.waitForTimeout(300);
 
   // A blocky kid: the ready-made blocky JJ, not the sample's block-world one.
-  await addReadyMade(page, 'JJ');
+  await addReadyMade(page, 'Max');
   await page.waitForTimeout(500);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
@@ -181,7 +181,7 @@ test('a new modern kid stands as tall as a blocky kid', async ({ page }) => {
   await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo move');
   await page.waitForTimeout(300);
 
-  await addReadyMade(page, 'JJ');
+  await addReadyMade(page, 'Max');
   await page.waitForTimeout(400);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
@@ -197,7 +197,7 @@ test('old blocky and cartoon characters still draw', async ({ page }) => {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto('./');
   // The ready-made blocky JJ: the sample draws its own JJ in block-world style.
-  await addReadyMade(page, 'JJ');
+  await addReadyMade(page, 'Max');
   await expect(page.getByRole('button', { name: '😢 Sad' })).toBeVisible();
   expect(errors).toEqual([]);
 });

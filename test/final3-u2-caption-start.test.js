@@ -62,22 +62,25 @@ afterEach(() => {
 });
 
 describe('where a new caption starts', () => {
-  it('is centred in the page\'s first panel, 80% of its width, and inside it', () => {
+  it('starts in the page\'s first panel, at the normal story-caption size, in a box that hugs its words', () => {
     const comic = createComic('Test', 'tall');
     const page = createPage('story', '2');
     comic.pages.push(page);
-    const frames = effectivePanels(comic, page);
-    const first = frames[0];
+    const first = effectivePanels(comic, page)[0];
     const editor = editorOn(comic);
     editor.setCurrentPage(page.id);
 
     registry.get('caption').activate(editor);
 
     const made = addedCaption(page);
-    expect(made.w).toBe(Math.round(first.w * 0.8));
-    // Horizontally centred in the panel ...
-    expect(made.x + made.w / 2).toBeCloseTo(first.x + first.w / 2, 0);
-    // ... and wholly inside it, which the old corner start was not.
+    // F5 F2: Fit (no fixed fontSize), one line of "Meanwhile..." plus the
+    // 16-unit padding, the wrapping slack and the room a Torn box needs
+    // (measure is mocked to 10).
+    expect(made.fontSize).toBeNull();
+    expect(made.w).toBe(10 + 16 * 2 + 6 + 12 * 2);
+    expect(made.h).toBe(Math.ceil(70 * 1.16) + 16 * 2 + 12 * 2);
+    // Wholly inside the first panel ...
+    expect(made.panelId).toBe(first.id);
     expect(made.x).toBeGreaterThanOrEqual(first.x);
     expect(made.y).toBeGreaterThanOrEqual(first.y);
     expect(made.x + made.w).toBeLessThanOrEqual(first.x + first.w);
@@ -104,7 +107,7 @@ describe('where a new caption starts', () => {
     expect(made.y).toBeGreaterThan(0 + 110);
   });
 
-  it('starts in the selected thing\'s own panel, below the caption already there', () => {
+  it('starts in the selected thing\'s own panel, without covering the caption already there', () => {
     const comic = createComic('Test', 'tall');
     const page = createPage('story', '2');
     page.panels = [
@@ -125,8 +128,11 @@ describe('where a new caption starts', () => {
     expect(made.panelId).toBe('panel_b');
     expect(made.x).toBeGreaterThanOrEqual(40);
     expect(made.x + made.w).toBeLessThanOrEqual(40 + 1160);
-    // Below the caption that panel already holds, with a gap between them.
-    expect(made.y).toBeGreaterThanOrEqual(already.y + already.h);
+    // The two boxes share no pixel (F5 F2: it takes the next empty spot in the
+    // panel, top area first, instead of always going below the caption).
+    const sharesPixel = made.x < already.x + already.w && already.x < made.x + made.w
+      && made.y < already.y + already.h && already.y < made.y + made.h;
+    expect(sharesPixel).toBe(false);
     expect(made.y + made.h).toBeLessThanOrEqual(880 + 834);
   });
 });

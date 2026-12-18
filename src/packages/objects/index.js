@@ -45,6 +45,8 @@ import { effectivePanels } from '../panels/effective.js';
 import { currentDock } from '../../ui/dock.js';
 // U4: where each row of the "This thing" panel sits, and its full-width rows.
 import '../../ui/final3-U4.css';
+// F5: the Delete button names what it deletes, on one line in its tile.
+import '../../ui/f5-F5.css';
 
 /** Page units a copy is moved by when it is duplicated or pasted. */
 const OFFSET = 30;
@@ -73,6 +75,36 @@ const CHARACTER_TURN_TITLES = Object.freeze({
  * bubble is a word in its panel, and its dock stays exactly as it was.
  */
 const MOVABLE_TYPES = Object.freeze(['character', 'sticker', 'image', 'sfx']);
+
+/**
+ * F5: what the Delete button calls each kind of thing, in the app's own plain
+ * words (the names "Pick underneath" uses, with a sound word simply a sound).
+ */
+const DELETE_NAMES = Object.freeze({
+  bubble: 'bubble',
+  caption: 'caption',
+  character: 'character',
+  drawing: 'drawing',
+  flipbook: 'cartoon',
+  image: 'picture',
+  sfx: 'sound',
+  sticker: 'sticker',
+});
+
+/**
+ * The words on the Delete button: what it will take away. One thing is named
+ * by its kind; a group is counted ("2 things").
+ * @param {object[]} chosen
+ * @returns {string}
+ */
+function deleteWords(chosen) {
+  if (chosen.length === 1) {
+    const name = DELETE_NAMES[chosen[0].type];
+    if (name) return `🗑️ Delete ${name}`;
+  }
+  const shown = chosen.length || 1;
+  return `🗑️ Delete ${shown} thing${shown === 1 ? '' : 's'}`;
+}
 
 /**
  * Objects kept by Ctrl+C, as plain copies. A module variable, so a copy
@@ -604,7 +636,8 @@ export function setup(editor) {
   addButton('⬆️ Layer up', () => stepOrder(1), '⬆️ Forward: one layer up');
   addButton('⬇️ Layer down', () => stepOrder(-1), '⬇️ Backward: one layer down');
   snapButton = addButton('🧲 Snap', snapSelection);
-  addButton('🗑️ Delete', deleteSelection);
+  const deleteButton = addButton('🗑️ Delete', deleteSelection);
+  deleteButton.dataset.f5 = 'delete';
   // The rest is offered to a sticker or a character only (refresh() puts each
   // one away for words), two to a row after the six above.
   const flipButton = addButton('↔️ Flip', flipSelection, '↔️ Flip sideways');
@@ -888,6 +921,7 @@ export function setup(editor) {
       lockButton.setAttribute('aria-pressed', String(allLocked));
       lockButton.title = allLocked ? 'Let this move again' : 'Keep this where it is';
     }
+    deleteButton.textContent = deleteWords(chosen);
     const page = editor.currentPage;
     if (snapButton) snapButton.hidden = !(page.panels && page.panels.length > 0);
     // Words are never mirrored, so captions and sound effects cannot flip.

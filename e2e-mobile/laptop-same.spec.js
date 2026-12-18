@@ -184,8 +184,8 @@ async function expectServerServesMain(request) {
  * separately.
  * @param {import('@playwright/test').Page} page
  */
-function actionsRow(page) {
-  return page.locator('.topbar-actions button').evaluateAll((buttons) => buttons.map((button) => {
+async function actionsRow(page) {
+  const row = await page.locator('.topbar-actions button').evaluateAll((buttons) => buttons.map((button) => {
     const style = getComputedStyle(button);
     const box = button.getBoundingClientRect();
     return {
@@ -207,6 +207,10 @@ function actionsRow(page) {
       disabled: Boolean(button.disabled),
     };
   }));
+  // The approved change (see CHANGED_SINCE): Edit words now stays in the row,
+  // greyed, where main hides it. Every other button is compared as before.
+  if (!approvedChangeIsNew()) return row;
+  return row.map((button) => (button.id === 'edit-words' ? { ...button, visible: null, inView: null, disabled: null } : button));
 }
 
 /**
@@ -274,9 +278,37 @@ async function openApp(page, url, errors) {
  */
 const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
 
+/**
+ * Four approved differences, for one PR only. On 18 Dec the owner agreed to
+ * the five changes from the last final check: the tool list (one-line names,
+ * clearer key letters), the sample note (a "Make my own comic" button), the
+ * delete buttons (they say what they delete: the page strip and the chosen
+ * thing's Delete button) and the top bar (Edit words keeps its place, greyed).
+ * Left out of both pictures: everything inside the tool list and the page
+ * strip (their thumbnails and buttons included, as in PR 64's exception), the
+ * buttons of the chosen thing's panel (main's Delete has no mark of its own
+ * to pick it by), and the whole sample note. The list's and the
+ * strip's own background and every other pixel are still compared. The top
+ * bar's buttons are still compared below; for Edit words only whether it shows
+ * (greyed) and whether it can be pressed are left out.
+ *
+ * It holds only against this one commit of main, the one the PR was cut from.
+ * Any later main -- the merge of this PR included -- compares everything again,
+ * and no word or class in the app can switch it back on. Take it out in the
+ * next PR.
+ */
+const CHANGED_SINCE = '43cd7a95969638c64ec66f3b65be0640783babcc';
+const CHANGED_PARTS = ['#tools *', '#pages *', '.objects-bar > .objects-button', '[data-shell-note]'];
+
+/** Is main still the commit the approved change was made from? */
+function approvedChangeIsNew() {
+  return gitRef(['rev-parse', 'HEAD'], MAIN_DIR) === CHANGED_SINCE;
+}
+
 /** One picture of the window, with the buttons in the top bar left out. */
 async function picture(page) {
-  await page.addStyleTag({ content: '.topbar-actions { visibility: hidden !important; }' });
+  const hidden = ['.topbar-actions', ...(approvedChangeIsNew() ? CHANGED_PARTS : [])];
+  await page.addStyleTag({ content: `${hidden.join(', ')} { visibility: hidden !important; }` });
   // The click that opened this state rests where its tool was, and a tool may
   // have moved a row: park the mouse, so neither side shows a hover.
   await page.mouse.move(0, 0);

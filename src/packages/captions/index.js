@@ -15,14 +15,14 @@
 import { renderers, pageLayers } from '../../core/renderers.js';
 import { registry } from '../../core/registry.js';
 import { addObject, updateObject, updatePage } from '../../core/edits.js';
-import { createObject, LIMITS } from '../../format/comic.js';
+import { createObject, LIMITS, PAGE_SIZES } from '../../format/comic.js';
 import { fitText, canvasMeasure, needsLetterWrap } from '../../core/textFit.js';
 import { fontFamily as fontFamilyOf, registerFont } from '../../core/fonts.js';
 import {
   textOptions, lookPatch, boxPath, SIZE_STEPS, FONT_CHOICES, registerLookFonts,
 } from '../../core/textLook.js';
 import {
-  CAPTION_LINE_HEIGHT, captionTextBox, captionFontSize, sfxFontSize, sfxTextBox, sfxTextRule,
+  CAPTION_LINE_HEIGHT, CAPTION_PAD, captionTextBox, captionFontSize, sfxFontSize, sfxTextBox, sfxTextRule,
 } from './words.js';
 import { CAPTION_PRESETS, applyPreset } from './presets.js';
 import { SOUND_WORDS, artPath, gradientFor } from './sfxArt.js';
@@ -33,6 +33,10 @@ import {
 } from './noBox.js';
 import { chooseInk } from './contrast.js';
 import { effectivePanels, frameOf } from '../panels/effective.js';
+// The turned box of an object (bubble tail included), shared with the page-shape
+// conversion: a new caption keeps clear of what is really painted, not only of
+// the upright box a turned word is saved with.
+import { rotatedBounds } from '../shapes/bounds.js';
 import { readingOrder } from '../publish/panelOrder.js';
 import { nextPanel, panelForPaste } from '../images/paste.js';
 import { buildFancyParts, fancyFontReady } from './fancy/render.js';
@@ -52,15 +56,24 @@ const STORY_FONT = 'core/comic-body';
 /** Box line of a caption that has never been given a `borderWidth`. */
 const CAPTION_STROKE = 5;
 /**
- * A new caption's height: never shorter than the first one, never taller than
- * the second, and never more than a quarter of its panel (A2).
+ * The words a new caption starts with.
  */
-const CAPTION_START_MIN_H = 130;
-const CAPTION_START_MAX_H = 240;
-/** The air a new caption keeps between itself and the caption above it (A2). */
+const CAPTION_START_TEXT = 'Meanwhile...';
+/**
+ * A new caption's letter size in page units on a Tall page (1240 x 1754):
+ * about 22 px in the 1366 x 768 laptop window, the size of the text of a
+ * normal story caption. A Wide or Square page is shorter, so the size follows
+ * the page's height (a phone or laptop fits a page by its height), and it
+ * never drops below CAPTION_START_FONT_MIN, which is still readable in print.
+ */
+const CAPTION_START_FONT = 70;
+const CAPTION_START_FONT_MIN = 28;
+/** Extra units added to the measured line so Fabric never wraps it. */
+const CAPTION_START_SLACK = 6;
+/** The air a new caption keeps between itself and other things, in page units. */
 const CAPTION_START_GAP = 16;
-/** The shortest caption a child could still read: one line and its padding. */
-const CAPTION_START_READABLE_H = 44;
+/** Object types that draw words: a new caption never covers them. */
+const WORD_TYPES = Object.freeze(['caption', 'bubble', 'sfx']);
 /** Extra room a torn paper keeps between its jagged edge and the words. */
 const TORN_TEXT_INSET = 12;
 /** The five fonts of the style popover, known to drawing, measuring and export. */
@@ -447,35 +460,45 @@ registry.register({
   order: 20,
   oneShot: true,
   activate(editor) {
-    // A new caption starts where the child is looking: centred in the panel of
-    // the selected thing (else the page's first panel), below any caption that
-    // panel already holds, at a size the words can be read at. The old start -
-    // 500 x 130 at 60, 60 - landed on the page's top-left corner, where the
-    // title bar and an existing title already are, and read as a small box
-    // hidden behind them (Fable 3, Astra 3).
-    const frames = snapFrames(editor);
+    // A new caption starts where the child is looking: inside the panel the
+    // blue line names (startFrame: the selected thing's panel, else the panel
+    // the next paste goes into, else the first panel in reading order). Its
+    // words are the size of a normal story caption on this page shape, and its
+    // box hugs that one line of words plus the caption's own padding. It goes
+    // at the emptiest spot of the whole panel, top area first: never over
+    // other words, and over characters and pictures only when the panel has
+    // no clear spot at all (final-check F2).
     const frame = startFrame(editor);
-    // A panel keeps SNAP_MARGIN of its own edge free, so a short one gets a
-    // short caption instead of one that starts above it (A2).
+    const objects = editor.currentPage.objects || [];
+    // A panel keeps SNAP_MARGIN of its own edge free (A2).
     const margin = Math.max(0, Math.min(SNAP_MARGIN, frame.w / 4, frame.h / 4));
-    const room = Math.max(1, frame.h - margin * 2);
-    const w = Math.max(1, Math.round(frame.w * 0.8));
-    const h = Math.min(room, Math.max(CAPTION_START_MIN_H,
-      Math.min(CAPTION_START_MAX_H, Math.round(frame.h * 0.25))));
-    // Below every caption the panel already holds, so two new captions in a row
-    // never land on top of each other - whether those captions carry the
-    // panel's id or only sit in it (A2: a fresh page's panels have no id).
-    const place = startPlace(frame, h, captionsIn(editor, frames, frame), margin);
-    const centred = frame.x + (frame.w - w) / 2;
-    // A full panel: the new caption still belongs in it, so it lies over the
-    // others, moved along until a part of each can be seen and tapped.
-    const spot = place.full
-      ? looseSpot(frame, w, place.h, editor.currentPage.objects || [], margin)
-      : { x: Math.round(Math.max(frame.x + margin, Math.min(centred, frame.x + frame.w - margin - w))), y: place.y };
+    // The size the box is measured for: left unset on the caption (fontSize
+    // null = Fit), so more words typed later shrink to fit inside this box
+    // instead of spilling past the paper. The box is measured so Fit draws the
+    // first line at about this size.
+    let size = startFontSize(editor.comic.page);
+    let box = startBox(size);
+    // A panel smaller than the caption: keep the whole box inside the panel.
+    // Only the letters give way, so the box still holds its line.
+    const roomW = Math.max(1, frame.w - margin * 2);
+    const roomH = Math.max(1, frame.h - margin * 2);
+    if (box.h > roomH) {
+      const lineRoom = Math.max(0, roomH - CAPTION_PAD * 2);
+      size = Math.max(LIMITS.minFontSize, Math.floor(lineRoom / CAPTION_LINE_HEIGHT));
+      box = startBox(size);
+    }
+    const w = Math.min(box.w, roomW);
+    const h = Math.min(box.h, roomH);
+    // Clear of words with air round them first; then touching words but never
+    // over them (still keeping off characters where it can); only then the
+    // middle of a panel that has no word-free room at all.
+    const spot = emptiestSpot(frame, w, h, objects, margin, CAPTION_START_GAP)
+      || emptiestSpot(frame, w, h, objects, margin, 0)
+      || middleSpot(frame, w, h, objects, margin);
     addAndSelect(editor, createObject('caption', {
-      text: 'Meanwhile...',
+      text: CAPTION_START_TEXT,
       w,
-      h: place.h,
+      h,
       x: spot.x,
       y: spot.y,
       panelId: frame.id,
@@ -834,110 +857,233 @@ function oneSelected(editor) {
 }
 
 /**
- * Where a frame sits in the list of frames: by its saved id when it has one,
- * else by its own box (a frame from effectivePanels with no id is one of these
- * boxes). -1 for a frame that is not in the list at all.
- * @param {{ id: string | null, x: number, y: number, w: number, h: number }[]} frames
- * @param {{ id?: string | null, x: number, y: number, w: number, h: number }} frame
+ * The letter size a new caption starts with on this page shape: the normal
+ * story-caption size on a Tall page, scaled by the page's height, and never
+ * below the print-readable floor.
+ * @param {{ width: number, height: number } | undefined | null} pageSize
+ * @returns {number} page units
+ */
+function startFontSize(pageSize) {
+  const height = Number(pageSize && pageSize.height) || PAGE_SIZES.tall.height;
+  const scaled = Math.round(CAPTION_START_FONT * (height / PAGE_SIZES.tall.height));
+  return Math.max(CAPTION_START_FONT_MIN, scaled);
+}
+
+/**
+ * The box a new caption starts with: one line of its words plus the caption's
+ * own padding on every side, measured in the font the caption is drawn with.
+ *
+ * The box leaves room for torn paper's own inner margin (TORN_TEXT_INSET on
+ * each side) as well, so a caption whose box shape is changed to Torn still
+ * holds "Meanwhile..." at about this size on one line: Fit shrinks the words
+ * a little rather than breaking the word into letters.
+ * @param {number} fontSize page units
+ * @returns {{ w: number, h: number }}
+ */
+function startBox(fontSize) {
+  const measure = canvasMeasure(fontFamilyOf(STORY_FONT));
+  const lineWidth = measure(CAPTION_START_TEXT, fontSize);
+  const torn = TORN_TEXT_INSET * 2;
+  const w = Math.ceil(lineWidth) + CAPTION_PAD * 2 + CAPTION_START_SLACK + torn;
+  const h = Math.ceil(fontSize * CAPTION_LINE_HEIGHT) + CAPTION_PAD * 2 + torn;
+  return { w, h };
+}
+
+/**
+ * A readable rectangle for an object, or null for one with no box: the turned
+ * bounds of what it paints (rotatedBounds, shared with the page-shape
+ * conversion: rotation about the top-left corner and, for a bubble, its tail).
+ */
+function rectOf(object) {
+  const x = Number(object.x);
+  const y = Number(object.y);
+  const w = Number(object.w);
+  const h = Number(object.h);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
+  if (w <= 0 || h <= 0) return null;
+  return rotatedBounds(object);
+}
+
+/**
+ * The area two rectangles share (0 when they do not touch).
+ * @param {{ x: number, y: number, w: number, h: number }} a
+ * @param {{ x: number, y: number, w: number, h: number }} b
  * @returns {number}
  */
-function frameSlot(frames, frame) {
-  if (frame && typeof frame.id === 'string' && frame.id) {
-    const byId = frames.findIndex((f) => f.id === frame.id);
-    if (byId >= 0) return byId;
-  }
-  return frames.findIndex((f) => f.x === frame.x && f.y === frame.y && f.w === frame.w && f.h === frame.h);
+function overlapArea(a, b) {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/** A number kept between lo and hi. */
+function clamp(value, lo, hi) {
+  return Math.max(lo, Math.min(hi, value));
 }
 
 /**
- * The captions of the page that sit in one frame.
+ * The emptiest spot for a new caption in its panel: inside the panel's margins,
+ * over no words at all (captions, bubbles, sounds), and over as little of the
+ * characters and pictures as possible. The turn is the top area first: when two
+ * spots are equally empty, the higher one wins (then the lefter one).
  *
- * Membership is the frame's position, not its id: a caption that carries the
- * panel's id and one that only sits in the panel are both there, which is what
- * makes two new captions in a row stack instead of landing on top of each other
- * (A2).
- * @param {import('../../core/editor.js').Editor} editor
- * @param {{ id: string | null, x: number, y: number, w: number, h: number }[]} frames
- * @param {{ id?: string | null, x: number, y: number, w: number, h: number }} frame
- * @returns {object[]}
- */
-function captionsIn(editor, frames, frame) {
-  const at = frameSlot(frames, frame);
-  // A page with no panels at all: the frame is the page inside its margin.
-  const look = at >= 0 ? frames : [frame];
-  const slot = at >= 0 ? at : 0;
-  return (editor.currentPage.objects || []).filter((o) => {
-    if (!o || o.type !== 'caption') return false;
-    if (frame.id && o.panelId === frame.id) return true;
-    return frameOf(o, look) === slot;
-  });
-}
-
-/**
- * Where a new caption starts inside its frame: the frame's middle when the
- * frame holds no caption yet, else below the lowest one, in the tallest free
- * band of the frame when the room below has run out. A caption is made shorter
- * to fit a band that is shorter than it, so it neither starts above its panel
- * nor on top of another caption (A2).
+ * The whole panel is searched, not a fixed grid: the only spots that can change
+ * how much a box covers are the panel's own edges and each thing's edges moved
+ * just past the box (and the gap). Every spot in the panel lies in one of those
+ * bands, so this finds the true emptiest spot with very few checks.
+ *
+ * Every thing is its real turned box (rectOf). A word (caption, bubble, sound)
+ * is looked at with CAPTION_START_GAP of air added on every side, so the new
+ * caption never covers a word and never touches it either.
  * @param {{ x: number, y: number, w: number, h: number }} frame
- * @param {number} height the height the caption would like
- * @param {object[]} others the captions already in the frame
- * @param {number} margin the air kept between a caption and the frame's edge
- * @returns {{ y: number, h: number, full?: boolean }} `full` when no free band is left
- */
-function startPlace(frame, height, others, margin) {
-  const top = frame.y + margin;
-  const bottom = frame.y + frame.h - margin;
-  if (others.length === 0) {
-    return { y: Math.round(frame.y + (frame.h - height) / 2), h: height };
-  }
-  const boxes = others
-    .map((o) => ({ top: Number(o.y) || 0, bottom: (Number(o.y) || 0) + (Number(o.h) || 0) }))
-    .sort((a, b) => a.top - b.top);
-  const lowest = boxes.reduce((low, box) => Math.max(low, box.bottom), top);
-  if (lowest + CAPTION_START_GAP + height <= bottom) {
-    return { y: Math.round(lowest + CAPTION_START_GAP), h: height };
-  }
-  // No room under the last caption: the tallest band of the panel that no
-  // caption covers, and a caption short enough to sit in it.
-  let y = top;
-  let best = { y: top, h: 0 };
-  for (const box of boxes) {
-    if (box.top - y > best.h) best = { y, h: box.top - y };
-    y = Math.max(y, box.bottom + CAPTION_START_GAP);
-  }
-  if (bottom - y > best.h) best = { y, h: bottom - y };
-  const fits = Math.floor(best.h);
-  // A sliver of a caption is no caption: when the panel has no room a child
-  // could read in, it is full, and looseSpot() finds a place over the others.
-  if (fits < CAPTION_START_READABLE_H) return { y: Math.round(top), h: height, full: true };
-  return { y: Math.round(best.y), h: Math.max(1, Math.min(height, fits)) };
-}
-
-/**
- * A place inside a full panel where a new caption is not exactly on another:
- * the first spot, going down and then sideways in small steps, that has no
- * caption starting within one step of it. Always inside the panel.
- * @param {{ x: number, y: number, w: number, h: number }} frame
- * @param {number} w
- * @param {number} h
+ * @param {number} w @param {number} h the caption's box
  * @param {object[]} objects everything on the page
+ * @param {number} margin the air kept between the caption and the panel's edge
+ * @param {number} gap the air kept round every word (CAPTION_START_GAP, or 0
+ *   for a second try that may touch words but still never covers one)
+ * @returns {{ x: number, y: number } | null} null when no spot is clear of words
+ */
+function emptiestSpot(frame, w, h, objects, margin, gap = CAPTION_START_GAP) {
+  const left = Math.ceil(frame.x + margin);
+  const top = Math.ceil(frame.y + margin);
+  const right = Math.floor(frame.x + frame.w - margin - w);
+  const bottom = Math.floor(frame.y + frame.h - margin - h);
+  if (right < left || bottom < top) return null;
+  /** @type {{ rect: { x: number, y: number, w: number, h: number }, box: { x: number, y: number, w: number, h: number }, words: boolean }[]} */
+  const inside = [];
+  for (const object of objects || []) {
+    if (!object || typeof object !== 'object') continue;
+    const rect = rectOf(object);
+    if (!rect) continue;
+    const words = WORD_TYPES.includes(object.type);
+    const box = words
+      ? {
+        x: rect.x - gap,
+        y: rect.y - gap,
+        w: rect.w + gap * 2,
+        h: rect.h + gap * 2,
+      }
+      : rect;
+    if (overlapArea(box, frame) === 0) continue;
+    inside.push({ rect, box, words });
+  }
+  const xs = new Set([left, right]);
+  const ys = new Set([top, bottom]);
+  for (const o of inside) {
+    // The spot just outside the thing's own box (words: its box with the air
+    // already in it, so the box lands on the air's edge, never flush).
+    xs.add(clamp(Math.round(o.box.x - w), left, right));
+    xs.add(clamp(Math.round(o.box.x + o.box.w), left, right));
+    ys.add(clamp(Math.round(o.box.y - h), top, bottom));
+    ys.add(clamp(Math.round(o.box.y + o.box.h), top, bottom));
+    if (!o.words) {
+      // Flush against a picture or character is fine; only words keep air.
+      xs.add(clamp(Math.round(o.rect.x - w), left, right));
+      xs.add(clamp(Math.round(o.rect.x + o.rect.w), left, right));
+      ys.add(clamp(Math.round(o.rect.y - h), top, bottom));
+      ys.add(clamp(Math.round(o.rect.y + o.rect.h), top, bottom));
+    }
+  }
+  let best = null;
+  for (const y of ys) {
+    for (const x of xs) {
+      const box = { x, y, w, h };
+      let words = 0;
+      let rest = 0;
+      for (const o of inside) {
+        const area = overlapArea(box, o.box);
+        if (area === 0) continue;
+        if (o.words) {
+          words = area;
+          break;
+        }
+        rest += area;
+      }
+      if (words > 0) continue;
+      if (!best || rest < best.rest
+        || (rest === best.rest && (y < best.y || (y === best.y && x < best.x)))) {
+        best = { x, y, rest };
+      }
+    }
+  }
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+/**
+ * The middle of the panel, where a caption goes only when the panel has no
+ * spot clear of words. It starts at the exact middle; when that box would
+ * overlap a caption (or other word) already placed in the panel, it steps
+ * outward, closest first, until it finds a spot inside the panel whose whole
+ * rectangle shares no pixel with the other words.
+ *
+ * A word that covers half the panel or more is the wall of words that made
+ * the panel full: nothing can keep clear of it, so it is set aside and the
+ * other words are kept clear of instead. When even that leaves no clear spot,
+ * the spot covering least of them wins, so two captions put in a full panel
+ * never sit squarely on each other.
+ * @param {{ x: number, y: number, w: number, h: number }} frame
+ * @param {number} w @param {number} h
+ * @param {object[]} objects
  * @param {number} margin
  * @returns {{ x: number, y: number }}
  */
-function looseSpot(frame, w, h, objects, margin) {
-  const step = 30;
+function middleSpot(frame, w, h, objects, margin) {
   const left = Math.round(frame.x + margin);
   const top = Math.round(frame.y + margin);
-  const right = Math.max(left, frame.x + frame.w - margin - w);
-  const bottom = Math.max(top, frame.y + frame.h - margin - h);
-  const captions = objects.filter((o) => o && o.type === 'caption');
-  for (let x = left; x <= right; x += step) {
-    for (let y = top; y <= bottom; y += step) {
-      if (!captions.some((o) => Math.abs(o.x - x) < step && Math.abs(o.y - y) < step)) return { x, y };
+  const right = Math.max(left, Math.round(frame.x + frame.w - margin - w));
+  const bottom = Math.max(top, Math.round(frame.y + frame.h - margin - h));
+  const cx = clamp(Math.round(frame.x + (frame.w - w) / 2), left, right);
+  const cy = clamp(Math.round(frame.y + (frame.h - h) / 2), top, bottom);
+  const list = (objects || []).filter((o) => o && typeof o === 'object');
+  const frameArea = Math.max(1, frame.w * frame.h);
+  // A word covering half the panel or more is the wall that left no room
+  // (a panel reaches this point only when no spot is free of words at all).
+  const walls = (o) => {
+    const rect = rectOf(o);
+    return !rect || overlapArea(rect, frame) >= frameArea * 0.5;
+  };
+  const keep = list.filter((o) => WORD_TYPES.includes(o.type) && !walls(o))
+    .map(rectOf).filter(Boolean);
+  const step = 10;
+  const rings = Math.max(1, Math.ceil(Math.max(right - left, bottom - top) / step));
+  /** Every spot in the panel, the middle first, then ring by ring outward
+   *  (only each ring's edge, so a big panel stays quick). */
+  function* spots() {
+    yield { x: cx, y: cy };
+    for (let ring = 1; ring <= rings; ring += 1) {
+      for (let d = -ring; d <= ring; d += 1) {
+        const edge = [[d, -ring], [d, ring]];
+        if (Math.abs(d) !== ring) edge.push([-ring, d], [ring, d]);
+        for (const [dx, dy] of edge) {
+          const x = cx + dx * step;
+          const y = cy + dy * step;
+          if (x >= left && x <= right && y >= top && y <= bottom) yield { x, y };
+        }
+      }
     }
   }
-  return { x: left, y: top };
+  /** How much of the kept words (with `gap` of air) a box at a spot covers. */
+  const covered = (spot, gap) => {
+    const box = { x: spot.x, y: spot.y, w, h };
+    let sum = 0;
+    for (const r of keep) sum += overlapArea(box, { x: r.x - gap, y: r.y - gap, w: r.w + gap * 2, h: r.h + gap * 2 });
+    return sum;
+  };
+  for (const gap of [CAPTION_START_GAP, 0]) {
+    for (const spot of spots()) if (covered(spot, gap) === 0) return spot;
+  }
+  // No spot is clear of the other words: the one that covers least of them,
+  // so a second caption in a full panel never sits squarely on the first.
+  let best = { x: cx, y: cy };
+  let least = Infinity;
+  for (const spot of spots()) {
+    const area = covered(spot, 0);
+    if (area < least) {
+      least = area;
+      best = spot;
+    }
+  }
+  return best;
 }
 
 /** Is the page on screen the comic's first page (the only one with a cover)? */

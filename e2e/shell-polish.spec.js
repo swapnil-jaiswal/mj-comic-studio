@@ -284,7 +284,7 @@ test('a chosen expression button looks chosen, and a package keeps its own press
   await page.goto('./');
   await expect(page.locator('#stage canvas.lower-canvas')).toBeVisible();
   // A character with expressions on the page: the ready-made blocky JJ.
-  await addReadyMade(page, 'JJ');
+  await addReadyMade(page, 'Max');
 
   const sad = page.getByRole('button', { name: '😢 Sad' });
   await expect(sad).toBeVisible();

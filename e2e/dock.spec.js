@@ -368,7 +368,7 @@ test('a Tall page: the characters picker and expression bar sit inside the dock'
 
   // Adding one selects it: the expression bar takes a section of its own.
   // The ready-made blocky JJ — the sample's own JJ is a block-world figure.
-  await readyMadePick(picker, 'JJ').click();
+  await readyMadePick(picker, 'Max').click();
   await expect(picker).toBeHidden();
   const bar = page.locator('.characters-pop[aria-label="Expression"]');
   await expect(bar).toBeVisible();
