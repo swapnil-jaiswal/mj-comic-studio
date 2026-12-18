@@ -7,16 +7,12 @@
    name ("🗑️ Delete character") fits one line inside that at the 14 px size the
    app already uses for small print (src/ui/mobile-packages.css), with a snug
    side padding. The button keeps its 44 px height (a finger target). */
-.dock-panel.objects-bar > .objects-button[data-f5='delete'] {
-  padding: 0 2px;
-  font: 14px/1 system-ui, sans-serif;
-}
-
 /* On the laptop panel the words stay on one line, never spilling out. A phone
-   drawer is narrower than the two-column tile, so there a long name may wrap
-   inside its button instead of running past the edge. */
+   keeps its Delete button exactly as it was (its words may wrap inside it). */
 @media (min-width: 700.02px) and (min-height: 500.02px) {
   .dock-panel.objects-bar > .objects-button[data-f5='delete'] {
+    padding: 0 2px;
+    font: 14px/1 system-ui, sans-serif;
     white-space: nowrap;
     overflow-wrap: normal;
   }

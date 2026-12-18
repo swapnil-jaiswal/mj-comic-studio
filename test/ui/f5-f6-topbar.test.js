@@ -99,6 +99,18 @@ describe('F6: the laptop top bar keeps its room', () => {
     expect(markup.button.disabled).toBe(true);
   });
 
+  it('keeps the old hidden/show way in a wide but short window (a phone to the app)', () => {
+    // A real reading of the query, at 1366 x 390: wide enough, too short.
+    window.matchMedia = (query) => {
+      const need = (re) => Number((query.match(re) || [0, 0])[1]);
+      return { matches: 1366 >= need(/min-width:\s*([\d.]+)px/) && 390 >= need(/min-height:\s*([\d.]+)px/) };
+    };
+    markup = makeMarkup();
+    setupEditWords(fakeEditor([]), markup.button, markup.dialog);
+    expect(markup.button.hidden).toBe(true);
+    expect(markup.button.disabled).toBe(false);
+  });
+
   it('does not open the words dialog while nothing with words is chosen', () => {
     narrow = { current: false };
     lendMatchMedia(narrow);

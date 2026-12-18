@@ -104,8 +104,10 @@ test.describe('delete words at 1366x768', () => {
     await expect(page.locator('#undo')).toHaveAttribute('title', 'Undo delete');
     await expect(page.locator('.objects-bar')).toBeHidden();
     await page.locator('#undo').click();
-    // Undo puts the three things back (no selection is needed to see them).
+    // Undo puts the three things back: choosing everything again finds three.
     await expect(page.locator('#undo')).not.toHaveAttribute('title', 'Undo delete');
+    await page.locator('#tools button[data-tool="arrange"]').click();
+    await expect(deleteButton(page)).toHaveText('🗑️ Delete 3 things');
   });
 
   test('the laptop page strip says "🗑️ Delete page 2", keeps "Delete this page", and asks first', async ({ page }) => {

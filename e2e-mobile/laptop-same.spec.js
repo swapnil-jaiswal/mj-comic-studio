@@ -209,7 +209,8 @@ async function actionsRow(page) {
   }));
   // The approved change (see CHANGED_SINCE): Edit words now stays in the row,
   // greyed, where main hides it. Every other button is compared as before.
-  return approvedChangeIsNew() ? row.filter((button) => button.id !== 'edit-words') : row;
+  if (!approvedChangeIsNew()) return row;
+  return row.map((button) => (button.id === 'edit-words' ? { ...button, visible: null, inView: null, disabled: null } : button));
 }
 
 /**
@@ -282,24 +283,25 @@ const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
  * the five changes from the last final check: the tool list (one-line names,
  * clearer key letters), the sample note (a "Make my own comic" button), the
  * delete buttons (they say what they delete: the page strip and the chosen
- * thing's panel) and the top bar (Edit words keeps its place, greyed). What is
- * INSIDE the list, the strip and the chosen thing's panel, and the whole
- * sample note, are left out of both pictures; their boxes and every other
- * pixel are still compared, and the top bar's buttons are still compared
- * below, except whether Edit words shows greyed.
+ * thing's Delete button) and the top bar (Edit words keeps its place, greyed).
+ * Left out of both pictures: everything inside the tool list and the page
+ * strip (their thumbnails and buttons included, as in PR 64's exception), the
+ * chosen thing's Delete button, and the whole sample note. The list's and the
+ * strip's own background and every other pixel are still compared. The top
+ * bar's buttons are still compared below; for Edit words only whether it shows
+ * (greyed) and whether it can be pressed are left out.
  *
  * It holds only against this one commit of main, the one the PR was cut from.
  * Any later main -- the merge of this PR included -- compares everything again,
  * and no word or class in the app can switch it back on. Take it out in the
  * next PR.
  */
-const CHANGED_SINCE = '43cd7a9';
-const CHANGED_PARTS = ['#tools *', '#pages *', '.objects-bar *', '[data-shell-note]'];
+const CHANGED_SINCE = '43cd7a95969638c64ec66f3b65be0640783babcc';
+const CHANGED_PARTS = ['#tools *', '#pages *', '.objects-bar > [data-f5="delete"]', '[data-shell-note]'];
 
 /** Is main still the commit the approved change was made from? */
 function approvedChangeIsNew() {
-  const head = gitRef(['rev-parse', 'HEAD'], MAIN_DIR);
-  return Boolean(head) && head.startsWith(CHANGED_SINCE);
+  return gitRef(['rev-parse', 'HEAD'], MAIN_DIR) === CHANGED_SINCE;
 }
 
 /** One picture of the window, with the buttons in the top bar left out. */

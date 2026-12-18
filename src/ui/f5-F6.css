@@ -5,8 +5,8 @@
    or the save state turning "Saving…" into "Saved ✓" pushes no button.
    Only the laptop's own top bar has that room (the same 1200 px line app.css
    uses for its tight buttons): a phone has its own top bar in
-   ui/mobile-shell.css, and a narrower or touch-screen window keeps the old
+   ui/mobile-shell.css, and a narrower or short window keeps the old
    hidden/shown button, so nothing there gets a taller bar. */
-@media (min-width: 1200px) {
+@media (min-width: 1200px) and (min-height: 500.02px) {
   .topbar .saved { flex: none; width: 5em; white-space: nowrap; }
 }

@@ -15,12 +15,15 @@ import './f5-F6.css';
 /** Said on the disabled ✏️ Edit words button, so a child knows what to pick. */
 const NO_WORDS_TITLE = 'Choose a bubble or caption first';
 /** The laptop top bar's own width (app.css gives its buttons their tight look
- *  from this same line); below it there is no room to keep the button in view. */
-const LAPTOP_TOP_BAR = '(min-width: 1200px)';
+ *  from this same line); below it there is no room to keep the button in view.
+ *  A window 500 px tall or less is a phone to the app (ui/mobileShell.js
+ *  phoneKind), whatever its width: the phone bar mirrors only `hidden`, so it
+ *  keeps the old show-when-there-are-words way. */
+const LAPTOP_TOP_BAR = '(min-width: 1200px) and (min-height: 500.02px)';
 
 /**
- * Is the laptop's own top bar on screen? A phone has its own bar, and a
- * narrower or touch-screen window keeps the old show-when-there-are-words way.
+ * Is the laptop's own top bar on screen? A phone (narrow or short) has its own
+ * bar, and a narrower window keeps the old show-when-there-are-words way.
  * @returns {boolean}
  */
 function hasLaptopTopBar() {
