@@ -274,6 +274,33 @@ export function freeFrames(comic, page) {
 }
 
 /**
+ * The child-facing reason a copy could not be put on a page: its own words,
+ * for the bar's status line.
+ * @param {number} pageNumber
+ * @returns {string}
+ */
+function noEmptyPanelMessage(pageNumber) {
+  return `Page ${pageNumber} has no empty panel now. Nothing was added.`;
+}
+
+/**
+ * Whether the last-panel question on screen still asks "➡️ Go on to page N"
+ * as its first answer. The question is built from firstAnswerLabel, which can
+ * be one step behind the comic while it is open; the button the child actually
+ * pressed is the one on screen, so its words are what settle the answer.
+ * @param {number} pageNumber
+ * @returns {boolean}
+ */
+function questionOffersGoOn(pageNumber) {
+  if (typeof document === 'undefined') return false;
+  const label = goOnToPageLabel(pageNumber);
+  for (const button of document.querySelectorAll('.mychars-ask-answers button')) {
+    if (button.textContent === label) return true;
+  }
+  return false;
+}
+
+/**
  * The first free panel of a page, in reading order; null when there is none.
  * @param {object} comic
  * @param {object} page
@@ -305,7 +332,7 @@ export function copyToPageAfter(editor, objectId) {
   const next = pageAfter(comic, page);
   if (!next) throw new Error('There is no next page.');
   const frame = firstFreeFrame(comic, next.page);
-  if (!frame) throw new Error('The next page has no free panel.');
+  if (!frame) throw new Error(noEmptyPanelMessage(next.number));
   const copy = copyOf(object, carryBox(object, frames[from], frame));
   editor.stack.sealLast();
   editor.stack.transaction('next panel', () => {
@@ -327,6 +354,11 @@ export function copyToPageAfter(editor, objectId) {
  * hero one panel later, not for an empty page. A comic at its page limit adds
  * nothing at all: addPage refuses inside the transaction, every command already
  * run is rolled back, and the reason is thrown to the caller to say.
+ *
+ * A child who pressed "➡️ Go on to page N" while page N had filled up in the
+ * meantime is not silently given a brand new page instead: the press says so
+ * in child words and nothing is added. (When the chooser itself already says
+ * "➕ Add a page", the page is added as before.)
  * @param {import('../../core/editor.js').Editor} editor
  * @param {string} objectId
  * @returns {{ object: object, page: object }}
@@ -341,6 +373,10 @@ export function copyToNewPage(editor, objectId) {
   const frames = effectivePanels(comic, page);
   const from = frameIndexOf(object, frames);
   if (from < 0) throw new Error('That thing is not in a panel on this page any more.');
+  const after = pageAfter(comic, page);
+  if (after && !firstFreeFrame(comic, after.page) && questionOffersGoOn(after.number)) {
+    throw new Error(noEmptyPanelMessage(after.number));
+  }
   const made = createPage('story', '1');
   const first = effectivePanels(comic, made)[0];
   if (!first) throw new Error('That page could not be made. Please try again.');

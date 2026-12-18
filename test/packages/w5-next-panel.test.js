@@ -165,7 +165,7 @@ describe('copyToPageAfter', () => {
     const editor = new Editor({ comic });
     editor.setCurrentPage(first.id);
     const steps = editor.stack.done.length;
-    expect(() => copyToPageAfter(editor, hero.id)).toThrow(/free panel/);
+    expect(() => copyToPageAfter(editor, hero.id)).toThrow(/Page 2 has no empty panel now\. Nothing was added\./);
     expect(editor.stack.done).toHaveLength(steps);
 
     second.objects = [];
@@ -223,6 +223,27 @@ describe('the last-panel question at the bar', () => {
     expect(editor.selection).toEqual([second.objects[0].id]);
     expect(editor.stack.done).toHaveLength(steps + 1);
     expect(document.body.textContent).not.toContain('That was the last panel on this page.');
+    off();
+  });
+
+  it('says so and adds nothing when "Go on to page 2" is pressed after page 2 filled up', () => {
+    const { comic, first, second, editor, off } = setUp();
+    press(']');
+    const go = inBar(goOnToPageLabel(2));
+    expect(go).toBeTruthy();
+    // Page 2 fills up behind the open question, before the row is drawn again,
+    // so the button still says "Go on to page 2" at the moment it is pressed.
+    heroOnSecond(comic, second, 'b1');
+    heroOnSecond(comic, second, 'b2');
+    const steps = editor.stack.done.length;
+
+    go.click();
+
+    expect(comic.pages).toHaveLength(2);
+    expect(second.objects).toHaveLength(2);
+    expect(editor.currentPageId).toBe(first.id);
+    expect(editor.stack.done).toHaveLength(steps);
+    expect(document.body.textContent).toContain('Page 2 has no empty panel now. Nothing was added.');
     off();
   });
 
