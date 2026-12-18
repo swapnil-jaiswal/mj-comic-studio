@@ -286,7 +286,8 @@ const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
  * thing's Delete button) and the top bar (Edit words keeps its place, greyed).
  * Left out of both pictures: everything inside the tool list and the page
  * strip (their thumbnails and buttons included, as in PR 64's exception), the
- * chosen thing's Delete button, and the whole sample note. The list's and the
+ * buttons of the chosen thing's panel (main's Delete has no mark of its own
+ * to pick it by), and the whole sample note. The list's and the
  * strip's own background and every other pixel are still compared. The top
  * bar's buttons are still compared below; for Edit words only whether it shows
  * (greyed) and whether it can be pressed are left out.
@@ -297,7 +298,7 @@ const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
  * next PR.
  */
 const CHANGED_SINCE = '43cd7a95969638c64ec66f3b65be0640783babcc';
-const CHANGED_PARTS = ['#tools *', '#pages *', '.objects-bar > [data-f5="delete"]', '[data-shell-note]'];
+const CHANGED_PARTS = ['#tools *', '#pages *', '.objects-bar > .objects-button', '[data-shell-note]'];
 
 /** Is main still the commit the approved change was made from? */
 function approvedChangeIsNew() {
