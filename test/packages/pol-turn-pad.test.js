@@ -146,12 +146,12 @@ describe('the Turn pad', () => {
     editor.select([obj.id]);
     const bar = document.querySelector('.objects-bar');
     const kids = [...bar.children];
-    // A-decision (a): Copy | Lock, Layer up | Layer down, Snap | Delete, and no
+    // A-decision (a): Copy | Lock, Forward | Backward, Snap | Delete, and no
     // "Layers" heading anywhere on the bar (so Lock and Snap read as buttons of
     // their own and the panel keeps the height it had on main).
     const buttons = kids.filter((kid) => kid.classList.contains('objects-button'));
     expect(buttons.slice(0, 6).map((b) => b.textContent)).toEqual([
-      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete sticker',
+      '📄 Copy', '🔒 Lock', '⬆️ Forward', '⬇️ Backward', '🧲 Snap', '🗑️ Delete sticker',
     ]);
     expect(bar.querySelector('.objects-bar-label')).toBeNull();
     expect(bar.textContent).not.toContain('Layers');
@@ -166,8 +166,8 @@ describe('the Turn pad', () => {
     ]);
     expect(kids[kids.length - 1].classList.contains('objects-move-block')).toBe(true);
     // The layer buttons keep the words a protected laptop test presses.
-    expect(button('⬆️ Layer up').getAttribute('aria-label')).toBe('⬆️ Forward: one layer up');
-    expect(button('⬇️ Layer down').getAttribute('aria-label')).toBe('⬇️ Backward: one layer down');
+    expect(button('⬆️ Forward').getAttribute('aria-label')).toBe('⬆️ Forward: one layer up');
+    expect(button('⬇️ Backward').getAttribute('aria-label')).toBe('⬇️ Backward: one layer down');
   });
 
   it('tips with arrows that are not Forward and Backward, and uses the row’s words', () => {
@@ -179,8 +179,8 @@ describe('the Turn pad', () => {
     // ⬆️ and ⬇️ are one layer up and down on this bar: a child who learns
     // them there must not get a tip instead.
     const bar = [...document.querySelectorAll('.objects-bar > .objects-button')].map((b) => b.textContent);
-    expect(bar).toContain('⬆️ Layer up');
-    expect(bar).toContain('⬇️ Layer down');
+    expect(bar).toContain('⬆️ Forward');
+    expect(bar).toContain('⬇️ Backward');
     for (const direction of [-1, 1]) {
       const tipped = turnButton('tipX', direction);
       expect(tipped.textContent).not.toBe('⬆️');

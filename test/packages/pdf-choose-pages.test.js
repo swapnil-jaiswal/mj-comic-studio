@@ -1,5 +1,5 @@
 /**
- * Wave 3, piece V3: "Choose pages" in the 📄 Save PDF box (plan C19).
+ * Wave 3, piece V3: "Which pages?" in the 📄 Save PDF box (plan C19).
  *
  * Two promises: with the door shut the box makes the whole comic, byte for
  * byte the file it always made; with it open the file holds just the ticked
@@ -68,7 +68,7 @@ const {
 await import('../../src/packages/pdf/index.js');
 
 const PDF_TOOL = 'export-pdf';
-const CHOOSE = 'Choose pages';
+const CHOOSE = 'Which pages?';
 const MAKE = '📄 Make PDF';
 const WORD_DOOR = '📝 Save as Word';
 
@@ -155,7 +155,7 @@ afterEach(() => {
   const shown = dialog();
   if (!shown) return;
   const close = [...shown.querySelectorAll('button')]
-    .find((b) => b.textContent === 'Close' || b.textContent === '✖ Stop');
+    .find((b) => b.textContent === '✖ Close' || b.textContent === '✖ Stop');
   if (close) close.click();
 });
 
@@ -496,5 +496,39 @@ describe('the Save PDF box', () => {
     await settle();
     expect(JSON.stringify(editor.comic)).toBe(before);
     expect(editor.undoStack ? editor.undoStack.length : 0).toBe(0);
+  });
+});
+
+describe('the words a child reads (C5)', () => {
+  it('says "📄 A book (PDF)" and calls its page door "Which pages?"', async () => {
+    openPdf(makeEditor());
+    expect(dialog().querySelector('.pdf-dialog-title').textContent).toBe('📄 A book (PDF)');
+    const door = button('Which pages?');
+    expect(door).toBeTruthy();
+    expect(door.getAttribute('aria-expanded')).toBe('false');
+    // The old words are gone from the screen.
+    expect(button('Choose pages')).toBeNull();
+    // The door still opens the same picker, every page ticked.
+    door.click();
+    await settle();
+    expect(dialog().querySelector('.pdf-choose').hidden).toBe(false);
+    expect(button('Which pages?').getAttribute('aria-expanded')).toBe('true');
+    expect(ticks()).toHaveLength(4);
+  });
+
+  it('has a plain "✖ Close" button that keeps "Close" as its name', async () => {
+    openPdf(makeEditor());
+    const close = button('✖ Close');
+    expect(close).toBeTruthy();
+    expect(close.className).toBe('pdf-close');
+    // The old word stays as the name a screen reader reads.
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    expect(close.disabled).toBe(false);
+    // A plain "Close" button with no ✖ is gone from the screen.
+    expect(button('Close')).toBeNull();
+    // It still shuts the box.
+    close.click();
+    await settle();
+    expect(dialog()).toBeNull();
   });
 });

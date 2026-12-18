@@ -33,17 +33,49 @@
   }
 
   /* ➕ Page, Copy, the arrows and 🗑️: pinned at the right-hand end.
-     `--w2-R2-note` is the room the app's message line needs when it is on
-     screen over the strip's right-hand end (src/canvas/pageStrip.js watches
-     it), so the buttons stand beside a message instead of under it. */
+     P5: the five buttons are 56 px tall and centred in the strip's row; the
+     page pictures keep their full height. Laptop query only. */
   #pages.pages .pages-pinned {
     display: flex;
+    align-items: center;
     gap: 0.5rem;
     flex: none;
-    margin-right: var(--w2-R2-note, 0px);
+  }
+  #pages.pages .pages-pinned .page-action {
+    height: 56px;
+    min-height: 56px;
   }
 
   /* The gap above already separates the buttons from the pictures: the
      adder's own left margin would inset it inside its new row instead. */
   #pages.pages .pages-pinned .page-add { margin-left: 0; }
+
+  /* N1: the message line's slot, to the left of the pinned buttons. It only
+     opens while a note is showing (Opus MEDIUM 5), and only as wide as the
+     strip can spare beside the buttons, so the buttons never move when a note
+     shows or clears and the pictures keep the full row when there is none. */
+  #pages.pages .pages-note-slot {
+    flex: none;
+    width: var(--w2-R2-slot, 0px);
+  }
+  #pages.pages .pages-note-slot[hidden] { display: none; }
+
+  /* The message line (src/ui/app.css: `.status`, fixed to the right edge) is
+     placed in that slot, in the same row, while the strip is on screen. While
+     drawing it rides above the drawing bar, so it stays where app.css puts it.
+     On a narrow strip with no room for the slot, pageStrip.js sets
+     --w2-R2-note-bottom so the same line sits just above the strip instead,
+     clear of the pinned buttons and the pictures (Sol M6). */
+  body:not(.drawing-on) #status {
+    right: var(--w2-R2-note-right, 0.5rem);
+    bottom: var(--w2-R2-note-bottom, 0.5rem);
+    max-width: min(var(--w2-R2-note-max, 26rem), 60vw);
+  }
+
+  /* DeepSeek N1: a disabled Move keeps its arrow and word readable in ink.
+     The whole button is dimmed through opacity instead of its ink fading out. */
+  #pages.pages .page-action:disabled {
+    opacity: 0.65;
+    color: var(--ink);
+  }
 }

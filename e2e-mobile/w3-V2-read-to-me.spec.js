@@ -19,7 +19,7 @@ const LAPTOP_PROJECT = 'chromium-laptop-1366x768';
 /** The sample's page 1, read whole (a splash page is one stop). */
 const PAGE_ONE = 'The Amazing Story of JJ and Mikey. WOW! Two best friends. One giant treasure hunt.';
 /** The sample's page 2, read whole. */
-const PAGE_TWO = 'Page 1 · Episode 1. Look, a map! Treasure! Let\'s go! JJ and Mikey find an old map inside a stone block.';
+const PAGE_TWO = 'Episode 1. Look, a map! Treasure! Let\'s go! JJ and Mikey find an old map inside a stone block.';
 
 /**
  * Put a speech engine in the page that records what it is asked to say.
@@ -133,7 +133,7 @@ test('the pill reads the page the child is on, stop by stop, and stops when it i
 
   // Panel by panel says the stop on screen: the title bar first, then picture 1.
   await reader.getByRole('button', { name: 'Panel by panel' }).click();
-  await expect.poll(async () => (await spoken(page)).slice(-1)[0]).toBe('Page 1 · Episode 1');
+  await expect.poll(async () => (await spoken(page)).slice(-1)[0]).toBe('Episode 1');
   await reader.getByRole('button', { name: 'Next panel ▶' }).click();
   await expect.poll(async () => (await spoken(page)).slice(-1)[0]).toBe('Look, a map!');
   await reader.getByRole('button', { name: 'Next panel ▶' }).click();

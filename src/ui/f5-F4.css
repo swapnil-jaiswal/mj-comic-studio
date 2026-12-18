@@ -14,6 +14,16 @@
  * a key and the Picture tile's "I" matches the rest.
  */
 
+/* Wave 5 piece W8: the last tile of a group with an odd number of tools fills
+   the row (both columns), marked by src/ui/toolRail.js by count, not by tool
+   name, so no group ends beside a hole. Same tile style, only wider; it takes
+   the row the lone tile already took, so the height the rail needs does not
+   change. Scoped to the two-column rail (the same window w2-R3.css draws the
+   rail in), so a phone's three-column Add sheet is untouched. */
+@media (min-width: 700.02px) and (min-height: 500.02px) {
+  .tools button.tool-wide { grid-column: 1 / -1; }
+}
+
 /* Laptop (mouse) only, the same window w2-R3.css calls the rail's own. */
 @media (min-width: 700.02px) and (min-height: 500.02px) and (hover: hover) and (pointer: fine) {
   /* Icon above the words, with 2 px of air so the icon never touches them. */

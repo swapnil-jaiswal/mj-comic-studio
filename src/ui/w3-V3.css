@@ -1,5 +1,5 @@
 /**
- * Wave 3, piece V3: "Choose pages" in the 📄 Save PDF box (plan C19).
+ * Wave 3, piece V3: "Which pages?" in the 📄 Save PDF box (plan C19).
  *
  * Layout only. Every button in the picker is the box's own paper button
  * (.pdf-paper, src/packages/pdf/index.js), so its colour, border, radius and

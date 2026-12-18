@@ -1,0 +1,10 @@
+/*
+ * W11 small words: the Publish dialog's heading (DeepSeek N4).
+ *
+ * The heading draws "🌍 Put my comic on a website". The promise "Anyone can
+ * view this" stays visible as a short line under it (.publish-view), in the
+ * dialog's own text style, so a child reads it and the protected e2e specs
+ * that find it by text still see it. Only the spacing is set here.
+ */
+
+.publish-view { margin: 0 0 8px; }

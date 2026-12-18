@@ -10,6 +10,7 @@ import { PAGE_SIZE, newId, objectPictureHashes, STICKER_TURNS, STICKER_TURN_STEP
 import { actorCharacterIds } from '../../format/flipbook.js';
 import { LOOK_LIMITS } from '../../format/look.js';
 import { canTurn, turnLimitFor } from './turns.js';
+import { characterFeet, characterInkBounds, characterStyleOf } from './footprint.js';
 
 /** How far a copy lands from its original, in page units. */
 export const DUPLICATE_OFFSET = 30;
@@ -312,12 +313,206 @@ export function panelAround(object, panels) {
   return bestPanel(object, panels);
 }
 
+/** How far a picture may be nudged off a panel frame and still be its background. */
+const BACKGROUND_SLOP = 2;
+
 /**
- * The patch for one press of ➕ Bigger (+1) or ➖ Smaller (-1) on a sticker.
+ * Is this picture a Background: a picture painted over a whole panel, its box
+ * the panel's frame? The same rule the renderer's backgroundFrame uses: an
+ * unturned picture matching one effective panel frame (with 2 units of slack,
+ * so a background nudged by the arrow keys is still that panel's background),
+ * and not saved as belonging to a different panel. A picture placed as an
+ * Object or a Character elsewhere is not a Background and can be sized.
+ * @param {object} object
+ * @param {{ id?: string | null, x: number, y: number, w: number, h: number }[]} panels
+ * @returns {boolean}
+ */
+export function isBackgroundPicture(object, panels) {
+  if (!object || object.type !== 'image' || !Array.isArray(panels)) return false;
+  const rotation = Number(object.rotation);
+  if (Number.isFinite(rotation) && rotation % 360 !== 0) return false;
+  const x = Number(object.x);
+  const y = Number(object.y);
+  const w = Number(object.w);
+  const h = Number(object.h);
+  if (![x, y, w, h].every(Number.isFinite)) return false;
+  const frame = panels.find((one) => one
+    && Math.abs(Number(one.x) - x) <= BACKGROUND_SLOP
+    && Math.abs(Number(one.y) - y) <= BACKGROUND_SLOP
+    && Math.abs(Number(one.w) - w) <= BACKGROUND_SLOP
+    && Math.abs(Number(one.h) - h) <= BACKGROUND_SLOP);
+  if (!frame) return false;
+  // The same saved-panel check backgroundFrame makes: a picture told it belongs
+  // to another panel is not this panel's background.
+  if (typeof object.panelId === 'string' && frame.id && frame.id !== object.panelId) return false;
+  return true;
+}
+
+/**
+ * Can ➕ Bigger and ➖ Smaller be offered for this object? A sticker, a
+ * character, or a picture that is not a Background.
+ * @param {object} object
+ * @param {{ x: number, y: number, w: number, h: number }[]} [panels] `page.panels`, or the layout's frames
+ * @returns {boolean}
+ */
+export function canSize(object, panels = []) {
+  if (!object) return false;
+  if (object.type === 'sticker' || object.type === 'character') return true;
+  if (object.type === 'image') return !isBackgroundPicture(object, panels);
+  return false;
+}
+
+/** Floating-point slack when checking a rounded box against its frame. */
+const SIZE_EPS = 1e-9;
+
+/** Is this displayed box wholly inside the frame? */
+function boundsFit(bounds, frame) {
+  return bounds.x >= frame.x - SIZE_EPS && bounds.y >= frame.y - SIZE_EPS
+    && bounds.x + bounds.w <= frame.x + frame.w + SIZE_EPS
+    && bounds.y + bounds.h <= frame.y + frame.h + SIZE_EPS;
+}
+
+/**
+ * How far a character may grow, as a scale factor, keeping the displayed feet
+ * fixed: the displayed ink scales about that point, so each frame edge it is
+ * heading towards gives one ceiling.
+ * @param {{ x: number, y: number, w: number, h: number }} bounds displayed ink bounds
+ * @param {{ x: number, y: number }} anchor displayed feet
+ * @param {{ x: number, y: number, w: number, h: number }} frame
+ * @returns {number}
+ */
+function growthFactor(bounds, anchor, frame) {
+  let max = Infinity;
+  const axis = (anchorAt, minAt, maxAt, frameMin, frameMax) => {
+    if (minAt < anchorAt) {
+      const room = anchorAt - frameMin;
+      const span = anchorAt - minAt;
+      if (span > 0) max = Math.min(max, room / span);
+    }
+    if (maxAt > anchorAt) {
+      const room = frameMax - anchorAt;
+      const span = maxAt - anchorAt;
+      if (span > 0) max = Math.min(max, room / span);
+    }
+  };
+  axis(anchor.x, bounds.x, bounds.x + bounds.w, frame.x, frame.x + frame.w);
+  axis(anchor.y, bounds.y, bounds.y + bounds.h, frame.y, frame.y + frame.h);
+  return max;
+}
+
+/**
+ * Keep a box's saved x/y as whole page units when it is unturned (as before),
+ * and preserve three decimals when it is turned so its rotated feet point is
+ * not nudged by rounding.
+ * @param {number} value
+ * @param {unknown} rotation
+ * @returns {number}
+ */
+function sizeCoordinate(value, rotation) {
+  const deg = Number(rotation) || 0;
+  if (deg % 360 === 0) return Math.round(value);
+  return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * Nudge a rounded box minimally inside its frame when rounding pushed it a
+ * fraction of a unit over an edge.
+ * @param {object} object
+ * @param {{ x: number, y: number, w: number, h: number }} bounds
+ * @param {{ x: number, y: number, w: number, h: number }} frame
+ * @param {string} style
+ * @returns {{ x: number, y: number } | null}
+ */
+function shiftInside(object, bounds, frame, style) {
+  let dx = 0;
+  let dy = 0;
+  if (bounds.w <= frame.w + SIZE_EPS) {
+    if (bounds.x < frame.x - SIZE_EPS) dx = frame.x - bounds.x;
+    else if (bounds.x + bounds.w > frame.x + frame.w + SIZE_EPS) dx = frame.x + frame.w - (bounds.x + bounds.w);
+  }
+  if (bounds.h <= frame.h + SIZE_EPS) {
+    if (bounds.y < frame.y - SIZE_EPS) dy = frame.y - bounds.y;
+    else if (bounds.y + bounds.h > frame.y + frame.h + SIZE_EPS) dy = frame.y + frame.h - (bounds.y + bounds.h);
+  }
+  if (!dx && !dy) return { x: object.x, y: object.y };
+  const x = sizeCoordinate(object.x + dx, object.rotation);
+  const y = sizeCoordinate(object.y + dy, object.rotation);
+  const next = { ...object, x, y };
+  return boundsFit(characterInkBounds(next, style), frame) ? { x, y } : null;
+}
+
+/**
+ * The character branch of sizePatch: measure the displayed ink, keep the
+ * displayed feet fixed, and stop the turned bounds at the panel (or page).
+ * @param {object} object a character object
+ * @param {1 | -1} direction
+ * @param {{ id: string | null, x: number, y: number, w: number, h: number }[]} panels
+ * @param {{ width: number, height: number }} page
+ * @param {object | string | object[] | null} comic
+ * @returns {{ x: number, y: number, w: number, h: number } | null}
+ */
+function sizeCharacterPatch(object, direction, panels, page, comic) {
+  const w = Number(object.w);
+  const h = Number(object.h);
+  if (!(w > 0) || !(h > 0)) return null;
+  const style = characterStyleOf(object, comic);
+  const short = Math.min(w, h);
+  if (direction < 0 && short <= STICKER_MIN_SIDE) return null;
+  const pageBox = page || PAGE_SIZE;
+  const pageW = Number(pageBox.width);
+  const pageH = Number(pageBox.height);
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  const nowBounds = characterInkBounds(object, style);
+  const anchor = characterFeet(object);
+  const panel = panelAround(nowBounds, panels);
+  const frame = panel && sitsInside(nowBounds, panel)
+    ? panel
+    : { x: 0, y: 0, w: pageW, h: pageH };
+  let factor = direction > 0 ? SIZE_STEP : 1 / SIZE_STEP;
+  if (direction > 0) {
+    const limit = growthFactor(nowBounds, anchor, frame);
+    if (Number.isFinite(limit)) factor = Math.min(factor, limit);
+    if (!(factor > 0)) return null;
+  } else {
+    factor = Math.max(factor, STICKER_MIN_SIDE / short);
+  }
+  // Rounded dimensions can leave the exact factor by half a unit; ease the
+  // factor back a touch until the displayed bounds really fit.
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const nw = Math.round(w * factor);
+    const nh = Math.round(h * factor);
+    if (nw < 1 || nh < 1) return null;
+    if (direction > 0 ? (nw <= w || nh <= h) : (nw >= w || nh >= h)) return null;
+    const flat = { ...object, x: 0, y: 0, w: nw, h: nh };
+    const offset = characterFeet(flat);
+    const x = sizeCoordinate(anchor.x - offset.x, object.rotation);
+    const y = sizeCoordinate(anchor.y - offset.y, object.rotation);
+    const next = { ...object, x, y, w: nw, h: nh };
+    const bounds = characterInkBounds(next, style);
+    if (boundsFit(bounds, frame)) return { x, y, w: nw, h: nh };
+    if (direction < 0) {
+      const moved = shiftInside(next, bounds, frame, style);
+      if (moved) return { x: moved.x, y: moved.y, w: nw, h: nh };
+    }
+    factor *= 0.995;
+    if (!(factor > 0)) return null;
+  }
+  return null;
+}
+
+/**
+ * The patch for one press of ➕ Bigger (+1) or ➖ Smaller (-1) on a sticker, a
+ * character or a picture set as Character or Object (never a Background).
  *
- * The sticker grows or shrinks about its centre and keeps its shape: both
- * sides are scaled by the same factor and rounded to whole page units. Two
- * limits bend the step rather than refuse it, so a press never overshoots:
+ * A sticker grows or shrinks about its centre; a character and a picture grow
+ * or shrink about their displayed bottom middle, so a character's feet stay on
+ * the same line and a picture keeps resting on the same edge. For a character
+ * the displayed point accounts for rotation about x,y, flips and tip/turn, and
+ * the panel limit is measured on the displayed, turned ink box (for block-world
+ * and modern figures that is the drawn figure, not its taller empty box). Both
+ * sides scale by the same factor and are rounded to whole page units. Flips and
+ * turns are never touched. Two limits bend the step rather than refuse it, so a
+ * press never overshoots:
  *
  *   - the panel it sits in — the one it covers most right now, never the
  *     panel id it was saved with (see panelAround) — which may shrink the
@@ -336,29 +531,44 @@ export function panelAround(object, panels) {
  * @param {1 | -1} direction +1 grows it, -1 shrinks it
  * @param {{ id: string | null, x: number, y: number, w: number, h: number }[]} panels `page.panels`, or the layout's own frames
  * @param {{ width: number, height: number }} [page] the comic's page size
+ * @param {object | string | object[] | null} [comic] the comic (or the character's style), to read a character's ink rows
  * @returns {{ x: number, y: number, w: number, h: number } | null} null when it cannot move that way
  */
-export function sizePatch(object, direction, panels, page = PAGE_SIZE) {
-  if (!object || object.type !== 'sticker') return null;
+export function sizePatch(object, direction, panels, page = PAGE_SIZE, comic = null) {
+  if (!canSize(object, panels)) return null;
+  if (object.type === 'character') return sizeCharacterPatch(object, direction, panels, page, comic);
+  // A sticker scales about its centre; a character or a picture about its
+  // bottom middle, so the feet (or the bottom edge) stay on the same line.
+  const footed = object.type !== 'sticker';
   const w = Number(object.w);
   const h = Number(object.h);
   if (!(w > 0) || !(h > 0)) return null;
   const short = Math.min(w, h);
   const panel = panelAround(object, panels);
   const pageBox = page || PAGE_SIZE;
-  // The frame the sticker is kept inside, or null when it is free to grow
+  // The frame the thing is kept inside, or null when it is free to grow
   // past a panel edge it was already over.
   const frame = (panel && sitsInside(object, panel) ? panel : null)
     || (panel ? null : { x: 0, y: 0, w: pageBox.width, h: pageBox.height });
   const cx = Number(object.x) + w / 2;
   const cy = Number(object.y) + h / 2;
+  const bottom = Number(object.y) + h;
   let factor = direction > 0 ? SIZE_STEP : 1 / SIZE_STEP;
   if (direction > 0) {
     if (frame) {
       // How far it may grow before an edge leaves the panel: twice the room
-      // left of the centre, over the side with the least of it.
+      // left of the centre sideways (and up and down for a sticker); a
+      // bottom-anchored thing only grows upward, into the room above its feet.
       const roomX = (2 * Math.min(cx - frame.x, frame.x + frame.w - cx)) / w;
-      const roomY = (2 * Math.min(cy - frame.y, frame.y + frame.h - cy)) / h;
+      const roomY = footed
+        ? (bottom - frame.y) / h
+        : (2 * Math.min(cy - frame.y, frame.y + frame.h - cy)) / h;
+      factor = Math.min(factor, roomX, roomY);
+    } else if (footed) {
+      // Hanging over a panel edge on purpose: no panel holds it, but the page
+      // still does. Growing up from its feet, kept between the page's sides.
+      const roomX = (2 * Math.min(cx, pageBox.width - cx)) / w;
+      const roomY = bottom / h;
       factor = Math.min(factor, roomX, roomY);
     } else {
       // Hanging over a panel edge on purpose: no panel holds it, but the page
@@ -377,7 +587,7 @@ export function sizePatch(object, direction, panels, page = PAGE_SIZE) {
   // Nothing left to give at this edge: the button closes instead of nudging.
   if (direction > 0 ? (nw <= w || nh <= h) : (nw >= w || nh >= h)) return null;
   let x = Math.round(cx - nw / 2);
-  let y = Math.round(cy - nh / 2);
+  let y = footed ? Math.round(bottom - nh) : Math.round(cy - nh / 2);
   // Rounding may put a rounded corner half a unit over an edge it just fit.
   if (frame && nw <= frame.w) x = Math.round(Math.min(Math.max(x, frame.x), frame.x + frame.w - nw));
   if (frame && nh <= frame.h) y = Math.round(Math.min(Math.max(y, frame.y), frame.y + frame.h - nh));

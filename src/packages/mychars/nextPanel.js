@@ -16,11 +16,22 @@ import { addObject, addPage } from '../../core/edits.js';
 import { createPage, newId } from '../../format/comic.js';
 import { effectivePanels, frameOf } from '../panels/effective.js';
 import { readingOrder } from '../publish/panelOrder.js';
+import { rotatedBounds } from '../shapes/bounds.js';
 
 /** What the bar says at the last panel, and its two answers (same behaviour as Yes / No). */
 export const LAST_PANEL_LINE = 'That was the last panel on this page.';
 export const ADD_PAGE_YES = '➕ Add a page';
 export const ADD_PAGE_NO = 'Stay here';
+
+/**
+ * The first answer when the next page already exists: go on to that page
+ * (W5 / Fable C24). The page number is the one the page strip shows, 1 first.
+ * @param {number} pageNumber
+ * @returns {string}
+ */
+export function goOnToPageLabel(pageNumber) {
+  return `➡️ Go on to page ${pageNumber}`;
+}
 
 /** @typedef {{ id: string | null, x: number, y: number, w: number, h: number }} Frame */
 /** @typedef {{ x: number, y: number, w: number, h: number, panelId: string | null }} Box */
@@ -211,6 +222,157 @@ export function copyToNextPanel(editor, objectId) {
 }
 
 /**
+ * The page right after this one in the comic, and the number a child sees for
+ * it on the page strip (1 is the first page). Null on the last page.
+ * @param {object} comic
+ * @param {object} page
+ * @returns {{ page: object, number: number } | null}
+ */
+export function pageAfter(comic, page) {
+  const pages = comic && Array.isArray(comic.pages) ? comic.pages : [];
+  const at = pages.findIndex((p) => p && page && p.id === page.id);
+  if (at < 0 || at + 1 >= pages.length) return null;
+  return { page: pages[at + 1], number: at + 2 };
+}
+
+/**
+ * The area two upright boxes share. Zero when they do not touch.
+ * @param {{ x: number, y: number, w: number, h: number }} a
+ * @param {{ x: number, y: number, w: number, h: number }} b
+ * @returns {number}
+ */
+function sharedArea(a, b) {
+  const left = Math.max(a.x, b.x);
+  const top = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  if (right <= left || bottom <= top) return 0;
+  return (right - left) * (bottom - top);
+}
+
+/**
+ * The frames of a page that nothing on it covers: no object's real box lies
+ * over any part of the frame, so a copy put there removes nothing and covers
+ * nothing. The box is rotatedBounds (shapes/bounds.js), the helper the page
+ * previews and bubbles measure with: it turns the object about its top-left
+ * corner AND includes a bubble's tail, so a tail that hangs into the next
+ * panel keeps that panel from counting as free. Reading order, so the first
+ * one is the one a child meets first.
+ * @param {object} comic
+ * @param {object} page
+ * @returns {Frame[]}
+ */
+export function freeFrames(comic, page) {
+  const frames = effectivePanels(comic, page);
+  if (!frames.length) return [];
+  const objects = (Array.isArray(page && page.objects) ? page.objects : [])
+    .filter((o) => o && typeof o === 'object')
+    .map((o) => rotatedBounds(o));
+  return readingOrder(frames)
+    .map((index) => frames[index])
+    .filter((frame) => frame && !objects.some((box) => sharedArea(box, frame) > 0));
+}
+
+/**
+ * The child-facing reason a copy could not be put on a page: its own words,
+ * for the bar's status line.
+ * @param {number} pageNumber
+ * @returns {string}
+ */
+function noEmptyPanelMessage(pageNumber) {
+  return `Page ${pageNumber} has no empty panel now. Nothing was added.`;
+}
+
+/**
+ * Whether the last-panel question on screen still asks "➡️ Go on to page N"
+ * as its first answer. The question is built from firstAnswerLabel, which can
+ * be one step behind the comic while it is open; the button the child actually
+ * pressed is the one on screen, so its words are what settle the answer.
+ * @param {number} pageNumber
+ * @returns {boolean}
+ */
+function questionOffersGoOn(pageNumber) {
+  if (typeof document === 'undefined') return false;
+  const label = goOnToPageLabel(pageNumber);
+  for (const button of document.querySelectorAll('.mychars-ask-answers button')) {
+    if (button.textContent === label) return true;
+  }
+  return false;
+}
+
+/**
+ * The first free panel of a page, in reading order; null when there is none.
+ * @param {object} comic
+ * @param {object} page
+ * @returns {Frame | null}
+ */
+export function firstFreeFrame(comic, page) {
+  return freeFrames(comic, page)[0] || null;
+}
+
+/**
+ * A command that only shows another page: the comics are untouched, the
+ * child's view moves. Made for "Go on to page N" so that the page switch is
+ * part of the same undo step as the copy: Undo takes the copy off page N and
+ * shows the page the child was drawing on again (otherwise the child would be
+ * left looking at a page the copy has just left), and redo shows page N again.
+ * It names no pageId, so the canvas redraws whichever page is now in front.
+ * @param {import('../../core/editor.js').Editor} editor
+ * @param {string} pageId the page to show when the step is done again
+ * @param {string} backPageId the page to show when the step is undone
+ * @returns {object}
+ */
+function showPage(editor, pageId, backPageId) {
+  const show = (id) => {
+    if (!id) return;
+    const pages = editor.comic && Array.isArray(editor.comic.pages) ? editor.comic.pages : [];
+    if (pages.some((p) => p && p.id === id)) editor.setCurrentPage(id);
+  };
+  return {
+    label: 'next panel',
+    do() { show(pageId); },
+    undo() { show(backPageId); },
+  };
+}
+
+/**
+ * "➡️ Go on to page N": a copy of the object in the next page's first free
+ * panel, in one 'next panel' undo step, and the editor shows that page with
+ * the copy selected. Nothing already on that page is removed or covered: only
+ * a panel with nothing over it is used, and the copy is fitted inside it.
+ * @param {import('../../core/editor.js').Editor} editor
+ * @param {string} objectId
+ * @returns {{ object: object, page: object, number: number }}
+ */
+export function copyToPageAfter(editor, objectId) {
+  const comic = editor.comic;
+  const page = editor.currentPage;
+  const object = page && Array.isArray(page.objects)
+    ? page.objects.find((o) => o && o.id === objectId)
+    : null;
+  if (!object) throw new Error('That thing is not on this page any more.');
+  const frames = effectivePanels(comic, page);
+  const from = frameIndexOf(object, frames);
+  if (from < 0) throw new Error('That thing is not in a panel on this page any more.');
+  const next = pageAfter(comic, page);
+  if (!next) throw new Error('There is no next page.');
+  const frame = firstFreeFrame(comic, next.page);
+  if (!frame) throw new Error(noEmptyPanelMessage(next.number));
+  const copy = copyOf(object, carryBox(object, frames[from], frame));
+  editor.stack.sealLast();
+  editor.stack.transaction('next panel', () => {
+    editor.stack.execute(addObject(comic, next.page.id, copy));
+    // Showing page N is part of the step itself, so Undo goes back to the
+    // page the child was on when they pressed it.
+    editor.stack.execute(showPage(editor, next.page.id, page.id));
+  });
+  editor.stack.sealLast();
+  editor.select([copy.id]);
+  // addObject stores its own copy of the object on the page.
+  return { object: copy, page: next.page, number: next.number };
+}
+
+/**
  * The child said yes to "📄 Add a page?": the page and the copy in its first
  * panel, in ONE 'next panel' step, so one Ctrl+Z takes both away again.
  *
@@ -219,6 +381,11 @@ export function copyToNextPanel(editor, objectId) {
  * hero one panel later, not for an empty page. A comic at its page limit adds
  * nothing at all: addPage refuses inside the transaction, every command already
  * run is rolled back, and the reason is thrown to the caller to say.
+ *
+ * A child who pressed "➡️ Go on to page N" while page N had filled up in the
+ * meantime is not silently given a brand new page instead: the press says so
+ * in child words and nothing is added. (When the chooser itself already says
+ * "➕ Add a page", the page is added as before.)
  * @param {import('../../core/editor.js').Editor} editor
  * @param {string} objectId
  * @returns {{ object: object, page: object }}
@@ -233,6 +400,10 @@ export function copyToNewPage(editor, objectId) {
   const frames = effectivePanels(comic, page);
   const from = frameIndexOf(object, frames);
   if (from < 0) throw new Error('That thing is not in a panel on this page any more.');
+  const after = pageAfter(comic, page);
+  if (after && !firstFreeFrame(comic, after.page) && questionOffersGoOn(after.number)) {
+    throw new Error(noEmptyPanelMessage(after.number));
+  }
   const made = createPage('story', '1');
   const first = effectivePanels(comic, made)[0];
   if (!first) throw new Error('That page could not be made. Please try again.');

@@ -41,6 +41,38 @@ const PEN_HINT_ID = 'w2-r12-pen-hint';
 export const FOR_MAX = 24;
 
 /**
+ * One-word names for the look tiles (wave 5, P7): the full name ("Hero title")
+ * is still the button's accessible name, but a tile has room for one word on
+ * one line at the label's own 18 px, so the child reads "Hero", "Ribbon",
+ * "Spooky", "Cool" - the same names the looks have everywhere else, shortened
+ * only to fit. An unknown look keeps its own label.
+ * @type {Record<string, string>}
+ */
+const SHORT_LOOK_NAMES = Object.freeze({
+  hero: 'Hero', ribbon: 'Ribbon', spooky: 'Spooky', cool: 'Cool',
+});
+
+/**
+ * How many words a fancy title can carry and still read in big letters: past
+ * this the letters get small, so the panel says so (wave 5, N3).
+ */
+export const MANY_WORDS = 4;
+
+/** The words a caption longer than a few would be squeezed by the fancy letters (N3). */
+export const MANY_WORDS_NOTE = 'Fancy titles work best with a few words.';
+
+/**
+ * Whether a caption's words are more than a fancy title can set in readable
+ * letters: more than MANY_WORDS words.
+ * @param {unknown} text
+ * @returns {boolean}
+ */
+export function hasManyWords(text) {
+  const words = typeof text === 'string' ? text.trim().split(/\s+/).filter(Boolean) : [];
+  return words.length > MANY_WORDS;
+}
+
+/**
  * The one line above the looks: which words this title changes.
  *
  * It is read from the caption itself, so a look picked here is never a mystery:
@@ -169,11 +201,15 @@ export function mountFancyPanel(container, { object, onChange, onCover, pen, fra
 
   const looks = group('Look', true);
   for (const look of FANCY_LOOKS) {
-    const tile = button(looks, `${look.emoji} ${look.label}`, look.label, { look: look.id }, (f) => f.look === look.id);
+    // One word on the tile, on one line at the label's own size (P7); the full
+    // name "Hero title" stays the button's accessible name and tooltip.
+    const short = SHORT_LOOK_NAMES[look.id] || look.label;
+    const tile = button(looks, `${look.emoji} ${short}`, look.label, { look: look.id }, (f) => f.look === look.id);
     // The tiles are the one row in this panel the child picks a picture from, so
-    // each carries the word WOW drawn in that look (C28). The look's name stays
-    // the button's own text, for the screen reader and for the specs that read
-    // it; the picture sits under it and says nothing (alt="").
+    // each carries the word WOW drawn in that look (C28). The full look's name
+    // stays the button's accessible name (aria-label, above), for the screen
+    // reader and for the specs that read it; the picture under the one word
+    // says nothing (alt="").
     tile.classList.add('w2-r12-look');
     const words = document.createElement('span');
     words.className = 'w2-r12-look-words';
@@ -181,6 +217,15 @@ export function mountFancyPanel(container, { object, onChange, onCover, pen, fra
     tile.textContent = '';
     tile.append(words, lookPreviewPicture(look.id));
   }
+  // The words a long caption would squeeze into tiny letters (N3). It is shown
+  // only once the caption carries a fancy title, so a saved title's page and a
+  // plain caption's panel look exactly as they did; the words themselves are
+  // never cut or changed.
+  const longNote = document.createElement('p');
+  longNote.className = 'captions-note w2-r12-long-note';
+  longNote.textContent = MANY_WORDS_NOTE;
+  longNote.hidden = true;
+  if (looks.parentElement) looks.parentElement.append(longNote);
 
   const colours = group('Colours', true);
   for (const id of Object.keys(FANCY_COLOURS)) {
@@ -323,13 +368,63 @@ export function mountFancyPanel(container, { object, onChange, onCover, pen, fra
   const refresh = () => {
     syncPen();
     const fancy = fancyOf(current);
+    const hasFancy = Boolean(current && current.fancy && typeof current.fancy === 'object');
     forWords.textContent = forLine(current && current.text);
+    // N3: only a caption that carries a fancy title with many words is told so.
+    longNote.hidden = !(hasFancy && hasManyWords(current && current.text));
     for (const mark of marks) mark.el.setAttribute('aria-pressed', String(mark.on(fancy)));
+  };
+
+  /**
+   * Bring the whole of this panel into view inside whatever scrolls it (the
+   * dock body on a laptop and a phone) - wave 5, N5. The Fancy title panel sits
+   * at the foot of the Caption style controls, below the fold of a 1366x768
+   * dock; when the child presses "Fancy title" the panel drops down out of
+   * sight, and the Curve row and pen name box below it could only be reached by
+   * guessing that the dock scrolls. This scrolls the dock the shortest way that
+   * shows the panel's foot (Curve, Make it pop, the pen name), leaving the top
+   * of the panel in view too whenever the whole panel fits. It never scrolls a
+   * page, only the nearest box that already scrolls; and when the panel already
+   * fits where it is (or nothing scrolls, as in a test window) it does nothing.
+   */
+  const reveal = () => {
+    if (dead) return;
+    let box = root.parentElement;
+    while (box && box !== document.documentElement && box !== document.body) {
+      const style = typeof getComputedStyle === 'function' ? getComputedStyle(box) : null;
+      const scrolls = style && /(auto|scroll)/.test(`${style.overflowY} ${style.overflow}`);
+      if (scrolls && box.scrollHeight > box.clientHeight + 1) break;
+      box = box.parentElement;
+    }
+    if (!box || box === document.body || box === document.documentElement) return;
+    const panel = root.getBoundingClientRect();
+    const view = box.getBoundingClientRect();
+    if (!panel.height || !view.height) return;
+    const pad = 4;
+    if (panel.height <= view.height - 2 * pad) {
+      // The whole panel fits in the box: scroll the shortest way that shows
+      // all of it, so Curve and the pen name at its foot are in view.
+      const over = panel.bottom - (view.bottom - pad);
+      if (over > 0) box.scrollTop += over;
+      else if (panel.top < view.top + pad) box.scrollTop -= (view.top + pad) - panel.top;
+    } else {
+      // A box shorter than the panel (a phone's sheet): start the child at the
+      // top of the panel, the looks, and the rest scrolls below it as before.
+      box.scrollTop += panel.top - (view.top + pad);
+    }
   };
 
   container.append(root);
   refresh();
   void popBtn;
+
+  // After the dock's own layout pass (it places the dock on the next frame),
+  // so the box this panel scrolls is already where it will stay (N5).
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(reveal));
+  } else if (typeof setTimeout === 'function') {
+    setTimeout(reveal, 0);
+  }
 
   return {
     update(next) {

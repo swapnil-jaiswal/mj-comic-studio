@@ -89,7 +89,9 @@ describe('That was the last panel on this page.', () => {
 
   it('says why and changes nothing when the comic is full of pages', () => {
     const { comic, page, editor, off } = setUp();
-    while (comic.pages.length < LIMITS.maxPages) comic.pages.push(createPage('story', '1'));
+    // The hero's page is the LAST page (W5 / C24: with a page after it, the
+    // first answer is "Go on to page N" instead of "Add a page").
+    while (comic.pages.length < LIMITS.maxPages) comic.pages.unshift(createPage('story', '1'));
     editor.setCurrentPage(page.id);
     const steps = editor.stack.done.length;
 

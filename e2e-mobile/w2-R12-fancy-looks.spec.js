@@ -79,9 +79,10 @@ test('every look tile shows WOW drawn in that look, and keeps its name', async (
   expect(tiles.length).toBe(4);
   expect(tiles.map((t) => t.name)).toEqual(['Hero title', 'Ribbon banner', 'Spooky letters', 'Cool letters']);
 
-  // The look's name stays the button's own words, with the picture beside it.
+  // The look's one-word name is the tile's own words (wave 5, P7), with the
+  // picture beside it; the full name stays the accessible name (asserted above).
   expect(tiles.map((t) => t.words)).toEqual([
-    '💥 Hero title', '🎗️ Ribbon banner', '👻 Spooky letters', '😎 Cool letters',
+    '💥 Hero', '🎗️ Ribbon', '👻 Spooky', '😎 Cool',
   ]);
   // The picture says nothing itself: the words beside it are the name.
   for (const tile of tiles) expect(tile.alt).toBe('');

@@ -17,7 +17,7 @@
 import { addObject, removeObject, reorderObject, updateObject, putCharacter } from '../../core/edits.js';
 import { addAssetCommand } from '../../core/assetEdits.js';
 import { registry } from '../../core/registry.js';
-import { duplicateObjects, pasteObjects, snapToPanel, flipPatch, flipVPatch, turnPatch, sizePatch, clipboardNeeds, pasteable, pastedUses, pastedCharacterIds } from './ops.js';
+import { duplicateObjects, pasteObjects, snapToPanel, flipPatch, flipVPatch, turnPatch, sizePatch, canSize, clipboardNeeds, pasteable, pastedUses, pastedCharacterIds } from './ops.js';
 // F1/B1: the same Turn pad serves stickers and characters; a press is 30°, so a
 // character goes 0 → 30 → 45 (its limit) and a sticker 0 → 30 → 60, lies down
 // with one button and can ask for a side pose.
@@ -47,6 +47,9 @@ import { currentDock } from '../../ui/dock.js';
 import '../../ui/final3-U4.css';
 // F5: the Delete button names what it deletes, on one line in its tile.
 import '../../ui/f5-F5.css';
+// W1: the "This thing" panel's layout: Turn on a line of its own so the
+// sticker's own buttons keep even pairs, and "↕️ Upside-down" on one line.
+import '../../ui/w5-W1.css';
 
 /** Page units a copy is moved by when it is duplicated or pasted. */
 const OFFSET = 30;
@@ -387,12 +390,14 @@ export function setup(editor) {
   }
 
   /**
-   * The chosen stickers. ➕ Bigger and ➖ Smaller are for stickers only, as
-   * before: a character is placed at its own size and a word at its font size.
+   * The chosen things ➕ Bigger and ➖ Smaller work on: stickers, characters
+   * and pictures set as Character or Object. A Background (a picture painted
+   * over a whole panel) is sheet-sized and is left out.
    * @returns {object[]}
    */
-  function chosenStickers() {
-    return selected().filter((object) => object.type === 'sticker');
+  function resizables() {
+    const panels = effectivePanels(editor.comic, editor.currentPage);
+    return selected().filter((object) => canSize(object, panels));
   }
 
   /**
@@ -455,13 +460,14 @@ export function setup(editor) {
   }
 
   /**
-   * Grow (+1) or shrink (-1) each selected sticker by one step, about its
-   * centre, as one undo step. Bigger and Smaller are for stickers only, as
-   * Turn is: a picture, a figure or a bubble is placed at its own size.
+   * Grow (+1) or shrink (-1) each selected sticker, character or picture by
+   * one step, as one undo step. A sticker scales about its centre; a character
+   * or a picture scales about its bottom middle, so the feet stay on the same
+   * line. A Background, a word and a locked thing are left alone.
    *
-   * The patches are worked out first: if nothing would change (every sticker
-   * locked, or already as big or small as it goes) no undo step is opened, so
-   * Undo never walks back through a press that did nothing.
+   * The patches are worked out first: if nothing would change (every chosen
+   * thing locked, or already as big or small as it goes) no undo step is
+   * opened, so Undo never walks back through a press that did nothing.
    * @param {1 | -1} direction
    */
   function sizeSelection(direction) {
@@ -471,8 +477,8 @@ export function setup(editor) {
     const label = direction > 0 ? 'bigger' : 'smaller';
     const patches = [];
     for (const object of selected()) {
-      if (object.locked || object.type !== 'sticker') continue; // locked things stay as they are
-      const patch = sizePatch(object, direction, panels, size);
+      if (object.locked) continue; // locked things stay as they are
+      const patch = sizePatch(object, direction, panels, size, editor.comic);
       if (patch) patches.push([object, patch]);
     }
     if (patches.length === 0) return;
@@ -632,9 +638,11 @@ export function setup(editor) {
   lockButton = addButton('🔒 Lock', toggleLock);
   // Forward and Backward are about layers, and say so on the button now that
   // the small "Layers" heading is gone (Lock and Snap read as buttons of their
-  // own, not as two more layer buttons under a label).
-  addButton('⬆️ Layer up', () => stepOrder(1), '⬆️ Forward: one layer up');
-  addButton('⬇️ Layer down', () => stepOrder(-1), '⬇️ Backward: one layer down');
+  // own, not as two more layer buttons under a label). Each press moves ONE
+  // step, so the words say Forward and Backward, never "to front / to back";
+  // the long spoken name keeps the words protected laptop tests press.
+  addButton('⬆️ Forward', () => stepOrder(1), '⬆️ Forward: one layer up');
+  addButton('⬇️ Backward', () => stepOrder(-1), '⬇️ Backward: one layer down');
   snapButton = addButton('🧲 Snap', snapSelection);
   const deleteButton = addButton('🗑️ Delete', deleteSelection);
   deleteButton.dataset.f5 = 'delete';
@@ -643,8 +651,9 @@ export function setup(editor) {
   const flipButton = addButton('↔️ Flip', flipSelection, '↔️ Flip sideways');
   const flipUpButton = addButton('↕️ Upside-down', flipVertical, '↕️ Flip upside-down');
   const turnButton = addButton('🔄 Turn', () => setTurnOpen(turnPop.hidden));
-  // Bigger and Smaller sit beside Turn (round 2): a sticker grows or shrinks
-  // a step at a time, never leaving its panel and never smaller than a thumb.
+  // Bigger and Smaller sit beside Turn (round 2): a sticker, a character or a
+  // picture grows or shrinks a step at a time, never leaving its panel and
+  // never smaller than a thumb. They pair up on one row; Turn owns a row.
   const biggerButton = addButton('➕ Bigger', () => sizeSelection(1));
   biggerButton.title = 'Make the sticker bigger';
   biggerButton.setAttribute('aria-label', 'Make the sticker bigger');
@@ -897,13 +906,20 @@ export function setup(editor) {
   /**
    * Close ➕ Bigger at the edge of the panel and ➖ Smaller at the smallest
    * size, so a button that could only nudge or overshoot is never offered.
+   * The spoken name says what is chosen: sticker, character or picture.
    */
   function refreshSizeButtons() {
     const size = editor.comic.page;
     const panels = effectivePanels(editor.comic, editor.currentPage);
-    const chosen = chosenStickers();
-    biggerButton.disabled = !chosen.some((o) => !o.locked && sizePatch(o, 1, panels, size));
-    smallerButton.disabled = !chosen.some((o) => !o.locked && sizePatch(o, -1, panels, size));
+    const chosen = resizables();
+    biggerButton.disabled = !chosen.some((o) => !o.locked && sizePatch(o, 1, panels, size, editor.comic));
+    smallerButton.disabled = !chosen.some((o) => !o.locked && sizePatch(o, -1, panels, size, editor.comic));
+    const kinds = new Set(chosen.map((o) => (o.type === 'image' ? 'picture' : o.type)));
+    const word = kinds.size === 1 ? [...kinds][0] : 'thing';
+    biggerButton.title = `Make the ${word} bigger`;
+    biggerButton.setAttribute('aria-label', `Make the ${word} bigger`);
+    smallerButton.title = `Make the ${word} smaller`;
+    smallerButton.setAttribute('aria-label', `Make the ${word} smaller`);
   }
 
   /** Show, hide and label the bar from the current selection. */
@@ -928,12 +944,19 @@ export function setup(editor) {
     flipButton.hidden = !chosen.some((object) => flipPatch(object));
     flipUpButton.hidden = !chosen.some((object) => flipVPatch(object));
     // Turn and Tip are for stickers and characters: a bubble's words would read
-    // sideways. Bigger and Smaller are for stickers only, and sit beside Turn.
-    const anySticker = chosenStickers().length > 0;
+    // sideways. Bigger and Smaller are for stickers, characters and pictures
+    // set as Character or Object (never a Background).
+    const anyResizable = resizables().length > 0;
     const anyTurnable = chosen.some((object) => object.type === 'sticker' || object.type === 'character');
     turnButton.hidden = !anyTurnable;
-    biggerButton.hidden = !anySticker;
-    smallerButton.hidden = !anySticker;
+    biggerButton.hidden = !anyResizable;
+    smallerButton.hidden = !anyResizable;
+    // W1: keep the two-per-row grid even. 🔄 Turn owns a whole line of its own
+    // (so Flip | Upside-down above and Bigger | Smaller below are pairs), and
+    // for a picture, which has no Turn, ↔️ Flip takes that line instead of
+    // sitting beside a hole.
+    turnButton.classList.toggle('objects-full-row', anyTurnable);
+    flipButton.classList.toggle('objects-full-row', !anyTurnable && !flipButton.hidden);
     if (turnButton.hidden && !turnPop.hidden) setTurnOpen(false);
     refreshTurnButtons();
     refreshSizeButtons();

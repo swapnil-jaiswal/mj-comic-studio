@@ -32,7 +32,9 @@ describe('fancy panel', () => {
     expect(texts).toContain('Arch');
     expect(texts).toContain('Big arch');
     expect(texts).toContain('💥 Make it pop');
-    expect(texts.filter((t) => /Hero title|Ribbon|Spooky|Cool/.test(t)).length).toBe(4);
+    // Wave 5, P7: one-word tile names ("Hero", "Ribbon", ...) - the full name
+    // stays the button's accessible name.
+    expect(texts.filter((t) => /Hero|Ribbon|Spooky|Cool/.test(t)).length).toBe(4);
     expect(texts.some((t) => /Make my cover title/.test(t))).toBe(false);
   });
 

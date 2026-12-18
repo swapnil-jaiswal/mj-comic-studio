@@ -40,7 +40,7 @@ const PRINT_SCALE = 1;
 const QUALITY = 0.85;
 
 /**
- * Quality of the little page pictures in "Choose pages": the same page drawing
+ * Quality of the little page pictures in "Which pages?": the same page drawing
  * at a small size, only ever seen in a thumbnail, so it needs less.
  */
 const THUMB_QUALITY = 0.72;
@@ -246,14 +246,19 @@ function openPdfDialog(editor) {
   // would hide the Word line from a screen reader that reads the name first.
   dialog.setAttribute('aria-label', 'Save as PDF or Word');
 
-  const heading = el('h2', 'pdf-dialog-title', '📄 Save as PDF');
+  // The heading says what a child gets: a book they can keep and print.
+  const heading = el('h2', 'pdf-dialog-title', '📄 A book (PDF)');
   const label = el('p', 'pdf-label', 'Paper size');
   const row = el('div', 'pdf-paper-row');
   const a4Btn = button('A4', 'pdf-paper');
   const letterBtn = button('Letter', 'pdf-paper');
   const makeBtn = button(MAKE_WORDS, 'pdf-action');
-  const closeBtn = button('Close', 'pdf-close');
-  // "Choose pages" (plan C19): the box's own paper button, one row, shut until
+  // A plain ✖ Close button, 44 px like every other button in the box. The old
+  // word "Close" stays as its name for a screen reader (and any test that
+  // knows it).
+  const closeBtn = button('✖ Close', 'pdf-close');
+  closeBtn.setAttribute('aria-label', 'Close');
+  // "Which pages?" (plan C19): the box's own paper button, one row, shut until
   // it is pressed. A child who never presses it gets exactly the box they had.
   const chooseBtn = button(CHOOSE_WORDS, 'pdf-paper pdf-choose-open');
   chooseBtn.setAttribute('aria-expanded', 'false');
@@ -275,7 +280,7 @@ function openPdfDialog(editor) {
   /** Is the picker open now? */
   let choosing = false;
 
-  // "Choose pages" (plan C19). The picker counts the comic's pages and draws
+  // "Which pages?" (plan C19). The picker counts the comic's pages and draws
   // the little pictures itself; it never changes the comic. Its pictures are
   // made one at a time, only once the picker is really on screen.
   const chooser = createPageChooser({
@@ -354,7 +359,8 @@ function openPdfDialog(editor) {
     wordBtn.disabled = working;
     // "Close" stays usable: closing stops the job after the page it is on, so
     // on a phone it says what it does while the pages are being drawn.
-    closeBtn.textContent = stopping ? '✖ Stop' : 'Close';
+    closeBtn.textContent = stopping ? '✖ Stop' : '✖ Close';
+    closeBtn.setAttribute('aria-label', stopping ? 'Stop' : 'Close');
   };
   /** @param {string} text @param {string} [kind] */
   const show = (text, kind = '') => {
@@ -371,7 +377,7 @@ function openPdfDialog(editor) {
   a4Btn.addEventListener('click', () => choose('a4'));
   letterBtn.addEventListener('click', () => choose('letter'));
 
-  // "Choose pages": opens the numbered pictures once, and keeps them (and the
+  // "Which pages?": opens the numbered pictures once, and keeps them (and the
   // ticks) if it is pressed again to tuck them away. Nothing is ticked off by
   // opening it: every page starts in, so the box still makes the whole comic.
   chooseBtn.addEventListener('click', () => {

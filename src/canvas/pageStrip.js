@@ -125,6 +125,13 @@ export class PageStrip {
     this.lastCurrent = '';
     /** True once the message line is being watched (a laptop only). */
     this.statusWatched = false;
+    /**
+     * The laptop's stable slot for the app's message line, to the left of the
+     * pinned buttons (N1); null on a phone. The buttons never move when a note
+     * shows or clears, because the room for the note is always kept.
+     * @type {HTMLElement | null}
+     */
+    this.noteSlot = null;
     /** True when this window is a phone, so the strip is a tray. */
     this.mobile = looksLikePhone();
     /** True while the tray is open (a phone only; always false on a laptop). */
@@ -177,22 +184,34 @@ export class PageStrip {
       this.closeTray();
     });
     this.watchPhone();
+    this.render();
     // The app's message line (src/ui/app.css: `.status`) is fixed over the
     // right-hand end of the strip, which is now where the page buttons are:
     // while it is on screen they stand beside it rather than under it (C3).
+    // Watched after the first render, so the slot it measures already exists.
     if (!this.mobile) this.watchStatusLine();
-    this.render();
   }
 
   /**
-   * Keep the pinned buttons clear of the app's message line (C3).
+   * Keep the pinned buttons clear of the app's message line (C3, N1).
    *
-   * The line is drawn by src/main.js and sits over the strip's own row, so a
-   * sticky message would cover the buttons exactly when a child most wants
-   * them. Its width is the browser's to decide (the words in it), so it is
-   * measured and the room comes back as `--w2-R2-note` on the strip
-   * (src/ui/w2-R2.css). Nothing is read while it is hidden, and a line drawn
-   * somewhere else (while drawing, it rides above the bar) asks for no room.
+   * The line is drawn by src/main.js and sits down in the strip's own row, so
+   * a sticky message would cover the buttons exactly when a child most wants
+   * them. Before N1 the room it needed was taken off the pinned buttons, so the
+   * buttons jumped left whenever a note showed and back when it cleared. Now a
+   * a stable slot to the left of the buttons (`.pages-note-slot`) opens while a
+   * note is showing (never wider than the strip can spare beside the buttons),
+   * and the message line is placed in it: the buttons never move, and the note
+   * never covers the buttons or the page pictures (src/ui/w2-R2.css). With no
+   * note the slot takes no room, so the pictures keep the whole row. The slot
+   * is at most the message line's own widest size (src/ui/app.css: `.status`
+   * max-width 26rem), in the root font size.
+   *
+   * On a narrow laptop-style window (a tablet) there is no room for the slot in
+   * the row, so the slot stays closed and the message line is placed just above
+   * the strip (--w2-R2-note-bottom), clear of the buttons and pictures. While
+   * the strip is not on screen (drawing, the reader) the message line is left
+   * alone too.
    */
   watchStatusLine() {
     if (this.statusWatched) return;
@@ -202,16 +221,58 @@ export class PageStrip {
     this.statusWatched = true;
     const place = () => {
       const strip = this.el.getBoundingClientRect();
-      const box = line.hidden ? null : line.getBoundingClientRect();
-      const over = box && box.width > 0 && box.bottom > strip.top && box.top < strip.bottom;
-      let room = over ? Math.max(0, Math.ceil(strip.right - box.left)) : 0;
-      // Only where the pictures keep room for two pages beside it: on a narrow
-      // tablet stepping aside would squeeze every page off the strip, so there
-      // the message covers the buttons until it goes, as it always did.
+      const slotEl = this.noteSlot;
+      const root = document.documentElement;
+      if (strip.width <= 0 || !slotEl) {
+        this.el.style.setProperty('--w2-R2-slot', '0px');
+        if (slotEl) slotEl.hidden = true;
+        line.style.setProperty('--w2-R2-note-right', '0.5rem');
+        line.style.removeProperty('--w2-R2-note-bottom');
+        return;
+      }
       const pinned = this.el.querySelector('.pages-pinned');
       const buttons = pinned ? pinned.getBoundingClientRect().width : 0;
-      if (strip.width - buttons - room < TWO_PAGES) room = 0;
-      this.el.style.setProperty('--w2-R2-note', `${room}px`);
+      const rem = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
+      const gap = Math.round(0.5 * rem);
+      // The message line's own widest size (app.css `.status`: 26rem), and the
+      // narrowest slot worth opening in the row.
+      const widest = Math.round(26 * rem);
+      const narrowest = Math.round(20 * rem);
+      // What the strip can spare beside the pinned buttons while two page
+      // pictures still fit (Opus MEDIUM 5): the slot never takes more than that,
+      // and it only opens while a note is actually showing, so with no note the
+      // pictures have the whole row and the pinned buttons stay where they are.
+      const spare = strip.width - 2 * gap - buttons - 2 * gap - TWO_PAGES;
+      const slot = Math.min(widest, spare);
+      const lineShowing = !line.hidden && String(line.textContent || '').trim() !== '';
+      const showSlot = lineShowing && slot >= narrowest;
+      this.el.style.setProperty('--w2-R2-slot', showSlot ? `${slot}px` : '0px');
+      slotEl.hidden = !showSlot;
+      if (!showSlot) {
+        line.style.removeProperty('--w2-R2-note-max');
+        // No room for the slot in the row (a tablet, or a phone turned into a
+        // laptop window): the note sits just above the strip, the same look,
+        // clear of the pinned buttons and the page pictures (Sol M6).
+        line.style.setProperty('--w2-R2-note-right', '0.5rem');
+        if (lineShowing) {
+          const viewHeight = window.innerHeight || root.clientHeight || 0;
+          const above = Math.max(0, Math.round(viewHeight - strip.top + gap));
+          line.style.setProperty('--w2-R2-note-bottom', `${above}px`);
+        } else {
+          line.style.removeProperty('--w2-R2-note-bottom');
+        }
+        return;
+      }
+      // (The place is set on the message line itself, never on <html>: the
+      // laptop keeps no style of its own on the page's root.)
+      // The note's right edge lines up with the slot's right edge, so it sits
+      // in the slot, beside the buttons, never over them or the pictures.
+      const box = slotEl.getBoundingClientRect();
+      const viewport = root.clientWidth || window.innerWidth;
+      const right = Math.max(0, Math.round(viewport - box.right));
+      line.style.setProperty('--w2-R2-note-right', `${right}px`);
+      line.style.setProperty('--w2-R2-note-max', `${slot}px`);
+      line.style.removeProperty('--w2-R2-note-bottom');
     };
     this.placeNote = place;
     new MutationObserver(place).observe(line, {
@@ -222,7 +283,11 @@ export class PageStrip {
       characterData: true,
     });
     // The line keeps its box, but its words change its width.
-    if (typeof ResizeObserver === 'function') new ResizeObserver(place).observe(line);
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(place).observe(line);
+      // The strip itself hides (drawing, the reader, a turned screen).
+      new ResizeObserver(place).observe(this.el);
+    }
     // A narrower window moves the line too (it is fixed to the right edge).
     if (typeof window !== 'undefined') window.addEventListener('resize', place);
     place();
@@ -256,8 +321,13 @@ export class PageStrip {
     this.lastKey = '';
     if (wasOpen) this.announceClosed();
     // A window turned from a phone into a laptop gets the strip's own habits.
-    if (!next) this.watchStatusLine();
+    // render() builds the laptop strip and its note slot first, then the note
+    // is placed at once (DeepSeek LOW), before the first message arrives.
     this.render();
+    if (!next) {
+      this.watchStatusLine();
+      if (this.placeNote) this.placeNote();
+    }
   }
 
   /** True while the tray is on screen. */
@@ -402,15 +472,21 @@ export class PageStrip {
       actionsBox = document.createElement('div');
       actionsBox.className = 'pages-actions';
       this.el.append(pagesBox);
+      this.noteSlot = null;
+      this.scroller = null;
     } else {
-      // The laptop's two halves (C3): the pictures scroll on their own, and the
-      // buttons that change the pages are pinned at the right-hand end, where
-      // the length of a comic cannot push them off the screen.
+      // The laptop's three parts (C3, N1): the pictures scroll on their own,
+      // a stable empty slot waits for the app's message line, and the buttons
+      // that change the pages are pinned at the right-hand end, where the
+      // length of a comic cannot push them off the screen.
       pagesBox = document.createElement('div');
       pagesBox.className = 'pages-scroll';
+      this.noteSlot = document.createElement('div');
+      this.noteSlot.className = 'pages-note-slot';
+      this.noteSlot.setAttribute('aria-hidden', 'true');
       actionsBox = document.createElement('div');
       actionsBox.className = 'pages-pinned';
-      this.el.append(pagesBox, actionsBox);
+      this.el.append(pagesBox, this.noteSlot, actionsBox);
       this.scroller = pagesBox;
       pagesBox.addEventListener('scroll', () => { this.scrollLeft = pagesBox.scrollLeft; }, { passive: true });
     }

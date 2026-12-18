@@ -19,6 +19,10 @@
 /* The note's own [hidden] rule in app.css must still win: the display above is
    more specific than a bare class, so say it again here. */
 .shell-hint .shell-note[hidden] { display: none; }
+/* While a tool's panel would cover the note it steps out of sight (Astra N2):
+   visibility leaves its box in place, so the panel overlap can still be read
+   and the note is simply back once the panel closes. */
+.shell-hint .shell-note.is-away { visibility: hidden; }
 /* The words keep the note's top-left corner (a tap there still reaches the
    page underneath: the note itself takes no clicks). */
 .shell-hint .shell-note p { grid-column: 1; grid-row: 1; }
@@ -34,3 +38,19 @@
   padding: 0.2rem 0.8rem;
   font-size: 1em;
 }
+
+/* On a phone the sample note takes a row of its own above the page instead of
+   sitting over the page's top edge (Astra N2). shellHint.js measures the note
+   while it is on screen into --shell-note-space and adds .shell-note-above to
+   the body; the stage gives up exactly that much room at its top, so the page
+   is fitted below the note. No new colours, borders or fonts: only the room. */
+@media (max-width: 700px), (max-height: 500px) {
+  html[data-phone] body.shell-note-above .stage {
+    margin-top: var(--shell-note-space, 0px);
+  }
+}
+
+/* A1 (approved 18 Dec): the button wears the app's existing yellow, the one
+   the reader's big Next and The End's buttons use, so it is the thing to press. */
+.shell-hint .shell-note-start { background: #ffe066; font-weight: 700; }
+.shell-hint .shell-note-start:hover { background: #ffd43b; }

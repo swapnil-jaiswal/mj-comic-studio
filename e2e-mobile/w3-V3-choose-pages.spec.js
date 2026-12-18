@@ -1,8 +1,8 @@
 /**
- * Wave 3, piece V3: "Choose pages" in the 📄 Save PDF box (plan C19).
+ * Wave 3, piece V3: "Which pages?" in the 📄 Save PDF box (plan C19).
  *
  * A child who wants to share only part of the adventure opens the PDF box, as
- * always, and presses "Choose pages": a numbered little picture of every page
+ * always, and presses "Which pages?": a numbered little picture of every page
  * with a tick on each, "All" and "None", and a count. The main button then says
  * how many pages the file will hold. Nothing is ticked off by opening it, so a
  * child who never presses it still gets exactly the file the box always made.
@@ -163,7 +163,7 @@ test('the tick sits under the picture, beside its number, and never on it', asyn
   page.on('pageerror', (e) => errors.push(e.message));
   await openFourPages(page);
   const box = await openPdfBox(page);
-  await box.getByRole('button', { name: 'Choose pages' }).click();
+  await box.getByRole('button', { name: 'Which pages?' }).click();
   const tiles = box.locator('.pdf-choose-item');
   await expect(tiles).toHaveCount(4);
 
@@ -208,8 +208,8 @@ test('two pages ticked make a two-page file of those very pages', async ({ page 
   await box.getByRole('button', { name: 'Close' }).click();
   await expect(box).toBeHidden();
   const again = await openPdfBox(page);
-  await again.getByRole('button', { name: 'Choose pages' }).click();
-  await expect(again.getByRole('button', { name: 'Choose pages' })).toHaveAttribute('aria-expanded', 'true');
+  await again.getByRole('button', { name: 'Which pages?' }).click();
+  await expect(again.getByRole('button', { name: 'Which pages?' })).toHaveAttribute('aria-expanded', 'true');
 
   // A numbered picture with a tick on each, all of them in.
   const ticks = again.locator('.pdf-choose-tick');
@@ -255,7 +255,7 @@ test('two pages ticked make a two-page file of those very pages', async ({ page 
 test('"None" waits, and says what for', async ({ page }) => {
   await openFourPages(page);
   const box = await openPdfBox(page);
-  await box.getByRole('button', { name: 'Choose pages' }).click();
+  await box.getByRole('button', { name: 'Which pages?' }).click();
   await box.getByRole('button', { name: 'None' }).click();
 
   await expect(box.locator('.pdf-choose-count')).toHaveText('0 of 4 pages');
@@ -264,11 +264,11 @@ test('"None" waits, and says what for', async ({ page }) => {
   await expect(box.locator('.pdf-action')).toBeDisabled();
 
   // Tucked away, the box still says why its button waits.
-  await box.getByRole('button', { name: 'Choose pages' }).click();
+  await box.getByRole('button', { name: 'Which pages?' }).click();
   await expect(box.locator('.pdf-choose-hint')).toBeHidden();
   await expect(box.locator('.pdf-action')).toBeDisabled();
   await expect(box.getByText('Pick a page first.').filter({ visible: true })).toHaveCount(1);
-  await box.getByRole('button', { name: 'Choose pages' }).click();
+  await box.getByRole('button', { name: 'Which pages?' }).click();
   await expect(box.getByText('Pick a page first.').filter({ visible: true })).toHaveCount(1);
 
   // "All" brings every page back, and the box can make the file again.

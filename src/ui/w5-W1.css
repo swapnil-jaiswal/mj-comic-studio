@@ -1,0 +1,21 @@
+/* W1 (wave 5): the "This thing" panel's layout only.
+   No colour, border, shadow or font is introduced, and no words are set here
+   (the objects package sets them). Two rules:
+
+   - One button owns a whole line of its own, so the buttons around it keep
+     even two-to-a-row pairs in the dock's grid. For a sticker or a character
+     that button is 🔄 Turn: ↔️ Flip | ↕️ Upside-down, then 🔄 Turn (its pad
+     opens right under it, also full width), then ➕ Bigger | ➖ Smaller. For
+     a picture (which has no Turn) ↔️ Flip takes that line instead, so the
+     pair below it is still a pair and never sits beside a hole.
+   - "↕️ Upside-down" stays on one line in the dock's narrow column, in the
+     same words and the same font as its neighbours. */
+
+.dock-panel.objects-bar > .objects-full-row { grid-column: 1 / -1; }
+.objects-bar > .objects-full-row { flex: 1 1 100%; }
+
+.dock-panel.objects-bar > .objects-button[aria-label='↕️ Flip upside-down'] {
+  white-space: nowrap;
+  padding-left: 0;
+  padding-right: 0;
+}

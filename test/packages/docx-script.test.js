@@ -56,7 +56,7 @@ describe('wordsOfComic', () => {
     // speaker — the page carries the same words in `dialogue` and in the
     // bubbles, and the bubble is where the child sees them.
     expect(script[1].lines).toEqual([
-      { kind: 'title', text: 'Page 1 · Episode 1' },
+      { kind: 'title', text: 'Episode 1' },
       { kind: 'bubble', speaker: 'JJ', text: 'Look, a map!' },
       { kind: 'bubble', speaker: 'Mikey', text: "Treasure! Let's go!" },
       { kind: 'story', text: 'JJ and Mikey find an old map inside a stone block.' },

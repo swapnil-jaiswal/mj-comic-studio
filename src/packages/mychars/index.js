@@ -40,7 +40,10 @@ import {
 } from './save.js';
 import { castDiffers, saveToCast, updateSaved, useFromCast } from './cast.js';
 import { renderCastTab } from './castTab.js';
-import { copyToNextPanel, copyToNewPage, LAST_PANEL_LINE, ADD_PAGE_YES, ADD_PAGE_NO } from './nextPanel.js';
+import {
+  ADD_PAGE_NO, ADD_PAGE_YES, LAST_PANEL_LINE, copyToNextPanel, copyToNewPage, copyToPageAfter,
+  firstFreeFrame, goOnToPageLabel, pageAfter,
+} from './nextPanel.js';
 import { openPoseSheet } from './poseSheetStep.js';
 import { promoteToCharacter } from './promote.js';
 import { openRecentTray } from './recentTray.js';
@@ -49,6 +52,7 @@ import {
 } from './shelf.js';
 import { COPY_MESSAGE, buildPoseNotice, buildPosePrompt } from './prompt.js';
 import '../../ui/w1-W7.css';
+import '../../ui/w5-nextpanel.css';
 
 /** The tip line that makes background removal work well. */
 const TIP = 'Tip: in any AI tool, ask for \'full body, plain white background\' so the background comes off cleanly.';
@@ -2025,6 +2029,40 @@ export function setup(editor) {
   };
 
   /**
+   * The first answer at the last panel (W5 / Fable C24): "➡️ Go on to page N"
+   * when a next page exists with a free panel, putting the copy there in one
+   * undo step; otherwise — last page, or the next page has no free panel —
+   * "➕ Add a page", the page and the copy after this one. The choice is read
+   * again at the press, so the answer always matches what is on the page then.
+   * @param {object} object the picture character's object
+   */
+  const firstAnswer = (object) => {
+    problem = '';
+    const next = pageAfter(editor.comic, editor.currentPage);
+    if (!next || !firstFreeFrame(editor.comic, next.page)) {
+      addPageWithCopy(object);
+      return;
+    }
+    asking = false;
+    try {
+      copyToPageAfter(editor, object.id);
+    } catch (e) {
+      problem = (e && e.message) || 'That page could not be added.';
+      refresh();
+      return;
+    }
+    refresh();
+  };
+
+  /** The first answer's words for the page in front of the child right now. */
+  const firstAnswerLabel = () => {
+    const next = pageAfter(editor.comic, editor.currentPage);
+    return next && firstFreeFrame(editor.comic, next.page)
+      ? goOnToPageLabel(next.number)
+      : ADD_PAGE_YES;
+  };
+
+  /**
    * The ⚡ Faster group: ➡️ Next panel, 🕘 Use again, and the door to 🧩 4
    * poses. Each button shows its key, so a child sees the shortcut before
    * pressing it. The door is only ever in this group — never in the pose bar,
@@ -2050,20 +2088,32 @@ export function setup(editor) {
       row.append(note);
     }
     if (asking) {
+      // The question and its two answers, each answer one line and full width
+      // (W5 / N2): stacked so neither word ever wraps or is cut off.
+      const ask = document.createElement('div');
+      ask.className = 'mychars-ask';
       const line = document.createElement('span');
       line.className = 'mychars-note';
       line.textContent = ADD_PAGE_ASK;
-      const yes = button(ADD_PAGE_YES, () => addPageWithCopy(object));
+      const yes = button(firstAnswerLabel(), () => firstAnswer(object));
       const no = button(ADD_PAGE_NO, () => {
         asking = false;
         refresh();
       });
-      // The two answers side by side under the line (the same two-column row
-      // the other dialogs use), not wrapped in after it.
       const answers = document.createElement('div');
-      answers.className = 'mychars-pair';
+      answers.className = 'mychars-ask-answers';
       answers.append(yes, no);
-      row.append(line, answers);
+      ask.append(line, answers);
+      row.append(ask);
+      // Scroll the whole question into the dock's view when it appears, so a
+      // child at 1366x768 sees the line and both answers without hunting.
+      const reveal = () => {
+        if (asking && ask.isConnected && typeof ask.scrollIntoView === 'function') {
+          ask.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      };
+      reveal();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reveal);
       return;
     }
     row.append(button(`${NEXT_PANEL}  ]`, () => nextPanel(object)));

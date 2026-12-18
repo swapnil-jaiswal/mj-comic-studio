@@ -1,8 +1,8 @@
 /**
- * "Choose pages": the PDF box's page picker (plan C19).
+ * "Which pages?": the PDF box's page picker (plan C19).
  *
  * By default every page goes into the file and the box works exactly as it
- * always has, one press and done. "Choose pages" opens a row of numbered
+ * always has, one press and done. "Which pages?" opens a row of numbered
  * pictures, one per page, with a tick on each, All and None, and how many pages
  * are ticked. The pictures are the app's own page drawing at a small size,
  * made one at a time so an old laptop stays quick: each page's number and tick
@@ -19,7 +19,7 @@
 import '../../ui/w3-V3.css';
 
 /** The words on the door that opens the pictures. */
-export const CHOOSE_WORDS = 'Choose pages';
+export const CHOOSE_WORDS = 'Which pages?';
 
 /** The words on the two buttons that tick everything, or nothing. */
 export const ALL_WORDS = 'All';

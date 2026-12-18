@@ -1,0 +1,110 @@
+/* W5 (Fable N5, Astra N3): the 4-page adventure's heroes are picture cards:
+   a 72 px picture with the name under it, four to a row, with a tick on the
+   chosen one. The pictures are big enough for a child to tell the heroes
+   apart. Layout only: the card's colours, border, radius and font are the
+   storyboard sheet's own (.storyboard-toggle). The grid columns use
+   minmax(0, 1fr) so a narrow phone shrinks the cards instead of overflowing. */
+
+.storyboard-kit .storyboard-heroes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+
+.storyboard-kit .storyboard-heroes > .storyboard-count-label {
+  grid-column: 1 / -1;
+  margin-right: 0;
+}
+
+.storyboard-kit .storyboard-heroes .storyboard-pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 4px 3px;
+  font: 700 18px/1.15 system-ui, sans-serif;
+  white-space: normal;
+}
+
+/* The picture is about 72 px square; on a phone the column is narrower, so
+   max-width lets it shrink and aspect-ratio keeps it square. */
+.storyboard-kit .storyboard-heroes .storyboard-pick-picture {
+  flex: 0 0 auto;
+  width: 72px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.storyboard-kit .storyboard-heroes .storyboard-pick-name {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.15;
+}
+
+/* A phone is narrower than four laptop-sized columns: the columns shrink, and
+   the name steps down to the dialog's own 14 px so even a long hero name fits
+   on one line inside its card. Phones already scroll the whole dialog. */
+@media (max-width: 699.98px) {
+  .storyboard-dialog .storyboard-kit {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .storyboard-kit .storyboard-heroes { gap: 4px; }
+  .storyboard-kit .storyboard-heroes .storyboard-pick {
+    padding: 4px 0 3px;
+    font-size: 12.5px;
+  }
+}
+
+/* The tick sits in the card's top corner, on the card's own yellow when the
+   card is chosen (.storyboard-toggle[aria-pressed='true']), so it stays
+   readable over any picture. It is absolutely placed, so showing it moves no
+   word. */
+.storyboard-kit .storyboard-heroes .storyboard-pick-tick {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 16px;
+  line-height: 1;
+  border-radius: 999px;
+  background: #ffd23f;
+}
+
+/* The adventure's make button and its quiet line sit in the footer while the
+   adventure is open: Make starts at the dialog's own left edge (the same line
+   as the sentence above) and Close is pushed to the right. */
+.storyboard-dialog.storyboard-kit-open .storyboard-foot {
+  justify-content: flex-start;
+}
+.storyboard-dialog.storyboard-kit-open .storyboard-foot > .storyboard-secondary {
+  margin-left: auto;
+}
+.storyboard-dialog.storyboard-kit-open .storyboard-foot > .storyboard-add {
+  margin: 0;
+}
+.storyboard-dialog.storyboard-kit-open .storyboard-foot > .storyboard-empty {
+  margin: 4px 0;
+}
+
+/* With three rows of hero cards (a comic's own heroes, My cast's and the
+   ready-made ones) the adventure uses almost the whole 768 px screen, and the
+   list never scrolls. Only the adventure grows: the typed-panels dialog keeps
+   its own 90vh. */
+.storyboard-dialog.storyboard-kit-open {
+  max-height: 96vh;
+}

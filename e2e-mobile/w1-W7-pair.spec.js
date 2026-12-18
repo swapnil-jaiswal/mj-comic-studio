@@ -134,7 +134,7 @@ async function selectRobo(page) {
   await expect(page.getByRole('toolbar', { name: 'Robo poses' })).toBeVisible();
 }
 
-test('A10: the last-panel answers share one row in two equal columns', async ({ page }) => {
+test('W5 N2: the last-panel answers are stacked full-width lines in the app\'s own stylesheet', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await openComic(page);
@@ -145,22 +145,22 @@ test('A10: the last-panel answers share one row in two equal columns', async ({ 
   const stay = page.getByRole('button', { name: 'Stay here' });
   const a = await add.boundingBox();
   const s = await stay.boundingBox();
-  // One row: the same middle line, side by side, and nothing wrapped under.
-  expect(Math.abs((a.y + a.height / 2) - (s.y + s.height / 2))).toBeLessThan(4);
-  expect(s.x).toBeGreaterThan(a.x + a.width - 1);
-  // Two equal columns of the pair.
+  // Stacked: the second answer sits under the first, full width, one line.
+  expect(s.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
   expect(Math.abs(a.width - s.width)).toBeLessThan(2);
-  const pair = await add.evaluate((el) => {
+  expect(a.height).toBeLessThanOrEqual(52);
+  expect(s.height).toBeLessThanOrEqual(52);
+  const answers = await add.evaluate((el) => {
     const style = getComputedStyle(el.parentElement);
-    return { cls: el.parentElement.className, display: style.display, columns: style.gridTemplateColumns.split(' ').length };
+    return { cls: el.parentElement.className, display: style.display, direction: style.flexDirection };
   });
-  expect(pair).toEqual({ cls: 'mychars-pair', display: 'grid', columns: 2 });
+  expect(answers).toEqual({ cls: 'mychars-ask-answers', display: 'flex', direction: 'column' });
   // The rule comes with the app's own stylesheet (a <link> in the build), so
-  // the row never depends on My stuff's injected one being there first.
+  // the stack never depends on My stuff's injected one being there first.
   const inAppSheet = await page.evaluate(() => [...document.styleSheets].some((sheet) => {
     if (!sheet.ownerNode || sheet.ownerNode.tagName !== 'LINK') return false;
     try {
-      return [...sheet.cssRules].some((rule) => rule.selectorText === '.mychars-pair');
+      return [...sheet.cssRules].some((rule) => rule.selectorText && rule.selectorText.includes('.mychars-ask-answers'));
     } catch {
       return false;
     }

@@ -62,8 +62,12 @@ describe('the laptop page strip keeps its buttons out of the scrolling row', () 
     expect(pinned.querySelectorAll('.page-action')).toHaveLength(5);
     expect(scroller.querySelectorAll('.page-action')).toHaveLength(0);
 
-    // The buttons come after the pictures, at the right-hand end.
-    expect(scroller.nextElementSibling).toBe(pinned);
+    // The buttons come after the pictures, at the right-hand end, with the
+    // stable message slot between them (W7 N1).
+    const slot = el.querySelector('.pages-note-slot');
+    expect(slot, 'the laptop strip has a note slot').not.toBeNull();
+    expect(scroller.nextElementSibling).toBe(slot);
+    expect(slot.nextElementSibling).toBe(pinned);
   });
 
   it('says which way each arrow goes, and keeps the name it always had', () => {

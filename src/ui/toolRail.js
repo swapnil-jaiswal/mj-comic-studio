@@ -150,6 +150,37 @@ export function toolTile(tool) {
 }
 
 /**
+ * The tiles that fill the rail's whole width: the last tile of each heading
+ * whose group holds an odd number of tools.
+ *
+ * The rail is two columns, so an odd group would otherwise end its last tile
+ * beside an empty hole. It is the count that decides, never a tool's name, so
+ * a group still ends cleanly when tools are added or taken away. A phone's
+ * three-column Add sheet is told apart by its own stylesheet, not here.
+ * @param {object[]} tools registry.list(), in rail order
+ * @returns {Set<string>} tool ids
+ */
+export function wideTileIds(tools) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const tool of tools) {
+    const key = headingKey(tool);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  /** @type {Map<string, number>} */
+  const seen = new Map();
+  /** @type {Set<string>} */
+  const wide = new Set();
+  for (const tool of tools) {
+    const key = headingKey(tool);
+    const n = (seen.get(key) || 0) + 1;
+    seen.set(key, n);
+    if (n === counts.get(key) && n % 2 === 1) wide.add(tool.id);
+  }
+  return wide;
+}
+
+/**
  * Draw the whole rail.
  * @param {HTMLElement} nav the <nav id="tools">
  * @param {object[]} tools registry.list()
@@ -157,6 +188,7 @@ export function toolTile(tool) {
  */
 export function renderToolRail(nav, tools, { activeId = null, onPick }) {
   nav.textContent = '';
+  const wide = wideTileIds(tools);
   let heading = null;
   for (const tool of tools) {
     const key = headingKey(tool);
@@ -165,6 +197,9 @@ export function renderToolRail(nav, tools, { activeId = null, onPick }) {
       nav.append(headingRow(key));
     }
     const button = toolTile(tool);
+    // The last tile of an odd group fills both columns (f5-F4.css, laptop
+    // only); every other tile keeps its own half.
+    if (wide.has(tool.id)) button.classList.add('tool-wide');
     button.setAttribute('aria-pressed', String(tool.id === activeId));
     button.addEventListener('click', () => onPick(tool));
     nav.append(button);

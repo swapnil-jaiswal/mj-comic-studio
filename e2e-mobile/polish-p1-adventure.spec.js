@@ -210,7 +210,8 @@ test('polish P1: the adventure hides the other make button and says what to pick
 
   // Closing the adventure brings the storyboard's own button and count line
   // back, with the storyboard's own words.
-  await dialog.getByRole('button', { name: '📖 4-page adventure' }).click();
+  await dialog.getByRole('button', { name: '◀ Back to my panels' }).click();
+  await expect(dialog.getByRole('button', { name: '📖 4-page adventure' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: '📄 Make pages' })).toBeVisible();
   await expect(dialog.locator('.storyboard-summary')).toBeVisible();
   await expect(dialog.locator('.storyboard-summary')).toHaveText('Write what happens in panel 1 first.');

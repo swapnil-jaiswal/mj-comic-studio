@@ -30,6 +30,7 @@ import {
 import { readerHtml } from './reader.js';
 import { breathe, DEFAULT_SCALE, renderPageJpeg } from './render.js';
 import { offerFile } from '../../core/shareFile.js';
+import '../../ui/w5-W11.css';
 
 /** Pages are drawn at 1.5 x the page units and JPEG-encoded once. */
 const PAGE_SCALE = DEFAULT_SCALE;
@@ -374,7 +375,13 @@ function createDialog() {
   dialog.className = 'publish-dialog';
   dialog.setAttribute('aria-label', 'Publish this comic');
 
-  const heading = el('h2', 'publish-title', '🌍 Anyone can view this');
+  // W11 N4: the heading says what the button below really does — make a zip
+  // to put on a website — not that the comic is already online. The words
+  // "Anyone can view this" stay visible, and true, as a short line under the
+  // heading: a child reads them and the protected e2e specs that find them by
+  // text still see them. The grown-up line under that is unchanged.
+  const heading = el('h2', 'publish-title', '🌍 Put my comic on a website');
+  const viewLine = el('p', 'publish-view', 'Anyone can view this, once a grown-up puts it on the website.');
   const text = el('p', 'publish-text', 'Ask a grown-up to check it and put it online.');
 
   const nameField = el('label', 'publish-field');
@@ -415,7 +422,7 @@ function createDialog() {
   galleryLine.append('See all comics at ', galleryLink);
   galleryLine.hidden = true;
 
-  dialog.append(heading, text, nameField, nickField, buttons, status, galleryLine);
+  dialog.append(heading, viewLine, text, nameField, nickField, buttons, status, galleryLine);
 
   /** @type {any} */
   let editor = null;

@@ -108,14 +108,18 @@ test('(c) “📄 Make pages” is pale and dead until one panel has words', asy
   const hint = dialog.locator('.storyboard-summary');
   const look = () => make.evaluate((el) => {
     const style = getComputedStyle(el);
-    return { opacity: style.opacity, disabled: el.disabled };
+    return { opacity: style.opacity, color: style.color, background: style.backgroundColor, disabled: el.disabled };
   });
 
   // Nothing typed: grey, and pressing it makes nothing.
   const pagesBefore = await page.locator('.page-thumb').count();
   await expect(make).toBeDisabled();
   const plain = await look();
-  expect(plain.opacity).toBe('0.4');
+  // Wave 5 (approved): not ready = dark, readable words on the light green,
+  // not see-through white on pale green.
+  expect(plain.opacity).toBe('1');
+  expect(plain.color).toBe('rgb(20, 20, 20)');
+  expect(plain.background).toBe('rgb(217, 242, 220)');
   // The hint that says what to do first stays.
   await expect(hint).toBeVisible();
   await expect(hint).toHaveText('Write what happens in panel 1 first.');
@@ -127,7 +131,9 @@ test('(c) “📄 Make pages” is pale and dead until one panel has words', asy
   // One word in one panel turns it green and pressable.
   await dialog.locator('.storyboard-beat').first().locator('.storyboard-field').first().fill('Robo finds a map');
   await expect(make).toBeEnabled();
-  expect((await look()).opacity).toBe('1');
+  const ready = await look();
+  expect(ready.opacity).toBe('1');
+  expect(ready.background).not.toBe(plain.background);
   await expect(hint).toHaveText('1 panel → 1 page');
   expect(errors).toEqual([]);
 });
@@ -142,7 +148,9 @@ test('(d) the 4-page adventure lines up with the sentence above it', async ({ pa
     const left = (node) => Math.round(node.getBoundingClientRect().left);
     const kit = box.querySelector('.storyboard-kit');
     const labels = [...kit.querySelectorAll('.storyboard-count-label')];
-    const make = [...kit.querySelectorAll('button')].find((b) => b.textContent === '✅ Make my 4 pages');
+    // W5 moved the adventure's make button into the dialog's footer so the
+    // three rows of hero cards fit the screen; it still lines up on the left.
+    const make = [...box.querySelectorAll('button')].find((b) => b.textContent === '✅ Make my 4 pages');
     return {
       sentence: left(box.querySelector('.storyboard-hint')),
       headings: labels.map((n) => ({ text: n.textContent, left: left(n) })),
