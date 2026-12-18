@@ -23,8 +23,14 @@ import { buildFancyParts, fancyFontReady } from './render.js';
 
 /** The word every tile shows. */
 export const PREVIEW_TEXT = 'WOW';
-/** The box the preview is drawn in, in CSS pixels (the tile shows it small). */
-export const PREVIEW_W = 132;
+/**
+ * The box the preview is drawn in, in CSS pixels (the tile shows it at this
+ * same width, 110 px - wave 5, P7). It was 132 x 64: the drawn box was wider
+ * than the word, so most of the tile's picture was empty and the WOW came out
+ * narrower than its label. At 110 x 64 the box is about the word's own shape,
+ * so the WOW fills more of the 110 px strip the tile shows.
+ */
+export const PREVIEW_W = 110;
 export const PREVIEW_H = 64;
 /**
  * The preview is drawn at twice its shown size, so it is sharp on a phone, and

@@ -7,10 +7,14 @@
  * the caption package's `.captions-style-btn` look and every box keeps
  * `.captions-input`'s, so the laptop's picture of the panel changes in one way
  * only - a picture inside each tile - and only while the panel is open.
+ *
+ * Wave 5 added the two rules that make the dock fit 1366x768 (P7, N5) and the
+ * note for a title with too many words for fancy letters (N3). Same rule: no
+ * new colour, font or border.
  */
 
-/* One look tile: the look's name on top, its own "WOW" under it. Two tiles a
-   row, so the four looks are one even block. */
+/* One look tile: the look's one-word name on top (one line), its own "WOW"
+   under it. Two tiles a row, so the four looks are one even block. */
 .captions-style-btn.w2-r12-look {
   flex: 1 1 40%;
   min-width: 0;
@@ -20,15 +24,24 @@
   gap: 2px;
 }
 
-/* The look's name: the button's own words. */
-.w2-r12-look-words { display: block; }
+/* The look's one word ("💥 Hero"): always on one line, at the label's own
+   size. It never wraps to two lines; a tile too narrow for it lets the word
+   use the whole button width rather than pushing the tile taller. */
+.w2-r12-look-words {
+  display: block;
+  white-space: nowrap;
+  line-height: 1.15;
+}
 
-/* The drawn "WOW": as wide as the tile's words, and never taller than a finger. */
+/* The drawn "WOW": shown 110 px wide (wave 5, P7 - it was a box up to 132 px
+   wide with contain, so the word sat in a strip of empty space), with its own
+   110 x 64 shape kept while it loads so the tile never jumps. */
 .w2-r12-look-pic {
   display: block;
-  width: 100%;
-  max-width: 132px;
-  height: 64px;
+  width: 110px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 110 / 64;
   object-fit: contain;
 }
 
@@ -63,4 +76,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The note under the looks for a title with many words (N3): a sentence, the
+   panel's own note style, shown under the tiles only when it applies. */
+.w2-r12-long-note {
+  margin: 0;
+  font-weight: normal;
 }

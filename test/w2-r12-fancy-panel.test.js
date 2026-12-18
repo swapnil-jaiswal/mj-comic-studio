@@ -66,10 +66,14 @@ describe('C28: a picture of the look in every look tile', () => {
     }
   });
 
-  it('the look\'s name is still the button\'s own words', () => {
+  it('the look\'s one-word name is the tile\'s words, the full name is its accessible name', () => {
     const { el } = mount();
     const texts = [...el.querySelectorAll('button.w2-r12-look')].map((b) => b.textContent);
-    expect(texts).toEqual(['💥 Hero title', '🎗️ Ribbon banner', '👻 Spooky letters', '😎 Cool letters']);
+    // Wave 5, P7: one word on one line at the label's own size, so the tile is
+    // short enough for the dock to show Curve and the pen name below it.
+    expect(texts).toEqual(['💥 Hero', '🎗️ Ribbon', '👻 Spooky', '😎 Cool']);
+    expect([...el.querySelectorAll('button.w2-r12-look')].map((b) => b.getAttribute('aria-label')))
+      .toEqual(['Hero title', 'Ribbon banner', 'Spooky letters', 'Cool letters']);
     // ... and the words sit in their own element, above the picture.
     for (const tile of el.querySelectorAll('button.w2-r12-look')) {
       expect(tile.querySelector('.w2-r12-look-words').textContent).toBe(tile.textContent);
