@@ -81,7 +81,7 @@ describe('a cover is its picture’s own frame', () => {
     const first = pictures(plan)[0];
     // The title bar is shown first and stays whole under the first cover.
     expect(first.y).toBeGreaterThanOrEqual(title.y + title.h);
-    expect(title).toEqual({ x: 0, y: 0, w: 1240, h: title.h, kind: 'title' });
+    expect(title).toMatchObject({ x: 0, y: 0, w: 1240, h: title.h, kind: 'title' });
   });
 });
 

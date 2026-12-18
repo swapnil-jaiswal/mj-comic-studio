@@ -90,10 +90,11 @@ describe('frameMove: the panel fills the space above the buttons', () => {
     expect(move.scale).toBeLessThan(MAX_PAGE_ZOOM);
     const topLeft = onScreen(box, move, half.x, half.y);
     const bottomRight = onScreen(box, move, half.x + half.w, half.y + half.h);
-    // One of the two directions is filled to the margin.
+    // One of the two directions is filled to the margin: 24 px each side
+    // (12 px of page kept round the frame by the crop, 12 px of dark stage).
     const spareX = room.width - (bottomRight.x - topLeft.x);
     const spareY = room.height - (bottomRight.y - topLeft.y);
-    expect(Math.min(spareX, spareY)).toBeCloseTo(16, 0);
+    expect(Math.min(spareX, spareY)).toBeCloseTo(48, 0);
   });
 
   it('frames a title bar and a narration block the same way', () => {
@@ -124,18 +125,24 @@ describe('reveal: the stop being read, and putting the place back', () => {
     expect(r.total()).toBe(4);
     // The page opens on its first stop, which is the title bar.
     const first = revealPlan(comic, page).rects[0];
-    expect(r.frame()).toEqual(first);
+    // The frame on screen is the stop's content-safe box (its own frame grown
+    // around what is drawn in it), which for the title bar is the bar itself.
+    const safe = first.safe || first;
+    expect(r.frame()).toEqual({ x: safe.x, y: safe.y, w: safe.w, h: safe.h, kind: first.kind });
     expect(r.frame().kind).toBe('title');
     r.next();
     expect(r.frame().kind).toBe('panel');
     // The whole page has no stop standing out.
     const wholeOne = createReveal({ host: document.createElement('div'), comic, page, whole: true });
     expect(wholeOne.frame()).toBeNull();
-    // And nor has a reader who asked for less motion, who is shown it whole.
+    // A reader who asked for less motion still reads panel by panel (Z1): the
+    // first stop stands out, exactly as for everyone else.
     const quiet = createReveal({
       host: document.createElement('div'), comic, page, reducedMotion: true,
     });
-    expect(quiet.frame()).toBeNull();
+    expect(quiet.frame()).toEqual({ x: safe.x, y: safe.y, w: safe.w, h: safe.h, kind: first.kind });
+    expect(quiet.shown()).toBe(1);
+    expect(quiet.total()).toBe(4);
     r.destroy();
     wholeOne.destroy();
     quiet.destroy();

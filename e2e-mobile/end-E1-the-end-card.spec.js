@@ -245,7 +245,7 @@ test('the card covers the page, says 🎉 The End big in the comic font, and lea
   const hiddenBar = await page.evaluate(() => [...document.querySelectorAll('.export-reader-top button, .export-reader-bar button')]
     .filter((b) => b.hidden).map((b) => b.textContent.trim()));
   expect(hiddenBar).toEqual(expect.arrayContaining([
-    'The end ▶', '⏮ From the start', '🖨️ Print', '✨ Make another episode',
+    'The end ▶', '⏮ From the start', '🖨️ Print',
   ]));
   await expect(top.getByRole('button', { name: /Full screen/ })).toBeVisible();
   await expect(top.getByRole('button', { name: '✖ Close' })).toBeVisible();

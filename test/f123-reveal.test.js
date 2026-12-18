@@ -71,16 +71,26 @@ describe('reveal', () => {
     expect(r.shown()).toBe(r.total());
     expect(r.next()).toBe(false);
   });
-  it('reduced motion shows the finished whole page: not one cover is made', () => {
+  it('reduced motion still steps panel by panel, with jump cuts (Z1)', () => {
     const { comic, page } = twoPanels();
     const host = document.createElement('div');
     const r = createReveal({ host, comic, page, reducedMotion: true });
-    // Every panel on screen from the start, and nothing left to uncover.
+    // The page opens on its first stop, with the later pictures covered.
     expect(r.total()).toBeGreaterThanOrEqual(2);
-    expect(r.shown()).toBe(r.total());
-    expect(r.next()).toBe(false);
-    expect(host.querySelectorAll('[data-reveal-cover]').length).toBe(0);
-    expect(host.childElementCount).toBe(0);
+    expect(r.shown()).toBe(1);
+    expect(host.querySelectorAll('[data-reveal-cover]').length).toBe(r.total() - 1);
+    // Not one cover fades: there is no transition to run, and the frame the
+    // reader zooms to is still named.
+    for (const cover of host.querySelectorAll('[data-reveal-cover]')) {
+      expect(cover.style.transition).toBe('');
+    }
+    expect(r.frame()).not.toBeNull();
+    // One press: the next stop is on screen at once, with no fade.
+    expect(r.next()).toBe(true);
+    expect(r.shown()).toBe(2);
+    const left = host.querySelectorAll('[data-reveal-cover]');
+    expect(left.length).toBe(r.total() - 2);
+    for (const cover of left) expect(cover.hidden).not.toBe(true);
     r.destroy();
   });
   it('stopOf says which picture a moving thing waits for', () => {

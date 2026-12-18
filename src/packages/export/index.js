@@ -18,7 +18,7 @@ import { openViewer } from '../flipbook/viewer.js';
 import { objectCentre } from '../flipbook/place.js';
 import { offerFile, isPhoneView } from '../../core/shareFile.js';
 import { mountMotion, pageHasMotion } from './motion/layer.js';
-import { createReveal, motionGroups, COVER_FADE_MS } from './motion/reveal.js';
+import { createReveal, motionGroups, revealPlan, stopOf, COVER_FADE_MS } from './motion/reveal.js';
 import { createReadAloud, pageWords, stopWords } from './readAloud.js';
 import { prefersReducedMotion, watchHidden } from './motion/presets.js';
 import {
@@ -163,8 +163,8 @@ function breathe() {
  * @returns {{ label: string, disabled: boolean, stops: boolean }}
  */
 export function closeButtonPlan(phone, busy) {
-  if (!phone) return { label: '✖ Close the box', disabled: busy, stops: false };
-  return { label: busy ? '✖ Stop' : '✖ Close the box', disabled: false, stops: busy };
+  if (!phone) return { label: '✖ Close', disabled: busy, stops: false };
+  return { label: busy ? '✖ Stop' : '✖ Close', disabled: false, stops: busy };
 }
 
 // ---------------------------------------------------------------------------
@@ -191,10 +191,13 @@ function openPicturePanel(editor) {
   // safe thing to make there, and a whole comic can take a while (plan:
   // "this page only" first on phones).
   const oneBtn = makeButton(isPhoneView() ? '🖼️ This page only' : '🖼️ This page', 'export-big');
-  const allBtn = makeButton('📦 All pages (zip)', 'export-big');
+  // A child's words: no "(zip)" — the file name is added when it is saved.
+  const allBtn = makeButton('📦 All pages', 'export-big');
   const status = el('p', 'export-popover-status', '');
   status.setAttribute('aria-live', 'polite');
-  const closeBtn = makeButton('✖ Close the box', 'export-small');
+  // The ✖ is an ordinary button in the box's own button style (C5): a normal
+  // finger-sized button, not an underlined link.
+  const closeBtn = makeButton('✖ Close', 'export-pill');
   pop.append(heading, oneBtn, allBtn, status, closeBtn);
   document.body.append(pop);
 
@@ -320,6 +323,20 @@ function openPicturePanel(editor) {
 // ---------------------------------------------------------------------------
 
 /**
+ * The buttons the reader's own bar offers on an ordinary page, left to right
+ * (P3): Back, Next, Pause/Replay, the Panel by panel switch and Read to me,
+ * plus 🖨️ Print on a laptop. ✨ Make another episode is The End card's own
+ * choice only — it is not in the bar on an ordinary page — and a phone has no
+ * printer, so it gets no Print. The phone's own top-bar buttons (From the
+ * start, Full screen) join its bar after these.
+ * @param {{ phone?: boolean }} [options]
+ * @returns {string[]}
+ */
+export function readerBarButtons({ phone = false } = {}) {
+  return ['back', 'next', 'pause', 'replay', 'whole', 'read', ...(phone ? [] : ['print'])];
+}
+
+/**
  * What the reader's Next button says. It names what the press will do on the
  * page being read: "Next panel ▶" while a covered stop is left there (a
  * picture, or the narration under the last one), and "Next page ▶" only when
@@ -355,9 +372,18 @@ export function counterWords(pageAt, pages, place) {
 
 /**
  * The gap left around the panel the reader is reading, so no edge of the child's
- * drawing ever touches the screen's own edge (C8).
+ * drawing ever touches the screen's own edge (C8). It is the 12 px of page the
+ * crop keeps around the frame plus 12 px of dark stage beyond that (P4).
  */
-const FRAME_MARGIN = 8;
+const FRAME_MARGIN = 24;
+
+/**
+ * How much of the enlarged page is kept around the stop's frame, in screen
+ * pixels (P4): the panel frame and its own line sit inside this window, and the
+ * dark stage shows beyond it. Without the crop the white page margin ran from
+ * the panel to the buttons.
+ */
+const FRAME_CROP_PAD = 12;
 
 /**
  * The most the page picture is ever enlarged (C8). Past this the picture turns
@@ -490,14 +516,13 @@ function openReader(editor) {
   });
   readBtn.hidden = !readAloud.available();
   const printBtn = makeButton('🖨️ Print', 'export-pill');
-  const episodeBtn = makeButton('✨ Make another episode', 'export-pill');
-  // A phone has no printer to send a comic to, so the button is left out
-  // there rather than shown and unable to do anything.
-  bar.append(
-    backBtn, nextBtn, pauseBtn, replayBtn, wholeBtn, readBtn,
-    ...(onPhone ? [] : [printBtn]), episodeBtn,
-    ...(onPhone ? newButtons : []),
-  );
+  // The bar's own buttons, left to right, as readerBarButtons plans them:
+  // ✨ Make another episode is on The End card only (P3), and a phone gets no
+  // Print (it has no printer to send a comic to).
+  const barButtons = { back: backBtn, next: nextBtn, pause: pauseBtn, replay: replayBtn, whole: wholeBtn, read: readBtn, print: printBtn };
+  const barIds = readerBarButtons({ phone: onPhone });
+  for (const id of barIds) bar.append(barButtons[id]);
+  if (onPhone) bar.append(...newButtons);
 
 
   overlay.append(top, stage, bar);
@@ -694,12 +719,19 @@ function openReader(editor) {
       node.style.transformOrigin = '';
     }
     // The stage clips, so the enlarged page never reaches the buttons; with the
-    // whole page in it there is nothing to clip.
+    // whole page in it there is nothing to clip. The crop around a stop's frame
+    // (P4) goes with the move.
     stage.style.overflow = '';
+    playLayer.style.transition = 'none';
+    playCrop = null;
+    for (const node of [img, motionHost, revealHost, playLayer]) node.style.clipPath = '';
     img.removeAttribute('data-reader-frame');
     img.removeAttribute('data-reader-zoom');
     placePlayButtons();
   }
+
+  /** The time the frame's current glide lands (0: no glide running). */
+  let glideEndsAt = 0;
 
   /**
    * Move the page so the stop the child is reading fills the stage above the
@@ -707,15 +739,16 @@ function openReader(editor) {
    *
    * The covers and the moving layer take the same slide and scale as the
    * picture, so they sit on it exactly as they did before the move. A child who
-   * asked for less motion is never moved: `frame()` answers null there, so the
-   * page is shown whole, exactly as it always was.
+   * asked for less motion is moved as a jump cut (Z1): the same framing, with
+   * no transition at all.
    * @param {{ glide?: boolean }} [opts] glide: false jumps, with no transition
    */
   function applyFrame(opts = {}) {
-    const glide = opts.glide !== false;
+    const glide = opts.glide !== false && !prefersReducedMotion(window);
     const rect = whole || !reveal || typeof reveal.frame !== 'function' ? null : reveal.frame();
+    const box = rect ? pageBox() : null;
     const move = rect
-      ? frameMove(rect, editor.comic.page, pageBox(), {
+      ? frameMove(rect, editor.comic.page, box, {
         width: stage.clientWidth,
         height: stage.clientHeight,
       })
@@ -724,22 +757,77 @@ function openReader(editor) {
       clearFrame();
       return;
     }
-    const transition = glide ? `transform ${COVER_FADE_MS}ms ease` : 'none';
+    // The crop glides with the page (P4): the clip is part of the same move, so
+    // the panel being left stays in view until the slide has carried it out.
+    const transition = glide
+      ? `transform ${COVER_FADE_MS}ms ease, clip-path ${COVER_FADE_MS}ms ease`
+      : 'none';
     const spec = `translate(${move.x.toFixed(2)}px, ${move.y.toFixed(2)}px) scale(${move.scale.toFixed(4)})`;
+    // When this glide lands; a resize before then keeps it gliding (L1).
+    glideEndsAt = glide ? Date.now() + COVER_FADE_MS : 0;
     for (const node of [img, motionHost, revealHost]) {
       node.style.transition = transition;
       node.style.transformOrigin = '0 0';
       node.style.transform = spec;
     }
+    // The ▶ buttons' own crop window in the stage glides with them too.
+    playLayer.style.transition = glide ? `clip-path ${COVER_FADE_MS}ms ease` : 'none';
     // The ▶ buttons follow their flipbooks but keep their own size: enlarged
-    // with the page they would hide the panel.
+    // with the page they would hide the panel. They are placed after the crop
+    // is known, so an edge target can be nudged inside it.
     framed = move;
-    placePlayButtons({ glide });
     // The stage is what the child sees: an enlarged page is clipped to it, so
     // no part of the picture can paint over the buttons or the counter.
     stage.style.overflow = 'hidden';
+    // P4: the enlarged page is cropped to the stop's frame plus a small pad,
+    // so the dark stage shows all round the panel, not the white page margin.
+    cropToFrame(rect, box, move);
+    placePlayButtons({ glide });
     img.setAttribute('data-reader-frame', [rect.x, rect.y, rect.w, rect.h].map((n) => Number(n).toFixed(2)).join(','));
     img.setAttribute('data-reader-zoom', move.scale.toFixed(4));
+  }
+
+  /**
+   * Crop the enlarged page stack to the stop's frame plus a small pad of the
+   * page around it, in screen pixels (P4). Beyond the crop is the dark stage:
+   * scaling alone left the page's own white margin running to the buttons.
+   *
+   * The picture, the covers and the moving things are one transformed stack,
+   * so one `clip-path` in their own coordinates (divided by the zoom, because
+   * the clip travels with the transform) crops them all together and they stay
+   * lined up. The ▶ buttons live in the stage itself and are cropped by the
+   * same window in stage pixels.
+   * @param {{ x: number, y: number, w: number, h: number, kind?: string }} rect the stop's frame, in page units
+   * @param {{ left: number, top: number, width: number, height: number }} box the page picture, in the stage
+   * @param {{ x: number, y: number, scale: number }} move the frame's move
+   */
+  function cropToFrame(rect, box, move) {
+    const page = editor.comic.page || {};
+    const pageW = Number(page.width) > 0 ? Number(page.width) : 1;
+    const pageH = Number(page.height) > 0 ? Number(page.height) : 1;
+    if (!box || !(box.width > 0) || !(box.height > 0)) return;
+    const pad = FRAME_CROP_PAD / move.scale;
+    const fx = ((Number(rect.x) || 0) / pageW) * box.width;
+    const fy = ((Number(rect.y) || 0) / pageH) * box.height;
+    const fw = ((Number(rect.w) || 0) / pageW) * box.width;
+    const fh = ((Number(rect.h) || 0) / pageH) * box.height;
+    const left = Math.max(0, fx - pad);
+    const top = Math.max(0, fy - pad);
+    const right = Math.max(0, box.width - (fx + fw + pad));
+    const bottom = Math.max(0, box.height - (fy + fh + pad));
+    const inset = `inset(${top.toFixed(2)}px ${right.toFixed(2)}px ${bottom.toFixed(2)}px ${left.toFixed(2)}px)`;
+    for (const node of [img, motionHost, revealHost]) node.style.clipPath = inset;
+    const sx = box.left + move.x + fx * move.scale;
+    const sy = box.top + move.y + fy * move.scale;
+    const sw = fw * move.scale;
+    const sh = fh * move.scale;
+    const pl = Math.max(0, sx - FRAME_CROP_PAD);
+    const pt = Math.max(0, sy - FRAME_CROP_PAD);
+    const pr = Math.max(0, stage.clientWidth - (sx + sw + FRAME_CROP_PAD));
+    const pb = Math.max(0, stage.clientHeight - (sy + sh + FRAME_CROP_PAD));
+    playLayer.style.clipPath = `inset(${pt.toFixed(2)}px ${pr.toFixed(2)}px ${pb.toFixed(2)}px ${pl.toFixed(2)}px)`;
+    // The same window in the stage, so a ▶ button can stay wholly inside it.
+    playCrop = { left: pl, top: pt, right: stage.clientWidth - pr, bottom: stage.clientHeight - pb };
   }
 
   /**
@@ -749,7 +837,9 @@ function openReader(editor) {
    */
   function sharpen() {
     const finer = sharpness();
-    if (finer <= 1 || !reveal || prefersReducedMotion(window) || img.hasAttribute('data-reader-sharp')) return;
+    // A reduced-motion reader still gets a crisp panel: drawing the page finer
+    // is a still picture, not a move (Z1).
+    if (finer <= 1 || !reveal || img.hasAttribute('data-reader-sharp')) return;
     const mine = token;
     const at = index;
     const stale = () => closed || whole || mine !== token || img.hasAttribute('data-reader-sharp');
@@ -887,7 +977,20 @@ function openReader(editor) {
     // at a time), so it carries no aria-pressed: "Whole page, pressed" would
     // tell a screen reader the opposite of what is on screen.
     updateStart();
+    updateBack();
     updateCounter();
+  }
+
+  /**
+   * Back is there to undo one step (C25): at a later stop of this page it
+   * covers that stop again, and at the first stop it opens the page before.
+   * On page 1's first stop there is nothing before it, so Back stays disabled
+   * there, exactly as it always did. While The End card is up, the bar's Back
+   * closes the card on any page after the first, also as before.
+   */
+  function updateBack() {
+    const firstStop = whole || !reveal || reveal.isWhole() || reveal.shown() <= 1;
+    backBtn.disabled = cardOpen ? index === 0 : index === 0 && firstStop;
   }
 
   /**
@@ -1011,7 +1114,6 @@ function openReader(editor) {
   function showBarForCard() {
     const bar = readingBarShown({ cardOpen });
     printBtn.hidden = !bar.print;
-    episodeBtn.hidden = !bar.episode;
     showMotionPills();
     updateNext();
   }
@@ -1287,10 +1389,12 @@ function openReader(editor) {
   const playLayer = el('div', 'flipbook-read-layer');
   playLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
   stage.append(playLayer);
-  /** @type {Array<{ button: HTMLButtonElement, object: object }>} */
+  /** @type {Array<{ button: HTMLButtonElement, object: object, stop: number }>} */
   let playButtons = [];
   /** The page's move now (frameMove), or null while the whole page shows. */
   let framed = null;
+  /** The ▶ layer's crop window in the stage, or null while the whole page shows. */
+  let playCrop = null;
 
   /** Put every button over the real middle of its flipbook, on the picture's shown size. */
   function placePlayButtons({ glide = false } = {}) {
@@ -1298,11 +1402,31 @@ function openReader(editor) {
     const move = framed || { x: 0, y: 0, scale: 1 };
     const box = pageBox();
     const pageSize = editor.comic.page;
-    for (const { button, object } of playButtons) {
+    // Panel by panel, only the stop being read has live ▶ buttons: the covered
+    // panels' cartoons are out of the crop and out of the tab order (M2).
+    const active = whole || !reveal || reveal.isWhole() ? Infinity : reveal.shown() - 1;
+    for (const entry of playButtons) {
+      const { button, object } = entry;
+      const show = entry.stop === active || active === Infinity;
+      // A button the keyboard was on that just hid hands focus to Next.
+      if (!show && document.activeElement === button && !nextBtn.hidden && !nextBtn.disabled) nextBtn.focus();
+      button.hidden = !show;
+      button.tabIndex = show ? 0 : -1;
       // A turned box turns about its top-left corner, so its middle has moved.
       const centre = objectCentre(object);
-      const cx = box.left + move.x + (centre.x / pageSize.width) * box.width * move.scale;
-      const cy = box.top + move.y + (centre.y / pageSize.height) * box.height * move.scale;
+      let cx = box.left + move.x + (centre.x / pageSize.width) * box.width * move.scale;
+      let cy = box.top + move.y + (centre.y / pageSize.height) * box.height * move.scale;
+      if (show && playCrop) {
+        // Keep the whole 44 px button inside the crop window: nudged inward,
+        // never cut by the frame's edge.
+        const hw = (button.offsetWidth || 88) / 2;
+        const hh = (button.offsetHeight || 44) / 2;
+        const fit = (value, low, high, half) => (high - low >= half * 2
+          ? Math.max(low + half, Math.min(high - half, value))
+          : (low + high) / 2);
+        cx = fit(cx, playCrop.left, playCrop.right, hw);
+        cy = fit(cy, playCrop.top, playCrop.bottom, hh);
+      }
       button.style.transition = glide ? `left ${COVER_FADE_MS}ms ease, top ${COVER_FADE_MS}ms ease` : 'none';
       button.style.left = `${Math.round(cx)}px`;
       button.style.top = `${Math.round(cy)}px`;
@@ -1313,12 +1437,21 @@ function openReader(editor) {
   function clearPlayButtons() {
     playLayer.textContent = '';
     playButtons = [];
+    playCrop = null;
   }
 
   /** @param {object | undefined} page */
   function buildPlayButtons(page) {
     clearPlayButtons();
     if (!page || !Array.isArray(page.objects)) return;
+    // Which reading stop each cartoon belongs to, so a covered panel's button
+    // can wait with the panel it is drawn in.
+    let plan = null;
+    try {
+      plan = revealPlan(editor.comic, page);
+    } catch (e) {
+      console.error(e);
+    }
     for (const object of page.objects) {
       if (!object || object.type !== 'flipbook') continue;
       const b = makeButton('▶ Play cartoon', 'flipbook-read-play');
@@ -1335,7 +1468,8 @@ function openReader(editor) {
         openViewer(object, { title: editor.comic.title, editor });
       });
       playLayer.append(b);
-      playButtons.push({ button: b, object });
+      const stop = plan ? stopOf(editor.comic, page, object, plan) : 0;
+      playButtons.push({ button: b, object, stop });
     }
     placePlayButtons();
   }
@@ -1418,12 +1552,70 @@ function openReader(editor) {
   }
 
   /**
-   * @param {number} wanted
-   * @param {{ quiet?: boolean, keepShown?: number }} [opts]
-   *   quiet: the same page again (a resize), so the reader's own switch and its
-   *   line are left alone; keepShown: how many stops of it the child had read.
+   * Back one step (C25). While The End card is up it closes the card first, as
+   * it always did. In panel by panel with more than the first stop showing, it
+   * covers the last uncovered stop again — the page glides back to the stop
+   * before, that stop's moves stop and the voice says the stop now on screen —
+   * so Next uncovers it again. Only at the first stop does Back open the page
+   * before, with all its panels showing.
    */
-  async function showPage(wanted, { quiet = false, keepShown = 0 } = {}) {
+  function goBack() {
+    const wasOnBack = document.activeElement === backBtn;
+    if (cardOpen) {
+      backToPage();
+      return;
+    }
+    if (!whole && reveal && typeof reveal.back === 'function' && reveal.shown() > 1) {
+      if (reveal.back()) {
+        // The panel just covered stops its moves; the ones before stay as they
+        // were. The frame glides back and the words follow the stop on screen.
+        syncMotions();
+        updateNext();
+        applyFrame();
+        sayStop();
+        keepFocusInReader(wasOnBack);
+        return;
+      }
+    }
+    // On page 1 there is nothing before: stay put (the Back button is disabled).
+    if (index <= 0) return;
+    // Back keeps the child in panel by panel on the page before, with every
+    // panel uncovered, so one more Back re-covers its last stop (L4). From
+    // Whole page it opens the page before whole, as it always did.
+    const turned = showPage(index - 1, whole ? { wholePage: true } : { allPanels: true });
+    // Focus is settled once the page before is built: Back is disabled only
+    // while it loads, so the keyboard goes back to Back (or to Next when Back
+    // really is disabled), and a second Enter goes back again, not forward.
+    if (wasOnBack) {
+      Promise.resolve(turned).then(() => {
+        if (closed) return;
+        if (!backBtn.disabled) backBtn.focus();
+        else keepFocusInReader(true);
+      });
+    }
+  }
+
+  /**
+   * Back has just become disabled while it held the keyboard (the first stop of
+   * page 1, whatever branch got there): hand focus to Next, which is still a
+   * live button, so the arrow keys and Enter keep working in the reader instead
+   * of focus falling out onto the page behind it.
+   * @param {boolean} wasOnBack did Back have focus before the step?
+   */
+  function keepFocusInReader(wasOnBack) {
+    if (closed || !wasOnBack || !backBtn.disabled || nextBtn.hidden || nextBtn.disabled) return;
+    nextBtn.focus();
+  }
+
+  /**
+   * @param {number} wanted
+   * @param {{ quiet?: boolean, keepShown?: number, allPanels?: boolean, wholePage?: boolean }} [opts]
+   *   quiet: the same page again (a resize), so the reader's own switch and its
+   *   line are left alone; keepShown: how many stops of it the child had read;
+   *   allPanels: open it panel by panel with every panel already uncovered
+   *   (Back to the page before, C25); wholePage: open it whole (Back from Whole page).
+   */
+  async function showPage(wanted, { quiet = false, keepShown = 0, allPanels = false, wholePage = false } = {}) {
     const comic = editor.comic;
     const last = comic.pages.length - 1;
     const at = Math.max(0, Math.min(last, wanted));
@@ -1443,13 +1635,14 @@ function openReader(editor) {
       // The last page's words never run on over the new one.
       readAloud.stop();
     }
-    backBtn.disabled = at === 0;
     buildPlayButtons(comic.pages[at]);
     if (!quiet) {
       note.textContent = '';
       // The switch starts as this page asks: panel by panel only when the page
       // was saved that way. It is the reader's setting, not the comic's.
-      whole = comic.pages[at]?.reveal !== 'panels';
+      // Back to the page before stays in the mode the child was reading in
+      // (C25, L4): panel by panel with every panel uncovered, or whole.
+      whole = wholePage || (allPanels ? false : comic.pages[at]?.reveal !== 'panels');
     }
     // Where this page starts and what Next does, in words.
     updateNext();
@@ -1479,7 +1672,7 @@ function openReader(editor) {
         return;
       }
       // Next may have been pressed while the picture was being drawn again.
-      buildReveal(comic.pages[at], quiet && !whole && reveal ? reveal.shown() : keepShown);
+      buildReveal(comic.pages[at], quiet && !whole && reveal ? reveal.shown() : (allPanels ? Infinity : keepShown));
       // Then the whole page moves so the stop being read fills the screen (C8);
       // a page made again after a resize jumps there instead of gliding.
       applyFrame({ glide: !quiet });
@@ -1631,6 +1824,10 @@ function openReader(editor) {
     closed = true;
     token += 1;
     clearTimeout(resizeTimer);
+    if (stageWatch) {
+      stageWatch.disconnect();
+      stageWatch = null;
+    }
     window.removeEventListener('resize', onResize);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
     // Leaving the reader leaves full screen too, so the browser's own bar never
@@ -1694,14 +1891,7 @@ function openReader(editor) {
   document.addEventListener('fullscreenchange', onFullscreenChange);
 
   closeBtn.addEventListener('click', close);
-  backBtn.addEventListener('click', () => {
-    // Back from the card returns to the last page, not to the page before it.
-    if (cardOpen) {
-      backToPage();
-      return;
-    }
-    showPage(index - 1);
-  });
+  backBtn.addEventListener('click', goBack);
   nextBtn.addEventListener('click', goNext);
   startBtn.addEventListener('click', () => {
     closeCard();
@@ -1759,7 +1949,6 @@ function openReader(editor) {
     sayStop();
   });
   printBtn.addEventListener('click', printAll);
-  episodeBtn.addEventListener('click', makeEpisode);
   // The page picture changes size when it loads, so the ▶ buttons and the two
   // layers follow it.
   img.addEventListener('load', () => {
@@ -1785,12 +1974,9 @@ function openReader(editor) {
       close();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      // Back from the card returns to the last page, as the button does.
-      if (cardOpen) {
-        backToPage();
-        return;
-      }
-      showPage(index - 1);
+      // The same step as the Back button: the card first, then one stop or the
+      // page before (C25).
+      goBack();
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       goNext();
@@ -1822,6 +2008,36 @@ function openReader(editor) {
     sharp = null;
     showPage(index, { quiet: true, keepShown: reached });
   }
+  /** The stage's size changes when the reading bar wraps (a phone's words
+   *  change): the layers and the frame follow it, with no window resize. */
+  let stageWatch = null;
+  /** Settles a glide after a mid-move stage resize (L1); null when none waits. */
+  let settleGlide = null;
+  function watchGlideEnd() {
+    if (settleGlide) img.removeEventListener('transitionend', settleGlide);
+    settleGlide = (e) => {
+      if (e.target !== img || e.propertyName !== 'transform') return;
+      img.removeEventListener('transitionend', settleGlide);
+      settleGlide = null;
+      if (closed || !framed) return;
+      placeLayers();
+      applyFrame({ glide: false });
+    };
+    img.addEventListener('transitionend', settleGlide);
+  }
+  if (typeof ResizeObserver === 'function') {
+    stageWatch = new ResizeObserver(() => {
+      if (closed) return;
+      placeLayers();
+      // A move already running keeps gliding to the new box instead of being
+      // cut short; once it lands, the frame is placed once more (L1).
+      const gliding = !!framed && Date.now() < glideEndsAt;
+      applyFrame({ glide: gliding });
+      if (gliding) watchGlideEnd();
+    });
+    stageWatch.observe(stage);
+  }
+
   window.addEventListener('resize', onResize);
 
   document.body.append(overlay);

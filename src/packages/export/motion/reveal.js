@@ -103,22 +103,26 @@ export function revealPlan(comic, page) {
     return frame;
   }
   const rects = (Array.isArray(stops) ? stops : []).map((stop) => {
+    // The stop as readingStops grew it: its frame plus everything drawn in it
+    // (assigned objects, bubble tails). The crop and the zoom must hold all of
+    // it or the child's own words are cut off; the cover keeps the plain frame
+    // so it does not reach back over the stop before (P4, Sol M1).
+    const safe = {
+      x: stop.x * width,
+      y: stop.y * height,
+      w: stop.w * width,
+      h: stop.h * height,
+    };
     if (paintFrames && stop.kind === 'panel') {
       const frame = frameAt(panelAt);
       panelAt += 1;
       if (frame) {
         return {
-          x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0, kind: stop.kind,
+          x: Number(frame.x) || 0, y: Number(frame.y) || 0, w: Number(frame.w) || 0, h: Number(frame.h) || 0, kind: stop.kind, safe,
         };
       }
     }
-    return {
-      x: stop.x * width,
-      y: stop.y * height,
-      w: stop.w * width,
-      h: stop.h * height,
-      kind: stop.kind,
-    };
+    return { ...safe, kind: stop.kind, safe };
   });
   return { whole: copy.uncovered === true, rects };
 }
@@ -273,9 +277,10 @@ export function motionGroups(comic, page, opts = {}) {
  * anything is covered, so a page always opens on its title or first picture.
  * With `whole` (or an uncovered page) nothing is covered at all.
  *
- * A child who asked for less motion is shown the finished whole page: reduced
- * motion puts the page in the same state as `whole`, so not one cover is made
- * and no panel is ever hidden.
+ * A child who asked for less motion is shown the stops as jump cuts (Z1): the
+ * covers are still made and taken off, and the reader still zooms to the stop
+ * being read, but nothing fades or glides — each cover is hidden at once and
+ * every move is made with no transition. A whole page is still left whole.
  *
  * @param {{
  *   host: HTMLElement,
@@ -284,7 +289,7 @@ export function motionGroups(comic, page, opts = {}) {
  *   whole?: boolean,
  *   reducedMotion?: boolean,
  * }} opts
- * @returns {{ next(): boolean, showAll(): void, restore(count: number): void,
+ * @returns {{ next(): boolean, back(): boolean, showAll(): void, restore(count: number): void,
  *   shown(): number, total(): number,
  *   panels(): { shown: number, total: number },
  *   frame(): { x: number, y: number, w: number, h: number, kind: string } | null,
@@ -300,8 +305,10 @@ export function createReveal(opts = {}) {
   const plan = revealPlan(opts.comic, opts.page);
   const rects = plan.rects;
   const total = rects.length;
-  // Reduced motion: the whole page, finished, with nothing covered and no fade.
-  const whole = opts.whole === true || plan.whole || reduced;
+  // Reduced motion does not turn panel by panel into a whole page (Z1): the
+  // stops are still covered and stepped through, just as jump cuts — the
+  // covers are hidden outright and no transition is ever set on them.
+  const whole = opts.whole === true || plan.whole;
   const { width, height } = pageSizeOf(opts.comic);
 
   /** The covers, one per stop that is not the first: covers[i] covers rects[i + 1]. */
@@ -368,9 +375,11 @@ export function createReveal(opts = {}) {
       if (!reduced) {
         cover.style.transition = `opacity ${COVER_FADE_MS}ms ease`;
         // Once the fade is done the cover has nothing left to do. Stopping the
-        // transition keeps a second press from waiting on the same element.
+        // transition keeps a second press from waiting on the same element;
+        // a cover put back by back() with no transition (opacity 1) must not
+        // be hidden by a stale end event.
         cover.addEventListener('transitionend', () => {
-          cover.hidden = true;
+          if (cover.style.opacity === '0') cover.hidden = true;
         });
       }
       covers.push(cover);
@@ -392,7 +401,33 @@ export function createReveal(opts = {}) {
       cover.hidden = true;
       return;
     }
+    // A cover that back() put back has no transition of its own: give it the
+    // fade again before it goes.
+    cover.style.transition = `opacity ${COVER_FADE_MS}ms ease`;
+    cover.hidden = false;
     cover.style.opacity = '0';
+  }
+
+  /**
+   * Cover the last uncovered stop again (C25). False at the first stop (or on
+   * a page read whole), where the reader turns to the page before instead.
+   *
+   * The cover comes back at once — no fade, whatever the motion setting — so
+   * the stop is hidden again the moment Back is pressed. next() later gives it
+   * its fade back before taking it off again.
+   * @returns {boolean}
+   */
+  function back() {
+    if (whole || visible <= 1) return false;
+    const cover = covers[visible - 2];
+    visible -= 1;
+    if (cover) {
+      cover.setAttribute('data-reveal-cover', '');
+      cover.style.transition = 'none';
+      cover.style.opacity = '1';
+      cover.hidden = false;
+    }
+    return true;
   }
 
   return {
@@ -404,6 +439,8 @@ export function createReveal(opts = {}) {
       visible += 1;
       return true;
     },
+    /** Cover the last uncovered stop again. False at the first stop. */
+    back,
     /** Is everything on screen at once, with no covers made at all? */
     isWhole() {
       return whole;
@@ -448,8 +485,10 @@ export function createReveal(opts = {}) {
     frame() {
       if (whole || total < 2 || visible < 1) return null;
       const rect = rects[Math.min(visible, total) - 1];
-      if (!rect || !(rect.w > 0) || !(rect.h > 0)) return null;
-      return rect;
+      // The content-safe bounds: the frame grown to hold what is drawn in it.
+      const box = rect && rect.safe ? rect.safe : rect;
+      if (!box || !(box.w > 0) || !(box.h > 0)) return null;
+      return { x: box.x, y: box.y, w: box.w, h: box.h, kind: rect.kind };
     },
     /** How many stops the reader can see now. */
     shown() {

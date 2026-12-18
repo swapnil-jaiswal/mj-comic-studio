@@ -217,8 +217,12 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   // Let the glide finish before measuring where the panel came to rest.
   await page.waitForTimeout(500);
   const first = await readPanel(page);
-  expect(first.frame[0]).toBe(30);
-  expect(first.frame[1]).toBe(60);
+  // The stop's content-safe bounds: the panel grown to its caption, give or take
+  // the rounding of the saved stop fractions (R2 item 3).
+  expect(first.frame[0]).toBeCloseTo(30, 0);
+  expect(first.frame[1]).toBeCloseTo(60, 0);
+  expect(first.frame[2]).toBeCloseTo(1180, 0);
+  expect(first.frame[3]).toBeCloseTo(500, 0);
   // At least 85% of the stage across, with a small margin, and inside it.
   expect(first.panel.width / first.stage.width).toBeGreaterThanOrEqual(0.85);
   expect(first.panel.left).toBeGreaterThan(0);
@@ -227,7 +231,7 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   expect(first.panel.top + first.panel.height).toBeLessThanOrEqual(first.stage.height);
   // Never blurrier than 3x, and the glide is the reader's own cover length.
   expect(first.zoom).toBeLessThanOrEqual(3);
-  expect(first.transition).toBe('0.26s');
+  expect(first.transition).toContain('0.26s');
   expect(first.transform).not.toBe('none');
 
   // Next uncovers the second panel, and the page moves to it.
@@ -235,7 +239,7 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
   await page.waitForTimeout(400);
   const second = await readPanel(page);
-  expect(second.frame[1]).toBe(600);
+  expect(second.frame[1]).toBeCloseTo(600, 0);
   expect(second.panel.width / second.stage.width).toBeGreaterThanOrEqual(0.85);
   expect(second.panel.top + second.panel.height).toBeLessThanOrEqual(second.stage.height);
   // Both panels are read, so no cover is left anywhere.
@@ -248,7 +252,7 @@ test('the panel being read fills the screen, and a resize keeps the place (C8, C
   await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
   await expect(reader.locator('[data-reveal-cover]')).toHaveCount(0);
   const afterResize = await readPanel(page);
-  expect(afterResize.frame[1]).toBe(600);
+  expect(afterResize.frame[1]).toBeCloseTo(600, 0);
   expect(afterResize.panel.width / afterResize.stage.width).toBeGreaterThanOrEqual(0.85);
   expect(afterResize.panel.left + afterResize.panel.width).toBeLessThanOrEqual(afterResize.stage.width);
   expect(afterResize.panel.top + afterResize.panel.height).toBeLessThanOrEqual(afterResize.stage.height);
@@ -379,8 +383,8 @@ test('the page jumps for a child who asked for less motion, and glides for every
   await openComic(page);
   const reader = await openReader(page);
   await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-frame', /./, { timeout: 20000 });
-  // Everyone else: the glide has the reader's own cover length.
-  expect((await readPanel(page)).transition).toBe('0.26s');
+  // Everyone else: the glide has the reader's own cover length (transform and crop).
+  expect((await readPanel(page)).transition).toContain('0.26s');
 
   // The same reader, in a window where the child asked for less motion.
   const quietContext = await browser.newContext({
@@ -398,14 +402,33 @@ test('the page jumps for a child who asked for less motion, and glides for every
     });
     await expect(quietPage.locator('.page-thumb')).toHaveCount(1, { timeout: 20000 });
     const quietReader = await openReader(quietPage);
-    // The whole page, nothing moved, and no transition of any kind: a jump.
+    // Z1: panel by panel still steps through the panels, as jump cuts — the
+    // page is framed on the first panel, with no transition of any kind, and
+    // the second panel is still covered until Next.
+    await expect(quietReader.locator('.export-reader-page')).toHaveAttribute('data-reader-frame', /./, { timeout: 20000 });
     await expect(quietReader.locator('.export-reader-page')).toHaveAttribute('src', /^data:/, { timeout: 20000 });
     await quietPage.waitForTimeout(600);
     const still = await readPanel(quietPage);
-    expect(still.transform).toBe('none');
+    expect(still.frame[0]).toBeCloseTo(30, 0);
+    expect(still.frame[1]).toBeCloseTo(60, 0);
+    expect(still.frame[2]).toBeCloseTo(1180, 0);
+    expect(still.frame[3]).toBeCloseTo(500, 0);
+    expect(still.transform).not.toBe('none');
     expect(still.transition).toBe('0s');
-    // Every panel is on screen at once, as it always was for this reader.
+    await expect(quietReader.locator('[data-reveal-cover]')).toHaveCount(1);
+    await expect(quietReader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 1 of 2');
+    expect(await quietPage.evaluate(() => document.getAnimations().length)).toBe(0);
+    // One press: the next panel, at once and with no glide or fade.
+    await quietReader.getByRole('button', { name: 'Next panel ▶' }).click();
+    await expect(quietReader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 2 of 2');
     await expect(quietReader.locator('[data-reveal-cover]')).toHaveCount(0);
+    const moved = await readPanel(quietPage);
+    expect(moved.frame[0]).toBeCloseTo(30, 0);
+    expect(moved.frame[1]).toBeCloseTo(600, 0);
+    expect(moved.frame[2]).toBeCloseTo(1180, 0);
+    expect(moved.frame[3]).toBeCloseTo(500, 0);
+    expect(moved.transition).toBe('0s');
+    expect(await quietPage.evaluate(() => document.getAnimations().length)).toBe(0);
     expect(quietErrors).toEqual([]);
   } finally {
     await quietContext.close();
