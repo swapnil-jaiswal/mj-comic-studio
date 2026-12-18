@@ -315,3 +315,105 @@ test('4: only the active stop has a live ▶ Play cartoon, and it stays inside t
   expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Next panel ▶');
   await expect(back).toBeDisabled();
 });
+
+test('5a: a page that cannot be hidden (uncovered) keeps Back disabled on page 1', async ({ page }) => {
+  const panels = [
+    { id: 'p1', x: 30, y: 60, w: 570, h: 500 },
+    { id: 'p2', x: 640, y: 60, w: 570, h: 500 },
+  ];
+  // A caption across both panels: not inside any stop, so the page is uncovered
+  // and is shown whole, while still counting two reading stops.
+  const cap = caption('cap_wide', { id: 'p1', x: 0, y: 0, w: 0, h: 0 }, 'Across the page', {
+    x: 200, y: 900, w: 840, h: 200, panelId: null,
+  });
+  await openComic(page, comicFile([pageOf({ id: 'page_one', panels, objects: [cap] })], 'Uncovered'), 'uncovered.comic');
+  const reader = await openReader(page);
+  const back = reader.locator('.export-reader-bar').getByRole('button', { name: /^◀ Back$/ });
+  await expect(reader.locator('.export-reader-count')).toHaveText(/^Page 1 \/ 1/);
+  await expect(reader.locator('.export-reader-page')).not.toHaveAttribute('data-reader-frame', /./);
+  await expect(back).toBeDisabled();
+});
+
+function twoPages() {
+  const panels = (prefix) => [
+    { id: `${prefix}1`, x: 30, y: 60, w: 1180, h: 500 },
+    { id: `${prefix}2`, x: 30, y: 600, w: 1180, h: 500 },
+  ];
+  return comicFile([
+    pageOf({ id: 'page_one', panels: panels('a') }),
+    pageOf({ id: 'page_two', panels: panels('b') }),
+  ], 'Two pages');
+}
+
+test('5b: Back opens the page before panel by panel with all panels showing, so a second Back re-covers', async ({ page }) => {
+  await openComic(page, twoPages(), 'two-pages.comic', 2);
+  const reader = await openReader(page);
+  const counter = reader.locator('.export-reader-count');
+  const next = reader.locator('.export-reader-bar').getByRole('button', { name: NEXT_WORDS });
+  const back = reader.locator('.export-reader-bar').getByRole('button', { name: /^◀ Back$/ });
+  const switchBtn = reader.locator('.export-reader-bar [data-reading]');
+  const covers = reader.locator('[data-reveal-cover]');
+  const pageEl = reader.locator('.export-reader-page');
+
+  // Page 1 was saved panel by panel: read it, then turn to page 2.
+  await expect(counter).toHaveText(/^Page 1 \/ 2 · Panel 1 of 2$/);
+  await next.click();
+  await expect(counter).toHaveText(/^Page 1 \/ 2 · Panel 2 of 2$/);
+  await next.click();
+  await expect(counter).toHaveText(/^Page 2 \/ 2 · Panel 1 of 2$/);
+  await page.waitForTimeout(400);
+
+  // Back to page 1: panel by panel, every panel uncovered, framed on its last stop.
+  await back.click();
+  await expect(counter).toHaveText(/^Page 1 \/ 2 · Panel 2 of 2$/);
+  await expect(covers).toHaveCount(0);
+  await expect(switchBtn).toHaveText('Whole page');
+  await expect(back).toBeEnabled();
+  await expect(pageEl).toHaveAttribute('data-reader-frame', /^30\.0/);
+
+  // A second Back re-covers page 1's last stop (C25 across the page turn).
+  await back.click();
+  await expect(counter).toHaveText(/^Page 1 \/ 2 · Panel 1 of 2$/);
+  await expect(covers).toHaveCount(1);
+  await expect(back).toBeDisabled();
+  expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Next panel ▶');
+});
+
+test('5c: a stage resize during a glide keeps gliding to the new box instead of snapping', async ({ page }, testInfo) => {
+  test.skip(!PHONES.has(testInfo.project.name), 'a phone top bar wraps when the counter gains its panel words');
+  // Saved whole, so the reader opens on the whole page with the short counter.
+  await openComic(page, comicFile([pageOf({ id: 'page_one', panels: TWO_PANELS, reveal: null })], 'Two panels'), 'two-panels.comic');
+  const reader = await openReader(page);
+  const switchBtn = reader.locator('.export-reader-bar [data-reading]');
+  await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1');
+  await expect(switchBtn).toHaveText('Panel by panel');
+  await page.waitForTimeout(300);
+
+  // Watch the stage from outside: the reader's own observer runs first, so what
+  // is recorded is the state the resize left the page in.
+  await page.evaluate(() => {
+    const stageEl = document.querySelector('.export-reader-stage');
+    const img = document.querySelector('.export-reader-page');
+    const seen = [];
+    window.__r2resize = { seen, start: stageEl.getBoundingClientRect().height };
+    new ResizeObserver(() => {
+      seen.push({
+        height: stageEl.getBoundingClientRect().height,
+        transition: img.style.transition,
+        transform: img.style.transform,
+      });
+    }).observe(stageEl);
+  });
+  // Panel by panel: the counter gains " · Panel 1 of 2", the phone's top bar
+  // wraps and the stage gets shorter, all while the page glides to panel 1.
+  await switchBtn.click();
+  await page.waitForTimeout(600);
+  const result = await page.evaluate(() => window.__r2resize);
+  const resized = result.seen.filter((r) => Math.abs(r.height - result.start) > 0.5);
+  // The stage really did change size during the move.
+  expect(resized.length).toBeGreaterThan(0);
+  // And the page kept its glide: not snapped to the end by the resize.
+  expect(resized.every((r) => r.transition !== 'none' && /transform/.test(r.transition))).toBe(true);
+  await expect(reader.locator('.export-reader-count')).toHaveText('Page 1 / 1 · Panel 1 of 2');
+  await expect(reader.locator('.export-reader-page')).toHaveAttribute('data-reader-zoom', /^[0-9.]+$/);
+});

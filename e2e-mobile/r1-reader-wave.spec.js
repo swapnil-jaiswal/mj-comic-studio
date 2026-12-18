@@ -242,12 +242,13 @@ test('C25: Back in panel by panel covers the last stop again before turning the 
   await expect(covers).toHaveCount(3);
   await expect(pageEl).not.toHaveAttribute('data-reader-frame', frameOne);
 
-  // Back at the first stop opens page 1 with every panel showing; Back is
-  // disabled there and the keyboard moves on to Next.
+  // Back at the first stop opens page 1: Back keeps panel by panel with every
+  // panel showing (L4), so the cover page has one stop and Back is disabled
+  // there, with the keyboard moving on to Next.
   await back.click();
-  await expect(counter).toHaveText(/^Page 1 \/ 3$/);
+  await expect(counter).toHaveText(/^Page 1 \/ 3 · Panel 1 of 1$/);
   await expect(covers).toHaveCount(0);
-  await expect(switchBtn).toHaveText('Panel by panel');
+  await expect(switchBtn).toHaveText('Whole page');
   await expect(pageEl).not.toHaveAttribute('data-reader-frame', /./);
   await expect(back).toBeDisabled();
   expect(await page.evaluate(() => document.activeElement.textContent.trim())).toBe('Next page ▶');

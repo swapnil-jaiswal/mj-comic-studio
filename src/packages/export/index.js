@@ -984,7 +984,7 @@ function openReader(editor) {
    * closes the card on any page after the first, also as before.
    */
   function updateBack() {
-    const firstStop = whole || !reveal || reveal.shown() <= 1;
+    const firstStop = whole || !reveal || reveal.isWhole() || reveal.shown() <= 1;
     backBtn.disabled = cardOpen ? index === 0 : index === 0 && firstStop;
   }
 
@@ -1574,7 +1574,10 @@ function openReader(editor) {
     }
     // On page 1 there is nothing before: stay put (the Back button is disabled).
     if (index <= 0) return;
-    showPage(index - 1, { allPanels: true });
+    // Back keeps the child in panel by panel on the page before, with every
+    // panel uncovered, so one more Back re-covers its last stop (L4). From
+    // Whole page it opens the page before whole, as it always did.
+    showPage(index - 1, whole ? { wholePage: true } : { allPanels: true });
     keepFocusInReader(wasOnBack);
   }
 
@@ -1592,12 +1595,13 @@ function openReader(editor) {
 
   /**
    * @param {number} wanted
-   * @param {{ quiet?: boolean, keepShown?: number, allPanels?: boolean }} [opts]
+   * @param {{ quiet?: boolean, keepShown?: number, allPanels?: boolean, wholePage?: boolean }} [opts]
    *   quiet: the same page again (a resize), so the reader's own switch and its
    *   line are left alone; keepShown: how many stops of it the child had read;
-   *   allPanels: open it with every panel showing (Back to the page before, C25).
+   *   allPanels: open it panel by panel with every panel already uncovered
+   *   (Back to the page before, C25); wholePage: open it whole (Back from Whole page).
    */
-  async function showPage(wanted, { quiet = false, keepShown = 0, allPanels = false } = {}) {
+  async function showPage(wanted, { quiet = false, keepShown = 0, allPanels = false, wholePage = false } = {}) {
     const comic = editor.comic;
     const last = comic.pages.length - 1;
     const at = Math.max(0, Math.min(last, wanted));
@@ -1622,8 +1626,9 @@ function openReader(editor) {
       note.textContent = '';
       // The switch starts as this page asks: panel by panel only when the page
       // was saved that way. It is the reader's setting, not the comic's.
-      // Back to the page before lands with every panel showing (C25).
-      whole = allPanels || comic.pages[at]?.reveal !== 'panels';
+      // Back to the page before stays in the mode the child was reading in
+      // (C25, L4): panel by panel with every panel uncovered, or whole.
+      whole = wholePage || (allPanels ? false : comic.pages[at]?.reveal !== 'panels');
     }
     // Where this page starts and what Next does, in words.
     updateNext();
@@ -1653,7 +1658,7 @@ function openReader(editor) {
         return;
       }
       // Next may have been pressed while the picture was being drawn again.
-      buildReveal(comic.pages[at], quiet && !whole && reveal ? reveal.shown() : keepShown);
+      buildReveal(comic.pages[at], quiet && !whole && reveal ? reveal.shown() : (allPanels ? Infinity : keepShown));
       // Then the whole page moves so the stop being read fills the screen (C8);
       // a page made again after a resize jumps there instead of gliding.
       applyFrame({ glide: !quiet });
@@ -1992,11 +1997,29 @@ function openReader(editor) {
   /** The stage's size changes when the reading bar wraps (a phone's words
    *  change): the layers and the frame follow it, with no window resize. */
   let stageWatch = null;
+  /** Settles a glide after a mid-move stage resize (L1); null when none waits. */
+  let settleGlide = null;
+  function watchGlideEnd() {
+    if (settleGlide) img.removeEventListener('transitionend', settleGlide);
+    settleGlide = (e) => {
+      if (e.target !== img || e.propertyName !== 'transform') return;
+      img.removeEventListener('transitionend', settleGlide);
+      settleGlide = null;
+      if (closed || !framed) return;
+      placeLayers();
+      applyFrame({ glide: false });
+    };
+    img.addEventListener('transitionend', settleGlide);
+  }
   if (typeof ResizeObserver === 'function') {
     stageWatch = new ResizeObserver(() => {
       if (closed) return;
       placeLayers();
-      applyFrame({ glide: false });
+      // A move already running keeps gliding to the new box instead of being
+      // cut short; once it lands, the frame is placed once more (L1).
+      const gliding = !!framed && img.style.transition !== 'none';
+      applyFrame({ glide: gliding });
+      if (gliding) watchGlideEnd();
     });
     stageWatch.observe(stage);
   }
