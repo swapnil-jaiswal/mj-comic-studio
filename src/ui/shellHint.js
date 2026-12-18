@@ -5,7 +5,7 @@
  * - three big buttons on an empty page ("Pick panels", "Add a character",
  *   "Add a bubble") that open the same tools the rail does;
  * - a one-time note on the sample comic that can be put away for good, with a
- *   "✨ Start my own comic" button that opens 📚 My comics' new-comic form.
+ *   "✨ Make my own comic" button that opens 📚 My comics' new-comic form.
  *
  * Both are ordinary HTML on top of the page, never comic objects, so nothing
  * here is saved in the comic, printed or exported. The container lets the
@@ -23,7 +23,7 @@ import './f5-F3.css';
 const NOTE_KEY = 'comic-studio.sample-note-seen';
 
 /** The button on the sample note that opens the new-comic form. */
-export const START_LABEL = '✨ Start my own comic';
+export const START_LABEL = '✨ Make my own comic';
 
 /** The three things a child is most likely to want on a blank page. */
 const FIRST_STEPS = Object.freeze([
@@ -109,7 +109,7 @@ export function setupShellHint(editor, {
     dismissed = true;
     refresh();
   });
-  // "Start my own comic": the same way in as pressing 📚 My comics itself, so
+  // "Make my own comic": the same way in as pressing 📚 My comics itself, so
   // the child lands on its own new-comic form (the shape cards and the name
   // field) with the list filled in and the comic saved first, exactly as if
   // they had opened that dialog themselves. The button lives in shellHint.js

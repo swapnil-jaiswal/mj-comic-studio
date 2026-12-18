@@ -33,8 +33,8 @@ describe('ready-made heroes', () => {
   it('offers the blocky starters and the block-world characters the Character drawer shows', () => {
     const ready = readyMadeHeroes();
     const names = ready.map((one) => one.name);
-    expect(names).toContain('JJ');
-    expect(names).toContain('Mikey');
+    expect(names).toContain('Max');
+    expect(names).toContain('Leo');
     expect(names).toContain('Tavi');
     for (const one of ready) {
       expect(typeof one.id).toBe('string');
@@ -45,7 +45,7 @@ describe('ready-made heroes', () => {
 
   it('draws a ready-made hero already in the comic: no picture, its own style', () => {
     const comic = bareComic();
-    const jj = readyMadeHeroes().find((one) => one.name === 'JJ').character;
+    const jj = readyMadeHeroes().find((one) => one.name === 'Max').character;
     comic.characters.push(JSON.parse(JSON.stringify(jj)));
     const hero = kitHeroOf(comic, jj.id);
     expect(hero).not.toBeNull();
@@ -66,7 +66,7 @@ describe('kitArt with a drawn hero and a plain background', () => {
     return { comic, heroId: starter.id, art: kitArt(comic, comic.pages, { heroId: starter.id, settingHash: '' }) };
   }
 
-  for (const name of ['JJ', 'Tavi']) {
+  for (const name of ['Max', 'Tavi']) {
     it(`puts ${name} in every panel, inside it and on its floor, in the Character tool's box`, () => {
       const { comic, heroId, art } = artWith(name);
       comic.pages.forEach((page, i) => {
@@ -96,7 +96,7 @@ describe('kitArt with a drawn hero and a plain background', () => {
   }
 
   it('mirrors the second hero and grows the third, the same rule as a picture hero', () => {
-    const { comic, heroId, art } = artWith('JJ');
+    const { comic, heroId, art } = artWith('Max');
     comic.pages.forEach((page, i) => {
       const frames = effectivePanels(comic, page);
       const order = readingOrder(frames).map((at) => frames[at]);
@@ -117,7 +117,7 @@ describe('kitArt with a drawn hero and a plain background', () => {
       hash: H('s'), mime: 'image/png', width: 1600, height: 1200,
       shelf: 'background', label: 'Hill', shelvedAt: '2026-12-10T10:00:00.000Z',
     };
-    const starter = readyMadeHeroes().find((one) => one.name === 'JJ').character;
+    const starter = readyMadeHeroes().find((one) => one.name === 'Max').character;
     comic.characters.push(JSON.parse(JSON.stringify(starter)));
     const art = kitArt(comic, comic.pages, { heroId: starter.id, settingHash: H('s') });
     comic.pages.forEach((page, i) => {

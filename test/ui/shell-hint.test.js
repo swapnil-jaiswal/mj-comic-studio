@@ -212,7 +212,7 @@ describe('the one-time note on the sample comic', () => {
     expect(note(element).hidden).toBe(true);
   });
 
-  it('offers ✨ Start my own comic under its words, which presses 📚 My comics', () => {
+  it('offers ✨ Make my own comic under its words, which presses 📚 My comics', () => {
     const myComics = document.createElement('button');
     myComics.type = 'button';
     myComics.id = 'my-comics';
@@ -225,7 +225,7 @@ describe('the one-time note on the sample comic', () => {
     expect(start).not.toBeNull();
     expect(start.tagName).toBe('BUTTON');
     expect(start.getAttribute('type')).toBe('button');
-    expect(start.textContent.trim()).toBe('✨ Start my own comic');
+    expect(start.textContent.trim()).toBe('✨ Make my own comic');
     // The note's own words are kept beside it.
     expect(note(element).textContent).toContain('This is a sample comic. Change anything, or start your own.');
 

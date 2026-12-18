@@ -1,5 +1,5 @@
 /**
- * F3 (final fixes): the sample note's "✨ Start my own comic" button.
+ * F3 (final fixes): the sample note's "✨ Make my own comic" button.
  *
  * The yellow note on the sample comic ("This is a sample comic. Change
  * anything, or start your own.") carries a button under its words. A press
@@ -40,10 +40,10 @@ test.describe('the laptop', () => {
     await forgetNote(page);
   });
 
-  test('the note offers ✨ Start my own comic below its words, and it opens My comics', async ({ page }) => {
+  test('the note offers ✨ Make my own comic below its words, and it opens My comics', async ({ page }) => {
     const note = await openSample(page);
     await expect(note).toContainText('This is a sample comic. Change anything, or start your own.');
-    const start = note.getByRole('button', { name: '✨ Start my own comic' });
+    const start = note.getByRole('button', { name: '✨ Make my own comic' });
     await expect(start).toBeVisible();
 
     // Its target is 44 px or bigger, and it sits under the words, inside the note.
@@ -109,7 +109,7 @@ test.describe('a phone', () => {
 
   test('the note and its button fit the phone, and the button opens the same form', async ({ page }) => {
     const note = await openSample(page);
-    const start = note.getByRole('button', { name: '✨ Start my own comic' });
+    const start = note.getByRole('button', { name: '✨ Make my own comic' });
     await expect(start).toBeVisible();
     const view = page.viewportSize();
     const spot = await note.evaluate((el) => {

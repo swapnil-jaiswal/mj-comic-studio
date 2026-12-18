@@ -280,7 +280,7 @@ const SAME_AS_MAIN = { maxDiffPixels: 0, threshold: 0 };
 /**
  * Four approved differences, for one PR only. On 18 Dec the owner agreed to
  * the five changes from the last final check: the tool list (one-line names,
- * clearer key letters), the sample note (a "Start my own comic" button), the
+ * clearer key letters), the sample note (a "Make my own comic" button), the
  * delete buttons (they say what they delete: the page strip and the chosen
  * thing's panel) and the top bar (Edit words keeps its place, greyed). What is
  * INSIDE the list, the strip and the chosen thing's panel, and the whole
