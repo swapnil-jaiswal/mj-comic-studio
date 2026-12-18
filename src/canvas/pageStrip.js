@@ -15,6 +15,9 @@ import { renderPageImage } from './view.js';
 // of pictures). Every rule in it sits inside the laptop's query, so a phone
 // gets none of it.
 import '../ui/w2-R2.css';
+// F5: the laptop strip's delete button names the current page, with a fixed
+// two-digit slot so the pinned buttons stay in one place.
+import '../ui/f5-F5.css';
 // The phone tray's look (src/ui/mobile-pages.css) arrives with every other
 // mobile stylesheet from src/main.js's one eager glob, in a known order; a
 // laptop gets none of it, because every rule sits inside the phone query.
@@ -472,7 +475,15 @@ export class PageStrip {
     action(words ? '➡️ Move right' : 'Move ➡️', words ? null : 'Move this page right', () => {
       this.editor.stack.execute(movePage(comic, currentPageId, at + 1));
     }, at >= comic.pages.length - 1, 'right');
-    action(words ? '🗑️ Delete page' : '🗑️', words ? null : 'Delete this page', () => this.confirmDelete(at), comic.pages.length <= 1, 'delete');
+    const deleteButton = action(words ? '🗑️ Delete page' : '', words ? null : 'Delete this page', () => this.confirmDelete(at), comic.pages.length <= 1, 'delete');
+    if (!words) {
+      // F5: the laptop button says which page it deletes; its spoken name and
+      // tooltip stay "Delete this page" (the protected tests read that).
+      const number = document.createElement('span');
+      number.className = 'page-delete-number';
+      number.textContent = String((at < 0 ? 0 : at) + 1);
+      deleteButton.append('🗑️ Delete page ', number);
+    }
     if (words) {
       action('↩️ Undo', null, () => this.editor.stack.undo(), !this.editor.stack.canUndo, 'undo');
     }

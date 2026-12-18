@@ -151,7 +151,7 @@ describe('the Turn pad', () => {
     // their own and the panel keeps the height it had on main).
     const buttons = kids.filter((kid) => kid.classList.contains('objects-button'));
     expect(buttons.slice(0, 6).map((b) => b.textContent)).toEqual([
-      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete',
+      '📄 Copy', '🔒 Lock', '⬆️ Layer up', '⬇️ Layer down', '🧲 Snap', '🗑️ Delete sticker',
     ]);
     expect(bar.querySelector('.objects-bar-label')).toBeNull();
     expect(bar.textContent).not.toContain('Layers');

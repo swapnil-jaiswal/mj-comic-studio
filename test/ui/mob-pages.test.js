@@ -178,7 +178,35 @@ describe('on a phone the strip is a tray that opens from the Pages button', () =
     // The same five buttons, in the same order. C3 (owner-approved) put the
     // direction on the two arrows' faces; the spoken names did not change.
     const labels = [...el.querySelectorAll('button')].map((b) => b.textContent.trim());
-    expect(labels).toEqual(['1', '2', '3', '➕ Page', '📄 Copy page', '⬅️ Move', 'Move ➡️', '🗑️']);
+    expect(labels).toEqual(['1', '2', '3', '➕ Page', '📄 Copy page', '⬅️ Move', 'Move ➡️', '🗑️ Delete page 1']);
+  });
+
+  it('names the page it deletes on the laptop, keeping its spoken name and its ask-first step', () => {
+    const { comic, editor, el } = build(3, false);
+    const del = action(el, 'delete');
+    expect(del.textContent.trim()).toBe('🗑️ Delete page 1');
+    // The protected e2e checks read this spoken name and tooltip.
+    expect(del.getAttribute('aria-label')).toBe('Delete this page');
+    expect(del.title).toBe('Delete this page');
+    expect(del.querySelector('.page-delete-number').textContent).toBe('1');
+
+    // Moving to page 2 changes the number the button shows.
+    editor.setCurrentPage(comic.pages[1].id);
+    expect(action(el, 'delete').textContent.trim()).toBe('🗑️ Delete page 2');
+
+    // The two-button "are you sure" step is unchanged.
+    action(el, 'delete').click();
+    const dialog = /** @type {HTMLDialogElement} */ (document.querySelector('dialog[aria-label="Delete page"]'));
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('Delete page 2?');
+    expect(/** @type {HTMLElement} */ (dialog.querySelector('button.primary')).textContent).toBe('🗑️ Delete page');
+    dialog.returnValue = 'keep';
+    dialog.close();
+  });
+
+  it('keeps the phone tray\'s own "🗑️ Delete page" words', () => {
+    const { el } = build(3, true);
+    expect(action(el, 'delete').textContent.trim()).toBe('🗑️ Delete page');
   });
 });
 
