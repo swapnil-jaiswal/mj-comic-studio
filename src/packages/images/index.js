@@ -918,7 +918,7 @@ function canvasBlob(canvas, mime) {
  * @param {File | Blob} file
  * @returns {Promise<{ width: number, height: number, pixels: ImageData }>}
  */
-async function readPixels(file) {
+export async function readPixels(file) {
   const drawn =
     typeof createImageBitmap === 'function'
       ? await createImageBitmap(file, { imageOrientation: 'from-image' })
@@ -949,7 +949,7 @@ async function readPixels(file) {
  * @param {'image/png' | 'image/jpeg'} mime
  * @returns {Promise<Blob>}
  */
-async function pixelsBlob(pixels, mime) {
+export async function pixelsBlob(pixels, mime) {
   const canvas = document.createElement('canvas');
   canvas.width = pixels.width;
   canvas.height = pixels.height;

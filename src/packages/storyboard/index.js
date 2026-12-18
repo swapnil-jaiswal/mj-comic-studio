@@ -22,6 +22,7 @@ import { applyLayout } from '../panels/apply.js';
 import { effectivePanels } from '../panels/effective.js';
 import { layoutFor } from '../panels/layouts.js';
 import { cropToCover } from '../images/cropCover.js';
+import { readPixels, pixelsBlob } from '../images/index.js';
 import { ensureMycharsStyles } from '../mychars/index.js';
 import { MAX_NAME, PICTURE_STYLE, cleanLabel } from '../mychars/poses.js';
 import { checkPictureBytes, checkPictureFile } from '../images/files.js';
@@ -32,7 +33,7 @@ import {
   adventureBoard, freeKitCrops, kitArt, kitHeroOf, kitHeroes, kitPlaces, readableCastHero,
   readyMadeHeroes,
 } from './kit.js';
-import { dressPick } from './kitPick.js';
+import { dressPick, isAppleDevice, pasteHintWords, readyMadeChipLabel } from './kitPick.js';
 import {
   DEFAULT_PANELS_PER_PAGE,
   MAX_BEATS,
@@ -216,24 +217,30 @@ const CSS = `
    stand 24 px in from the sentence at the top. */
 .storyboard-kit > .storyboard-count { padding-left: 0; padding-right: 0; }
 .storyboard-kit > .storyboard-count > .storyboard-add { margin-left: 0; margin-right: 0; }
-/* Under "Pick a place": the small line that says a picture can be pasted too. */
-.storyboard-kit-hint { margin: -6px 0 0; font-size: 14px; color: #555555; }
+/* Under "Pick a place": the small line that says a picture can be pasted too.
+   Only a laptop with a mouse has Ctrl+V/Cmd+V to press, so phones keep it hidden. */
+.storyboard-kit-hint { display: none; margin: -6px 0 0; font-size: 14px; color: #555555; }
+@media (min-width: 700.02px) and (min-height: 500.02px) and (hover: hover) and (pointer: fine) {
+  .storyboard-kit-hint { display: block; }
+}
 /* The picture chooser is a chip like the places beside it, with words and no
    picture of its own. */
 .storyboard-kit-choose { display: inline-flex; align-items: center; padding: 0 14px; }
 /* The adventure's picks are many (the comic's own, My cast's and the
-   ready-made ones), so they are sized to fit the dialog without scrolling:
-   46 px targets, the dialog's own 18 px words, a smaller picture and tick.
-   Everything else is the chip's own look. */
-.storyboard-kit .storyboard-pick,
-.storyboard-kit .storyboard-kit-choose {
-  min-height: 46px;
-  padding: 0 12px 0 8px;
-  gap: 6px;
-  font: 700 18px/1.2 system-ui, sans-serif;
+   ready-made ones), so on the laptop they are sized to fit the dialog without
+   scrolling: 46 px targets, the dialog's own 18 px words, a smaller picture and
+   tick. Phones keep their 54 px chips, the chip's own look. */
+@media (min-width: 700.02px) and (min-height: 500.02px) and (hover: hover) and (pointer: fine) {
+  .storyboard-kit .storyboard-pick,
+  .storyboard-kit .storyboard-kit-choose {
+    min-height: 46px;
+    padding: 0 12px 0 8px;
+    gap: 6px;
+    font: 700 18px/1.2 system-ui, sans-serif;
+  }
+  .storyboard-kit .storyboard-pick-picture { width: 32px; height: 32px; }
+  .storyboard-kit .storyboard-pick-tick { width: 16px; font-size: 18px; }
 }
-.storyboard-kit .storyboard-pick-picture { width: 32px; height: 32px; }
-.storyboard-kit .storyboard-pick-tick { width: 16px; font-size: 18px; }
 .storyboard-kit > .storyboard-count { padding-top: 8px; padding-bottom: 2px; }
 .storyboard-foot {
   display: flex;
@@ -583,6 +590,14 @@ function createUI(editor) {
   let kitPlace = '';
   /** Pictures picked with "🖼️ Choose a picture" in this opening of the dialog. */
   let kitPicked = [];
+  /** Hashes this dialog opening stored that the comic has not kept yet. */
+  let kitChosen = new Set();
+  /** The comic this opening's chosen pictures belong to. */
+  let kitChosenComic = null;
+  /** One token per picture request; a newer request or another place pick drops it. */
+  let kitPictureRequest = 0;
+  /** Chosen pictures being written right now, by their normalized hash. */
+  const kitStoring = new Map();
   /** True from the press until the pages are made: one press is one undo step. */
   let kitBusy = false;
   /**
@@ -599,11 +614,7 @@ function createUI(editor) {
   kitPanel.style.display = 'none';
   const heroRow = element('div', 'storyboard-count');
   const placeRow = element('div', 'storyboard-count');
-  // A row with nothing in it says why, in the dialog's own quiet line, so the
-  // child is never left pressing a button that never turns on.
-  const heroNote = element('p', 'storyboard-empty', '');
   const placeNote = element('p', 'storyboard-empty', '');
-  heroNote.hidden = true;
   placeNote.hidden = true;
   const kitRow = element('div', 'storyboard-count');
   const makeKit = document.createElement('button');
@@ -619,8 +630,11 @@ function createUI(editor) {
   const kitNote = element('p', 'storyboard-empty', 'Pick a hero and a place first.');
   kitNote.hidden = true;
   kitRow.append(makeKit);
-  // Under "Pick a place": a picture already copied can be pasted in too.
-  const kitPasteHint = element('p', 'storyboard-kit-hint', 'or paste one with Ctrl+V');
+  // Under "Pick a place": a picture already copied can be pasted in too. Only
+  // a laptop with a mouse shows it (the stylesheet hides it elsewhere), and a
+  // Mac says Cmd+V where another computer says Ctrl+V.
+  const apple = typeof navigator !== 'undefined' && isAppleDevice(navigator.platform, navigator.userAgent);
+  const kitPasteHint = element('p', 'storyboard-kit-hint', pasteHintWords(apple));
   // The file chooser behind "🖼️ Choose a picture": only pictures are offered.
   const pictureInput = document.createElement('input');
   pictureInput.type = 'file';
@@ -643,9 +657,10 @@ function createUI(editor) {
     message.textContent = '';
     pictureInput.click();
   });
-  kitPanel.append(heroRow, heroNote, placeRow, kitPasteHint, placeNote, kitRow, kitNote, pictureInput);
+  kitPanel.append(heroRow, placeRow, kitPasteHint, placeNote, kitRow, kitNote, pictureInput);
   // A picture pasted while the dialog is open (Ctrl+V) goes to the place pick,
   // as the small hint under the row says; the canvas behind does not get it.
+  // While pages are being made the paste does nothing at all.
   dialog.addEventListener('paste', (event) => {
     if (kitPanel.style.display === 'none') return;
     const files = event.clipboardData && event.clipboardData.files;
@@ -653,6 +668,7 @@ function createUI(editor) {
     if (!file || !/^image\//.test(file.type || '')) return;
     event.preventDefault();
     event.stopPropagation();
+    if (kitBusy) return;
     choosePlacePicture(file);
   });
 
@@ -722,6 +738,7 @@ function createUI(editor) {
       url.then(free, free);
     }
     kitUrls.clear();
+    releaseChosen();
   });
 
   function kitChip(choice, pressed, onPick) {
@@ -765,7 +782,7 @@ function createUI(editor) {
       choices.push({
         key: `ready:${one.id}`,
         readyId: one.id,
-        label: one.name,
+        label: readyMadeChipLabel(own, one),
         castId: '',
         url: characterArtUrl(own || one.character),
       });
@@ -798,8 +815,6 @@ function createUI(editor) {
       if (hero.readyId) chip.dataset.ready = hero.readyId;
       heroRow.append(chip);
     }
-    heroNote.hidden = heroes.length > 0;
-    heroNote.textContent = heroes.length ? '' : 'Make a character with 🧺 My stuff first.';
     const places = kitPlaces(editor.comic);
     placeRow.textContent = '';
     placeRow.append(element('span', 'storyboard-count-label', '🏞️ Pick a place'));
@@ -810,6 +825,7 @@ function createUI(editor) {
       key: PLAIN_PLACE,
       plain: true,
     }, kitPlace === PLAIN_PLACE, () => {
+      kitPictureRequest += 1;
       kitPlace = PLAIN_PLACE;
       renderKit({ row: placeRow, key: PLAIN_PLACE });
     }));
@@ -823,6 +839,7 @@ function createUI(editor) {
         // the pages (R9).
         hash: entry.hash,
       }, kitPlace === entry.hash, () => {
+        kitPictureRequest += 1;
         kitPlace = entry.hash;
         renderKit({ row: placeRow, key: entry.hash });
       }));
@@ -836,6 +853,7 @@ function createUI(editor) {
         key: pick.hash,
         hash: pick.hash,
       }, kitPlace === pick.hash, () => {
+        kitPictureRequest += 1;
         kitPlace = pick.hash;
         renderKit({ row: placeRow, key: pick.hash });
       }));
@@ -924,14 +942,39 @@ function createUI(editor) {
   }
 
   /**
+   * Let go of the pictures this dialog stored that the comic never kept.
+   * They go through the shared-picture guards in kit.js freeKitCrops: another
+   * comic, My cast, a saved comic or the open comic that shows the same bytes
+   * keeps them, and only hashes this dialog itself newly stored are offered.
+   */
+  function releaseChosen() {
+    if (!kitChosen.size) return;
+    const left = kitChosen;
+    const comic = kitChosenComic || editor.comic;
+    kitChosen = new Set();
+    kitChosenComic = null;
+    freeCrops(editor, left, comic).catch((error) => {
+      console.warn('A picture chosen for the 4-page adventure could not be removed:', error);
+    });
+  }
+
+  /**
    * A picture chosen with "🖼️ Choose a picture" (or pasted with Ctrl+V): checked
-   * with the app's own picture checks, stored like a pasted background, and
-   * made the place pick. It joins the comic only when the pages are made, so
-   * closing the dialog leaves nothing behind and the pages and the picture are
-   * one undo step.
+   * with the app's own picture checks, put through the app's own picture import
+   * (decoded with its orientation, shrunk to 1600 px, re-encoded so EXIF is
+   * gone), and made the place pick. It joins the comic only when the pages are
+   * made, so closing the dialog or choosing another place offers its bytes to
+   * the guarded cleanup and the pages and the picture are one undo step.
    * @param {File | Blob} file
    */
   async function choosePlacePicture(file) {
+    // The opening, the comic and this request's own token are captured BEFORE
+    // the first await: a closed or reopened dialog, another place picked, or a
+    // newer picture request makes this one stale at every later step.
+    const gen = kitGen;
+    const comic = editor.comic;
+    const token = (kitPictureRequest += 1);
+    const stillWanted = () => gen === kitGen && token === kitPictureRequest && dialog.open && editor.comic === comic;
     message.textContent = '';
     const checked = checkPictureFile(file);
     if (!checked.ok) {
@@ -944,6 +987,7 @@ function createUI(editor) {
     } catch {
       bytes = { ok: false, message: 'That picture could not be read. Please try another one.' };
     }
+    if (!stillWanted()) return;
     if (!bytes.ok) {
       message.textContent = bytes.message;
       return;
@@ -952,19 +996,53 @@ function createUI(editor) {
       message.textContent = 'Pictures cannot be saved yet. Please try again in a moment.';
       return;
     }
-    const gen = kitGen;
-    const comic = editor.comic;
-    const stillWanted = () => gen === kitGen && dialog.open && editor.comic === comic;
-    let entry;
+    let read;
+    let blob;
     try {
-      const blob = file.slice(0, file.size, bytes.mime);
-      entry = await editor.assets.put(blob, { width: bytes.size.width, height: bytes.size.height });
+      read = await readPixels(file);
+      if (!stillWanted()) return;
+      blob = await pixelsBlob(read.pixels, bytes.mime);
     } catch (error) {
-      console.warn('A picture chosen for the 4-page adventure could not be kept:', error);
-      message.textContent = 'That picture could not be kept. Please try another one.';
+      console.warn('A picture chosen for the 4-page adventure could not be read:', error);
+      if (stillWanted()) message.textContent = 'That picture could not be read. Please try another one.';
       return;
     }
-    if (!stillWanted() || !entry) return;
+    if (!stillWanted()) return;
+    let entry;
+    try {
+      const blobHash = await hashBlob(blob);
+      if (!stillWanted()) return;
+      const known = await storedBefore(editor.assets, blob);
+      if (!stillWanted()) return;
+      if (blobHash) kitStoring.set(blobHash, (kitStoring.get(blobHash) || 0) + 1);
+      try {
+        entry = await editor.assets.put(blob, { width: read.width, height: read.height });
+      } finally {
+        if (blobHash) {
+          const left = (kitStoring.get(blobHash) || 1) - 1;
+          if (left > 0) kitStoring.set(blobHash, left);
+          else kitStoring.delete(blobHash);
+        }
+      }
+      if (!stillWanted() || !entry) {
+        const stored = entry && typeof entry.hash === 'string' ? entry.hash : '';
+        const held = stored && ((kitStoring.get(stored) || 0) > 0
+          || kitPicked.some((one) => one.hash === stored) || kitPlace === stored
+          || Boolean(comic.assets && comic.assets[stored]));
+        if (!known && stored && !held) {
+          await freeCrops(editor, new Set([stored]), comic);
+        }
+        return;
+      }
+      if (!known && entry.hash && !(comic.assets && comic.assets[entry.hash])) {
+        kitChosen.add(entry.hash);
+        kitChosenComic = comic;
+      }
+    } catch (error) {
+      console.warn('A picture chosen for the 4-page adventure could not be kept:', error);
+      if (stillWanted()) message.textContent = 'That picture could not be kept. Please try another one.';
+      return;
+    }
     const name = typeof file.name === 'string' ? file.name : '';
     const stem = name.replace(/\.[^.]+$/, '');
     const label = cleanLabel(stem) || 'Your picture';
@@ -1183,8 +1261,11 @@ function createUI(editor) {
         return;
       }
       // The comic keeps the cuts now: they are the comic's pictures, not this
-      // press's leftovers, and nothing may free them from here on.
+      // press's leftovers, and nothing may free them from here on. A chosen
+      // picture the pages took is the comic's too, even when every panel shows
+      // a cut copy of it.
       ledger.clear();
+      if (pickedPlace) kitChosen.delete(pickedPlace.hash);
       if (created.length > 0) editor.setCurrentPage(created[0]);
       close();
       // The 4 pages are the child's to look at now: one short line that says so,
@@ -1572,7 +1653,10 @@ function createUI(editor) {
     boardComicId = editor.comic.id;
     board = draft || { panelsPerPage: DEFAULT_PANELS_PER_PAGE, beats: [newBeat(), newBeat(), newBeat()] };
     // The kit picks belong to the comic they were made in, so they start
-    // empty every time the dialog opens (review C2-3).
+    // empty every time the dialog opens (review C2-3). Any chosen picture the
+    // last opening left unused goes through the shared guards now.
+    kitPictureRequest += 1;
+    releaseChosen();
     kitHero = '';
     kitPlace = '';
     kitPicked = [];
@@ -1593,6 +1677,8 @@ function createUI(editor) {
     // A press that is still reading or cutting the place stops at its next
     // await, and can never make pages after this (review S5).
     kitGen += 1;
+    kitPictureRequest += 1;
+    releaseChosen();
     if (dialog.open && typeof dialog.close === 'function') dialog.close();
     else dialog.removeAttribute('open');
   }
@@ -1607,6 +1693,7 @@ function createUI(editor) {
       kitHero = '';
       kitPlace = '';
       kitPicked = [];
+      kitPictureRequest += 1;
       close();
     }
   });

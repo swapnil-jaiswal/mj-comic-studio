@@ -17,9 +17,42 @@
  * the dialog.
  */
 import '../../ui/w2-R9.css';
+import { cleanLabel } from '../mychars/poses.js';
 
 /** The mark on the chosen chip, the same ✓ the app uses for a thing that is on. */
 const TICK = '✓';
+
+/**
+ * A ready-made hero's chip says the comic's own record name when the comic
+ * already holds that id: the pages use the comic's record, so the chip must
+ * say the same name as the pages will get.
+ * @param {{ name?: unknown } | null | undefined} own  the comic's own record
+ * @param {{ name?: unknown }} starter  the ready-made starter
+ * @returns {string}
+ */
+export function readyMadeChipLabel(own, starter) {
+  return cleanLabel(own && own.name) || (starter && starter.name) || 'Hero';
+}
+
+/**
+ * Is this browser on a Mac (or an iPad asking for desktop sites)? The paste
+ * hint says Cmd+V there and Ctrl+V everywhere else.
+ * @param {string} [platform] navigator.platform
+ * @param {string} [userAgent] navigator.userAgent
+ * @returns {boolean}
+ */
+export function isAppleDevice(platform = '', userAgent = '') {
+  return /Mac|iPhone|iPad|iPod/i.test(`${platform || ''} ${userAgent || ''}`);
+}
+
+/**
+ * The words under "Pick a place" for pasting a picture.
+ * @param {boolean} apple true on a Mac
+ * @returns {string}
+ */
+export function pasteHintWords(apple) {
+  return apple ? 'or paste one with Cmd+V' : 'or paste one with Ctrl+V';
+}
 
 /**
  * Ask the picture store for a picture, without ever letting it fail out loud:
